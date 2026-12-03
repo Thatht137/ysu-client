@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react"
 import Link from "next/link"
+import { Capacitor, registerPlugin } from "@capacitor/core"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -53,6 +54,7 @@ import {
 import {
   CalendarDays,
   CalendarSearch,
+  CalendarArrowDown,
   ChevronLeft,
   ChevronRight,
   Search,
@@ -71,6 +73,7 @@ import {
   periodIsInUse,
 } from "./schedule-utils"
 import { computeExamBlocks } from "./exam-blocks"
+import { buildScheduleCalendar } from "./calendar-export"
 import { buildCourseColorMap } from "./course-color"
 import { ScheduleTablet } from "./schedule-tablet"
 import { ScheduleMobile } from "./schedule-mobile"
@@ -86,6 +89,13 @@ import {
 import { syncClassAlarmsToNative } from "@/lib/native/notify"
 import { useSettingsStore } from "@/lib/stores/settings"
 
+const YsuCalendar = registerPlugin<{
+  save(options: {
+    filename: string
+    content: string
+  }): Promise<{ saved: boolean }>
+}>("YsuCalendar")
+
 export default function SchedulePage() {
   const { t } = useTranslation()
   const isMobile = useIsMobile()
@@ -99,6 +109,7 @@ export default function SchedulePage() {
   const [queriedTerm, setQueriedTerm] = useState("")
   const isDefaultTerm = queriedTerm === ""
   const [filterDrawerOpen, setFilterDrawerOpen] = useState(false)
+  const [exportingCalendar, setExportingCalendar] = useState(false)
   const [editScope, setEditScope] = useState<string | null>(null)
   const [pending, setPending] = useState<{
     scope: string
@@ -325,6 +336,44 @@ export default function SchedulePage() {
       .filter(periodIsInUse)
       .sort((a, b) => a.section - b.section)
   }, [periodsQuery.data])
+
+  async function exportCalendar() {
+    const native = Capacitor.isNativePlatform()
+    if (native && !Capacitor.isPluginAvailable("YsuCalendar")) {
+      toast.error(t("schedule.exportCalendarNeedsUpdate"))
+      return
+    }
+
+    setExportingCalendar(true)
+    try {
+      const content = buildScheduleCalendar(effective.courses, periods)
+      if (!content) {
+        toast.error(t("schedule.exportCalendarMissingTime"))
+        return
+      }
+      const filename = `schedule-${effective.termStartDate}.ics`
+      if (native) {
+        const { saved } = await YsuCalendar.save({ filename, content })
+        if (saved) toast.success(t("schedule.exportCalendarSaved"))
+        return
+      }
+
+      const url = URL.createObjectURL(
+        new Blob([content], { type: "text/calendar;charset=utf-8" })
+      )
+      const link = document.createElement("a")
+      link.href = url
+      link.download = filename
+      document.body.append(link)
+      link.click()
+      link.remove()
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+    } catch {
+      toast.error(t("schedule.exportCalendarFailed"))
+    } finally {
+      setExportingCalendar(false)
+    }
+  }
 
   function selectWeek(week: number) {
     const nextWeek = Math.max(1, week)
@@ -663,6 +712,19 @@ export default function SchedulePage() {
         <History data-icon="inline-start" />
         {t("scheduleEditor.manage")}
       </Button>
+      {!showOriginal && (
+        <Button
+          type="button"
+          variant="outline"
+          disabled={
+            !canEdit || effective.courses.length === 0 || exportingCalendar
+          }
+          onClick={exportCalendar}
+        >
+          <CalendarArrowDown data-icon="inline-start" />
+          {t("schedule.exportCalendar")}
+        </Button>
+      )}
       {!canEdit && (
         <p className="text-sm text-muted-foreground">
           {t("scheduleEditor.notReady")}

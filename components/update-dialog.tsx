@@ -173,7 +173,7 @@ export function UpdateDialog() {
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
 
-        <div className="flex-1 overflow-y-auto min-h-0 my-4">
+        <div className="my-4 min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto">
           {state === "downloading" ? (
             <div className="flex flex-col gap-2">
               <span className="text-sm text-muted-foreground">
@@ -184,7 +184,7 @@ export function UpdateDialog() {
           ) : state === "error" ? (
             <p className="text-sm text-destructive">{errorMsg}</p>
           ) : (
-            <div className="text-sm max-w-none space-y-2">
+            <div className="min-w-0 max-w-full space-y-2 text-sm [overflow-wrap:anywhere]">
               {updateInfo?.body ? (
                 <Markdown components={markdownComponents}>
                   {updateInfo.body}

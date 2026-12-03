@@ -4,6 +4,7 @@ import { useState } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { getPrimaryGpa } from "@/lib/gpa-display"
 import { useTranslation } from "@/lib/i18n/use-translation"
 import { useSettingsStore } from "@/lib/stores/settings"
 import type { GPAStats } from "@/providers/types"
@@ -120,6 +121,7 @@ export function GpaSummary({
   const { t } = useTranslation()
   const [expanded, setExpanded] = useState(false)
   const gpaVisible = useSettingsStore((s) => s.gpaVisible)
+  const gpaDisplayMode = useSettingsStore((s) => s.gpaDisplayMode)
   const setGpaVisible = useSettingsStore((s) => s.setGpaVisible)
 
   // 学位课学分是必修/选修的子集（学位课同时属于计划必修或选修），
@@ -147,7 +149,8 @@ export function GpaSummary({
   const totalCredits = credits.reduce((sum, s) => sum + s.value, 0)
   const failedCredits = toNum(gpa?.requiredCreditFailed) ?? 0
 
-  const gpaValue = toNum(gpa?.gpaInitial)
+  const { showHighest, primary, secondary } = getPrimaryGpa(gpa, gpaDisplayMode)
+  const gpaValue = primary.value
   const bandIdx = gpaValue === null ? null : bandOf(gpaValue)
   const encourageKey =
     bandIdx === null
@@ -165,7 +168,7 @@ export function GpaSummary({
       <CardHeader className="pb-0">
         <div className="flex items-center justify-between gap-2">
           <CardTitle className="text-sm md:text-base">
-            {t("grades.gpaTitle")}
+            {t(showHighest ? "grades.gpaHighest" : "grades.gpaInitial")}
           </CardTitle>
           <Button
             variant="ghost"
@@ -271,8 +274,8 @@ export function GpaSummary({
             <div className="flex flex-col divide-y divide-border">
               <div className="py-1.5">
                 <StatRow
-                  label={t("grades.gpaHighest")}
-                  value={gpa?.gpaHighest}
+                  label={t(showHighest ? "grades.gpaInitial" : "grades.gpaHighest")}
+                  value={secondary.text}
                 />
               </div>
               <div className="py-1.5">

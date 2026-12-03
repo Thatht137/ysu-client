@@ -9,8 +9,10 @@ import com.getcapacitor.PluginMethod
 import com.getcapacitor.annotation.CapacitorPlugin
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 
 @CapacitorPlugin(name = "YsuFile")
 class YsuFilePlugin : Plugin() {
@@ -30,6 +32,10 @@ class YsuFilePlugin : Plugin() {
     fun downloadApk(call: PluginCall) {
         val urlStr = call.getString("url") ?: return call.reject("Missing url")
         val fileName = call.getString("fileName") ?: "app-update.apk"
+        val expectedSha256 = call.getString("sha256")?.lowercase()
+        if (expectedSha256 != null && !expectedSha256.matches(Regex("[0-9a-f]{64}"))) {
+            return call.reject("Invalid APK checksum")
+        }
 
         val dir = getApkDir()
         if (dir == null) {
@@ -60,6 +66,7 @@ class YsuFilePlugin : Plugin() {
                 val total = conn.contentLength
                 var downloaded = 0
                 var lastPercent = -1
+                val digest = expectedSha256?.let { MessageDigest.getInstance("SHA-256") }
 
                 conn.inputStream.use { input ->
                     FileOutputStream(dest).use { output ->
@@ -67,6 +74,7 @@ class YsuFilePlugin : Plugin() {
                         var read: Int
                         while (input.read(buffer).also { read = it } != -1) {
                             output.write(buffer, 0, read)
+                            digest?.update(buffer, 0, read)
                             downloaded += read
                             if (total > 0) {
                                 val percent = (downloaded * 100 / total)
@@ -78,6 +86,10 @@ class YsuFilePlugin : Plugin() {
                             }
                         }
                     }
+                }
+
+                if (digest != null && digest.digest().joinToString("") { "%02x".format(it) } != expectedSha256) {
+                    throw IOException("APK checksum mismatch")
                 }
 
                 val result = JSObject().put("path", dest.absolutePath)

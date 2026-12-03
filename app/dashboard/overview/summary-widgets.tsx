@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/card"
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
+import { getPrimaryGpa } from "@/lib/gpa-display"
 import { useSettingsStore } from "@/lib/stores/settings"
 import { useStoredMediaUrl } from "@/lib/storage/media"
 import { loadAvatarImage } from "@/lib/storage/avatar"
@@ -122,7 +123,10 @@ export function GpaSummary({ compact }: { compact: boolean }) {
   const { t } = useTranslation()
   const query = useGPAStats()
   const visible = useSettingsStore((s) => s.gpaVisible)
+  const gpaDisplayMode = useSettingsStore((s) => s.gpaDisplayMode)
   const setVisible = useSettingsStore((s) => s.setGpaVisible)
+  const { showHighest, primary } = getPrimaryGpa(query.data, gpaDisplayMode)
+  const label = t(showHighest ? "grades.gpaHighest" : "grades.gpaInitial")
   if (compact)
     return (
       <button
@@ -135,7 +139,7 @@ export function GpaSummary({ compact }: { compact: boolean }) {
         className="flex w-full min-w-0 flex-col gap-1 rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-ring active:opacity-70"
       >
         <span className="flex items-center gap-1 text-xs text-muted-foreground">
-          <span className="truncate">{t("dashboard.gpaInitial")}</span>
+          <span className="truncate">{label}</span>
           {visible ? (
             <EyeOff className="size-3 shrink-0" />
           ) : (
@@ -144,7 +148,7 @@ export function GpaSummary({ compact }: { compact: boolean }) {
         </span>
         <QueryState queries={[query]} compact>
           <span className="text-base font-semibold tabular-nums">
-            {visible ? (query.data?.gpaInitial ?? "-") : "***"}
+            {visible ? (primary.text ?? "-") : "***"}
           </span>
         </QueryState>
       </button>
@@ -154,7 +158,7 @@ export function GpaSummary({ compact }: { compact: boolean }) {
       <CardHeader className="flex flex-row items-center justify-between gap-1">
         <CardTitle className="flex items-center gap-2">
           <BarChart3 className="size-4 shrink-0 text-primary" />
-          {t("dashboard.gpaInitial")}
+          {label}
         </CardTitle>
         <Button
           size="icon-sm"
@@ -171,7 +175,7 @@ export function GpaSummary({ compact }: { compact: boolean }) {
       <CardContent>
         <QueryState queries={[query]}>
           <p className="text-2xl font-semibold tabular-nums">
-            {visible ? (query.data?.gpaInitial ?? "-") : "***"}
+            {visible ? (primary.text ?? "-") : "***"}
           </p>
           <p className="text-xs text-muted-foreground">
             {t("dashboard.weightedAvg")}{" "}

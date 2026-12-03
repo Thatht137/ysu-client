@@ -11,9 +11,11 @@ export interface UpdateInfo {
   available: boolean;
   version: string;
   downloadUrl: string;
+  webChecksum?: string;
   body: string;
   apkUpdateAvailable: boolean;
   apkDownloadUrl: string;
+  apkChecksum?: string;
 }
 
 export interface UpdateMirror {
@@ -24,8 +26,10 @@ export interface UpdateMirror {
 interface VersionManifestEntry {
   webVersion?: string;
   webDownloadUrl?: string;
+  webChecksum?: string;
   apkVersionCode?: number;
   apkDownloadUrl?: string;
+  apkChecksum?: string;
   body?: string;
 }
 
@@ -55,6 +59,14 @@ export const UPDATE_MIRRORS: readonly UpdateMirror[] = [
 function normalizeVersion(version: string): string | null {
   const trimmed = version.trim();
   return valid(trimmed) ?? clean(trimmed) ?? null;
+}
+
+function normalizeChecksum(checksum: unknown): string | undefined {
+  if (checksum === undefined) return undefined;
+  if (typeof checksum !== "string" || !/^[0-9a-f]{64}$/i.test(checksum)) {
+    throw new Error("Invalid update checksum");
+  }
+  return checksum.toLowerCase();
 }
 
 function isAllowedTarget(version: string, channel: UpdateChannel): boolean {
@@ -139,8 +151,10 @@ function toTopLevelEntry(data: VersionManifest): VersionManifestEntry {
   return {
     webVersion: data.webVersion,
     webDownloadUrl: data.webDownloadUrl,
+    webChecksum: data.webChecksum,
     apkVersionCode: data.apkVersionCode,
     apkDownloadUrl: data.apkDownloadUrl,
+    apkChecksum: data.apkChecksum,
     body: data.body,
   };
 }
@@ -150,9 +164,14 @@ function getChannelCandidates(
   channel: UpdateChannel,
 ): UpdateCandidate[] {
   const topLevel = toTopLevelEntry(data);
-  const stable = data.channels?.stable
-    ? { ...topLevel, ...data.channels.stable }
-    : topLevel;
+  const stableEntry = data.channels?.stable;
+  const stable = { ...topLevel, ...stableEntry };
+  if (stableEntry && stable.webDownloadUrl !== topLevel.webDownloadUrl) {
+    stable.webChecksum = stableEntry.webChecksum;
+  }
+  if (stableEntry && stable.apkDownloadUrl !== topLevel.apkDownloadUrl) {
+    stable.apkChecksum = stableEntry.apkChecksum;
+  }
   const entries = channel === "stable"
     ? [stable]
     : [stable, data.channels?.prerelease];
@@ -256,6 +275,7 @@ export async function checkForUpdate(
       downloadUrl: displayCandidate.webDownloadUrl
         ? applyMirror(displayCandidate.webDownloadUrl, mirrorPrefix)
         : fallbackDistZipUrl,
+      webChecksum: displayCandidate.webChecksum,
       body: displayCandidate.body ?? "",
       apkUpdateAvailable: false,
       apkDownloadUrl: "",
@@ -269,6 +289,7 @@ export async function checkForUpdate(
       result.apkDownloadUrl = apkUpdateCandidate.apkDownloadUrl
         ? applyMirror(apkUpdateCandidate.apkDownloadUrl, mirrorPrefix)
         : "";
+      result.apkChecksum = apkUpdateCandidate.apkChecksum;
       // If APK needs update, web update is moot — force APK-only flow
       if (result.available) {
         result.available = false;
@@ -287,6 +308,7 @@ export async function downloadAndApply(
   info: UpdateInfo,
   onProgress?: (percent: number) => void,
 ): Promise<void> {
+  const checksum = normalizeChecksum(info.webChecksum);
   const listener = await CapacitorUpdater.addListener("download", (state) => {
     onProgress?.(state.percent);
   });
@@ -295,6 +317,7 @@ export async function downloadAndApply(
     const bundle = await CapacitorUpdater.download({
       url: info.downloadUrl,
       version: info.version,
+      ...(checksum ? { checksum } : {}),
     });
     await CapacitorUpdater.next({ id: bundle.id });
     // 标记需要清理旧 OTA 版本，由下次 provider session 初始化执行
@@ -324,7 +347,7 @@ export function openApkDownload(url: string): void {
 // ---------------------------------------------------------------------------
 
 interface YsuFilePlugin {
-  downloadApk(options: { url: string; fileName?: string }): Promise<{ path: string }>;
+  downloadApk(options: { url: string; fileName?: string; sha256?: string }): Promise<{ path: string }>;
   installApk(options: { path: string }): Promise<void>;
   clearDirectory(options: { path?: string }): Promise<void>;
   addListener(eventName: "downloadProgress", listener: (state: { percent: number }) => void): Promise<{ remove: () => void }>;
@@ -340,16 +363,21 @@ export async function downloadApkInApp(
   info: UpdateInfo,
   onProgress?: (percent: number) => void,
 ): Promise<void> {
+  lastDownloadedApkPath = null;
   if (!info.apkDownloadUrl) {
     throw new Error("No APK download URL");
   }
+  const sha256 = normalizeChecksum(info.apkChecksum);
 
   const listener = await YsuFile.addListener("downloadProgress", (state) => {
     onProgress?.(state.percent);
   });
 
   try {
-    const result = await YsuFile.downloadApk({ url: info.apkDownloadUrl });
+    const result = await YsuFile.downloadApk({
+      url: info.apkDownloadUrl,
+      ...(sha256 ? { sha256 } : {}),
+    });
     lastDownloadedApkPath = result.path;
   } finally {
     await listener.remove();

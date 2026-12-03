@@ -44,6 +44,7 @@ import {
   Clock,
   CalendarClock,
   UserCircle,
+  GraduationCap,
   Bell,
   Timer,
   AlarmClock,
@@ -60,6 +61,8 @@ export default function SettingsPage() {
 
   const defaultLandingPage = useSettingsStore((s) => s.defaultLandingPage)
   const setDefaultLandingPage = useSettingsStore((s) => s.setDefaultLandingPage)
+  const gpaDisplayMode = useSettingsStore((s) => s.gpaDisplayMode)
+  const setGpaDisplayMode = useSettingsStore((s) => s.setGpaDisplayMode)
   const widgetSyncReminderHours = useSettingsStore(
     (s) => s.widgetSyncReminderHours
   )
@@ -251,6 +254,36 @@ export default function SettingsPage() {
                 </ToggleGroupItem>
                 <ToggleGroupItem value="en" className="text-xs">
                   EN
+                </ToggleGroupItem>
+              </ToggleGroup>
+            </div>
+
+            <div className="flex items-center gap-3 border-t border-border py-3">
+              <GraduationCap className="size-5 shrink-0 text-muted-foreground" />
+              <div className="flex min-w-0 flex-1 flex-col">
+                <span className="text-sm">{t("settings.gpaDisplayMode")}</span>
+                <span className="text-xs text-muted-foreground">
+                  {t("settings.gpaDisplayModeDesc")}
+                </span>
+              </div>
+              <ToggleGroup
+                type="single"
+                value={gpaDisplayMode}
+                onValueChange={(mode) => {
+                  if (mode === "initial" || mode === "highest") {
+                    setGpaDisplayMode(mode)
+                  }
+                }}
+                aria-label={t("settings.gpaDisplayMode")}
+                className="shrink-0"
+                variant="outline"
+                size="sm"
+              >
+                <ToggleGroupItem value="initial" className="text-xs">
+                  {t("settings.gpaModeInitial")}
+                </ToggleGroupItem>
+                <ToggleGroupItem value="highest" className="text-xs">
+                  {t("settings.gpaModeHighest")}
                 </ToggleGroupItem>
               </ToggleGroup>
             </div>

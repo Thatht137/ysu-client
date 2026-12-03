@@ -1,5 +1,6 @@
 "use client"
 
+import { useState } from "react"
 import Link from "next/link"
 import {
   BookOpen,
@@ -15,6 +16,9 @@ import { useTranslation } from "@/lib/i18n/use-translation"
 import { cn } from "@/lib/utils"
 import { formatExamTime, getExamStartTime } from "@/lib/academic/exam-utils"
 import { getAcademicClock } from "@/lib/academic/academic-time"
+import type { ScheduleOccurrence } from "@/lib/academic/schedule-patches"
+import { ActivityModal } from "@/app/dashboard/schedule/activity-modal"
+import { SigninModal } from "@/app/dashboard/schedule/signin-modal"
 import {
   courseEndSection,
   courseStartSection,
@@ -22,6 +26,7 @@ import {
 } from "@/app/dashboard/schedule/schedule-utils"
 import type { ProviderQueryResult } from "@/providers/hooks"
 import type { EvaluationTask } from "@/providers/types"
+import { useProvider } from "@/providers/use-provider"
 import type { OverviewSchedule } from "./use-overview-schedule"
 import { QueryState } from "./query-state"
 
@@ -108,6 +113,10 @@ export function CourseProgressWidget({ data }: { data: OverviewSchedule }) {
 
 export function TodayCoursesWidget({ data }: { data: OverviewSchedule }) {
   const { t } = useTranslation()
+  const provider = useProvider()
+  const [activityCourse, setActivityCourse] = useState<ScheduleOccurrence | null>(null)
+  const [signin, setSignin] = useState<{ id: string; type: number } | null>(null)
+
   return (
     <Card>
       <CardHeader className="flex flex-row items-center justify-between gap-2">
@@ -135,28 +144,37 @@ export function TodayCoursesWidget({ data }: { data: OverviewSchedule }) {
             </p>
           ) : (
             <div className="flex flex-col gap-3">
-              {data.todayCourses.map((course, index) => {
+              {data.todayCourses.map((course) => {
                 const isCurrent = course === data.currentCourse
                 const isPast =
                   !isCurrent &&
                   isCoursePast(course, data.nowMinutes, data.timeMap)
                 const range = data.courseTimeRange(course)
+                const original = course.source.course
+                const classId = (original.classType || "1") === "1" ? original.classId : original.syxzdm
+                const canOpen = Boolean(provider.mobile && original.scheduleId && classId)
+                const Row = canOpen ? "button" : "div"
                 return (
-                  <div
-                    key={`${course.scheduleId ?? course.name}-${course.startSection}-${index}`}
+                  <Row
+                    key={course.occurrenceId}
+                    type={canOpen ? "button" : undefined}
+                    aria-haspopup={canOpen ? "dialog" : undefined}
+                    onClick={canOpen ? () => setActivityCourse(course) : undefined}
                     className={cn(
                       "flex items-center gap-3 rounded-lg border p-3",
+                      canOpen &&
+                        "w-full cursor-pointer text-left outline-none transition-colors hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring",
                       isCurrent && "border-primary bg-primary/5",
                       isPast && "opacity-50"
                     )}
                   >
                     {range && (
-                      <div className="flex w-11 shrink-0 flex-col text-xs leading-tight text-muted-foreground">
+                      <span className="flex w-11 shrink-0 flex-col text-xs leading-tight text-muted-foreground">
                         <span>{clockText(range[0])}</span>
                         <span>{clockText(range[1])}</span>
-                      </div>
+                      </span>
                     )}
-                    <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                       <span className="truncate text-sm font-medium">
                         {course.name}
                       </span>
@@ -165,7 +183,7 @@ export function TodayCoursesWidget({ data }: { data: OverviewSchedule }) {
                           .filter(Boolean)
                           .join(" · ")}
                       </span>
-                    </div>
+                    </span>
                     <Badge
                       variant={isCurrent ? "default" : "outline"}
                       className="shrink-0"
@@ -177,13 +195,30 @@ export function TodayCoursesWidget({ data }: { data: OverviewSchedule }) {
                             end: courseEndSection(course),
                           })}
                     </Badge>
-                  </div>
+                  </Row>
                 )
               })}
             </div>
           )}
         </QueryState>
       </CardContent>
+      <ActivityModal
+        course={activityCourse?.source.course ?? null}
+        week={activityCourse?.source.week ?? 1}
+        open={activityCourse !== null}
+        onOpenChange={(open) => {
+          if (!open) setActivityCourse(null)
+        }}
+        onSigninActivity={(id, type) => setSignin({ id, type })}
+      />
+      <SigninModal
+        activityId={signin?.id ?? null}
+        signinType={signin?.type ?? 1}
+        open={signin !== null}
+        onOpenChange={(open) => {
+          if (!open) setSignin(null)
+        }}
+      />
     </Card>
   )
 }

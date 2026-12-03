@@ -1,5 +1,6 @@
 import { create } from "zustand"
 import { persist, createJSONStorage } from "zustand/middleware"
+import type { GpaDisplayMode } from "../gpa-display"
 import type { UpdateChannel } from "../updater"
 import { migrateLocalStorageKey, STORAGE_KEYS } from "../storage/keys"
 import {
@@ -46,6 +47,7 @@ interface SettingsState {
   schoolId: string
   scheduleCompactMode: boolean
   gpaVisible: boolean
+  gpaDisplayMode: GpaDisplayMode
   overviewLayout: OverviewLayout
   gradeGachaEnabled: boolean
   notifyEnabled: boolean
@@ -81,6 +83,7 @@ interface SettingsState {
   setSchoolId: (id: string) => void
   setScheduleCompactMode: (v: boolean) => void
   setGpaVisible: (v: boolean) => void
+  setGpaDisplayMode: (mode: GpaDisplayMode) => void
   setOverviewLayout: (layout: OverviewLayout) => void
   setGradeGachaEnabled: (v: boolean) => void
   setNotifyEnabled: (v: boolean) => void
@@ -121,6 +124,7 @@ export const useSettingsStore = create<SettingsState>()(
       schoolId: "ysu",
       scheduleCompactMode: false,
       gpaVisible: false,
+      gpaDisplayMode: "initial",
       overviewLayout: createDefaultOverviewLayout(),
       gradeGachaEnabled: true,
       notifyEnabled: false,
@@ -163,6 +167,7 @@ export const useSettingsStore = create<SettingsState>()(
       setScheduleCompactMode: (scheduleCompactMode) =>
         set({ scheduleCompactMode }),
       setGpaVisible: (gpaVisible) => set({ gpaVisible }),
+      setGpaDisplayMode: (gpaDisplayMode) => set({ gpaDisplayMode }),
       setOverviewLayout: (overviewLayout) =>
         set({ overviewLayout: normalizeOverviewLayout(overviewLayout) }),
       setGradeGachaEnabled: (gradeGachaEnabled) => set({ gradeGachaEnabled }),

@@ -14,6 +14,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(WidgetBridgePlugin.class);
         registerPlugin(WebViewCompatPlugin.class);
         registerPlugin(YsuFilePlugin.class);
+        registerPlugin(YsuCalendarPlugin.class);
         registerPlugin(YsuNotifyPlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
