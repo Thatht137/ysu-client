@@ -13,8 +13,10 @@ import type { EdgeProxyVerifyResult } from "./form"
 import { edgeProxyStore, type EdgeProxyState } from "./store"
 import {
   EdgeProxyAuthBanner,
+  EdgeProxyLoginAction,
   EdgeProxyOnboardingStep,
   EdgeProxySettings,
+  type EdgeProxyLoginOwner,
   type EdgeProxyOnboardingOwner,
 } from "./views"
 
@@ -22,6 +24,7 @@ declare module "@orahako/sdk" {
   interface SlotMap {
     "onboarding.step": { kind: "keyed"; owner: EdgeProxyOnboardingOwner }
     "shell.header.below": { kind: "list"; owner: Record<string, never> }
+    "auth.login.header.actions": { kind: "list"; owner: EdgeProxyLoginOwner }
   }
 }
 
@@ -179,7 +182,7 @@ export const edgeProxyPlugin = definePlugin({
     kind: "feature",
     providerIndependent: true,
     entry: "index.js",
-    description: "配置 Web 端边缘代理节点与代理密钥，并在初始化向导与设置中提供管理界面",
+    description: "配置 Web 端边缘代理节点与代理密钥，并在初始化向导、登录页与设置中提供管理界面",
     inject: ["slots", "settings", "i18n", "storage", "http", "router"],
   },
   inject: ["slots", "settings", "i18n", "storage", "http", "router"] as const,
@@ -300,6 +303,25 @@ export const edgeProxyPlugin = definePlugin({
           }),
         },
         EdgeProxyAuthBanner
+      )
+    )
+
+    ctx.slots.inject("auth.login.header.actions", () =>
+      ctx.slots.register(
+        {
+          id: "edge-proxy-login-action",
+          slot: "auth.login.header.actions",
+          order: 10,
+          dictionary: edgeProxyDictionary,
+          store: storeInstance,
+          inject: () => ({
+            ...commonInject(),
+            hooks: {
+              hydrated: storeInstance.hydrated,
+            },
+          }),
+        },
+        EdgeProxyLoginAction
       )
     )
   },

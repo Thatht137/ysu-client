@@ -36,6 +36,9 @@ export const edgeProxyDictionary = {
     bannerAuthDesc: "当前代理请求被拒绝，请前往设置重新填写代理密钥。",
     bannerConfigureAction: "去配置",
     bannerDismiss: "忽略",
+    loginActionUnconfigured: "配置边缘代理",
+    loginActionAuthError: "代理密钥失效",
+    close: "关闭",
   },
   en: {
     title: "Edge Proxy",
@@ -76,6 +79,9 @@ export const edgeProxyDictionary = {
     bannerAuthDesc: "Proxy requests were rejected. Update your proxy token in Settings.",
     bannerConfigureAction: "Configure",
     bannerDismiss: "Dismiss",
+    loginActionUnconfigured: "Set up proxy",
+    loginActionAuthError: "Proxy auth error",
+    close: "Close",
   },
 } as const
 

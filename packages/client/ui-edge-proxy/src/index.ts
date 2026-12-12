@@ -31,11 +31,15 @@ export {
 } from "./store"
 export {
   EdgeProxyAuthBanner,
+  EdgeProxyLoginAction,
   EdgeProxyOnboardingStep,
   EdgeProxySettings,
   type EdgeProxyAuthBannerProps,
   type EdgeProxyBannerInject,
   type EdgeProxyCommonInject,
+  type EdgeProxyLoginActionProps,
+  type EdgeProxyLoginInject,
+  type EdgeProxyLoginOwner,
   type EdgeProxyOnboardingOwner,
   type EdgeProxyOnboardingProps,
   type EdgeProxySettingsProps,

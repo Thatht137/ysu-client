@@ -272,6 +272,7 @@ const LOGIN_ANIMATION_STYLE = `
 `.trim()
 
 export const loginPageChildren = {
+  "auth.login.header.actions": { kind: "list" },
   "auth.login.footer": { kind: "list" },
   "auth.login.methods": { kind: "keyed" },
 } as const
@@ -978,6 +979,12 @@ export const LoginPage: SlotComponent<LoginPageProps> = (props) => {
                     <span className="truncate text-sm font-semibold tracking-wide">
                       {t("login.title")}
                     </span>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    {renderSlot("auth.login.header.actions", {
+                      schoolId: activeSchoolId || null,
+                      disabled: loading || methodBusy || mfaSubmitting,
+                    })}
                   </div>
                 </div>
                 <div className="h-px w-full bg-border" aria-hidden="true">

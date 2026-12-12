@@ -23,6 +23,7 @@ import {
   EDGE_PROXY_PLUGIN_ID,
   edgeProxyDictionary,
   EdgeProxyForm,
+  EdgeProxyLoginAction,
   edgeProxyPlugin,
   isValidProxyEndpoint,
   PROXY_AUTH_ERROR_CODE,
@@ -31,6 +32,7 @@ import {
   PROXY_UNCONFIGURED_ERROR_CODE,
   verifyEdgeProxy,
   type EdgeProxyDictionary,
+  type EdgeProxyState,
   type EdgeProxyVerifyResult,
 } from "../src"
 
@@ -349,10 +351,16 @@ describe("@orahako/ui-edge-proxy", () => {
 
       const slots = runtime.context.get("slots")!
       slots.declare({ name: "onboarding.step", kind: "keyed" })
+      slots.declare({ name: "auth.login.header.actions", kind: "list" })
       const contributions = slots
         .getSnapshot()
         .contributions.filter((c) => c.slot === "onboarding.step")
       expect(contributions.map((c) => c.key)).toEqual(["edge-proxy"])
+
+      const loginActions = slots
+        .getSnapshot()
+        .contributions.filter((c) => c.slot === "auth.login.header.actions")
+      expect(loginActions.map((c) => c.id)).toEqual(["edge-proxy-login-action"])
 
       const settings = runtime.context.get("settings")!
       expect(settings.getSnapshot().some((cat) => cat.id === "edge-proxy")).toBe(true)
@@ -403,5 +411,63 @@ describe("@orahako/ui-edge-proxy", () => {
     )
     expect(builtinHtml).toContain("data-edge-proxy-builtin-badge")
     expect(builtinHtml).toContain("内置节点")
+  })
+
+  it("renders login header action states for pre-hydration, unconfigured, configured, and auth error", () => {
+    const t: Translator<EdgeProxyDictionary> = (key) => {
+      const dict = edgeProxyDictionary.zh as Record<string, unknown>
+      const value = dict[key]
+      return typeof value === "string" ? value : key
+    }
+
+    const renderAction = (state: EdgeProxyState, hydrated: boolean) =>
+      renderToStaticMarkup(
+        <EdgeProxyLoginAction
+          t={t}
+          locale="zh"
+          renderSlotChain={() => null}
+          schoolId="ysu"
+          disabled={false}
+          builtinEndpoint="/api/proxy"
+          docsUrl="https://example.com/docs"
+          verifyProxy={async () => ({ outcome: "ok" })}
+          useHydrated={(selector) => (selector ? selector(hydrated) : (hydrated as never))}
+          useStore={(selector) => (selector ? selector(state) : (state as never))}
+          actions={{
+            saveConfig: () => {},
+            clearConfig: () => {},
+            markAuthError: () => {},
+            clearAuthError: () => {},
+          }}
+        />
+      )
+
+    const preHydrationHtml = renderAction(
+      { mode: "custom", endpoint: "", token: "", lastAuthError: false },
+      false
+    )
+    expect(preHydrationHtml).toContain('data-status="ready"')
+    expect(preHydrationHtml).toContain("边缘代理")
+
+    const unconfiguredHtml = renderAction(
+      { mode: "custom", endpoint: "", token: "", lastAuthError: false },
+      true
+    )
+    expect(unconfiguredHtml).toContain('data-status="unconfigured"')
+    expect(unconfiguredHtml).toContain("配置边缘代理")
+
+    const configuredHtml = renderAction(
+      { mode: "custom", endpoint: "https://my.workers.dev", token: "", lastAuthError: false },
+      true
+    )
+    expect(configuredHtml).toContain('data-status="ready"')
+    expect(configuredHtml).toContain("边缘代理")
+
+    const authErrorHtml = renderAction(
+      { mode: "builtin", endpoint: "", token: "", lastAuthError: true },
+      true
+    )
+    expect(authErrorHtml).toContain('data-status="auth-error"')
+    expect(authErrorHtml).toContain("代理密钥失效")
   })
 })

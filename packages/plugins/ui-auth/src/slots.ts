@@ -1,6 +1,11 @@
 import "@orahako/sdk"
 import type { CredentialInput } from "@orahako/academic-sdk"
 
+export interface AuthLoginHeaderActionsOwner {
+  readonly schoolId: string | null
+  readonly disabled: boolean
+}
+
 export interface AuthLoginFooterOwner {
   readonly schoolId: string | null
   readonly disabled: boolean
@@ -38,6 +43,7 @@ declare module "@orahako/sdk" {
     "profile.header": { kind: "single"; owner: Record<string, never> }
     "profile.accountActions": { kind: "list"; owner: Record<string, never> }
     "settings.account": { kind: "list"; owner: Record<string, never> }
+    "auth.login.header.actions": { kind: "list"; owner: AuthLoginHeaderActionsOwner }
     "auth.login.footer": { kind: "list"; owner: AuthLoginFooterOwner }
     "auth.login.methods": { kind: "keyed"; owner: AuthLoginMethodOwner }
   }
