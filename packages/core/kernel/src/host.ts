@@ -72,6 +72,8 @@ interface StoredHostPreferences {
   startupPage?: string
   marketEnabled?: boolean
   customMarketUrl?: string
+  updatesEnabled?: boolean
+  cloudHostingEnabled?: boolean
 }
 
 export function createPluginHostPreferences(
@@ -83,6 +85,8 @@ export function createPluginHostPreferences(
   let memoryStartupPage: string | undefined
   let memoryMarketEnabled = false
   let memoryCustomMarketUrl = ""
+  let memoryUpdatesEnabled = true
+  let memoryCloudHostingEnabled = true
   // Read localStorage once on creation and keep the in-memory snapshot
   // authoritative afterwards: avoids repeated synchronous JSON.parse during
   // plugin boot loops and never forks reads from writes if setItem fails.
@@ -121,12 +125,22 @@ export function createPluginHostPreferences(
                 "customMarketUrl" in parsed && typeof parsed.customMarketUrl === "string"
                   ? parsed.customMarketUrl
                   : ""
+              const updatesEnabled =
+                "updatesEnabled" in parsed && typeof parsed.updatesEnabled === "boolean"
+                  ? parsed.updatesEnabled
+                  : true
+              const cloudHostingEnabled =
+                "cloudHostingEnabled" in parsed && typeof parsed.cloudHostingEnabled === "boolean"
+                  ? parsed.cloudHostingEnabled
+                  : true
               memoryDisabled = new Set(disabled)
               memoryActiveShell = activeShell
               memoryActiveTheme = activeTheme
               memoryStartupPage = startupPage
               memoryMarketEnabled = marketEnabled
               memoryCustomMarketUrl = customMarketUrl
+              memoryUpdatesEnabled = updatesEnabled
+              memoryCloudHostingEnabled = cloudHostingEnabled
             }
           }
         }
@@ -141,6 +155,8 @@ export function createPluginHostPreferences(
       ...(memoryStartupPage !== undefined ? { startupPage: memoryStartupPage } : {}),
       ...(memoryMarketEnabled ? { marketEnabled: true } : {}),
       ...(memoryCustomMarketUrl ? { customMarketUrl: memoryCustomMarketUrl } : {}),
+      ...(!memoryUpdatesEnabled ? { updatesEnabled: false } : {}),
+      ...(!memoryCloudHostingEnabled ? { cloudHostingEnabled: false } : {}),
     }
   }
 
@@ -152,6 +168,8 @@ export function createPluginHostPreferences(
     memoryStartupPage = next.startupPage
     memoryMarketEnabled = Boolean(next.marketEnabled)
     memoryCustomMarketUrl = next.customMarketUrl ?? ""
+    memoryUpdatesEnabled = next.updatesEnabled !== false
+    memoryCloudHostingEnabled = next.cloudHostingEnabled !== false
     try {
       if (typeof localStorage !== "undefined") {
         localStorage.setItem(storageKey, JSON.stringify(next))
@@ -167,6 +185,8 @@ export function createPluginHostPreferences(
     ...(preferences.startupPage !== undefined ? { startupPage: preferences.startupPage } : {}),
     ...(preferences.marketEnabled ? { marketEnabled: true } : {}),
     ...(preferences.customMarketUrl ? { customMarketUrl: preferences.customMarketUrl } : {}),
+    ...(preferences.updatesEnabled === false ? { updatesEnabled: false } : {}),
+    ...(preferences.cloudHostingEnabled === false ? { cloudHostingEnabled: false } : {}),
   })
   const stateSource = createObservableSource<PluginHostPreferenceSnapshot>(snapshot(read()))
   const commit = (next: StoredHostPreferences, publish: boolean): void => {
@@ -185,6 +205,12 @@ export function createPluginHostPreferences(
       "marketEnabled" in patch ? Boolean(patch.marketEnabled) : Boolean(current.marketEnabled)
     const customMarketUrl =
       "customMarketUrl" in patch ? (patch.customMarketUrl ?? "") : (current.customMarketUrl ?? "")
+    const updatesEnabled =
+      "updatesEnabled" in patch ? patch.updatesEnabled !== false : current.updatesEnabled !== false
+    const cloudHostingEnabled =
+      "cloudHostingEnabled" in patch
+        ? patch.cloudHostingEnabled !== false
+        : current.cloudHostingEnabled !== false
     return {
       disabledPluginIds: current.disabledPluginIds,
       ...(activeShell !== undefined ? { activeShell } : {}),
@@ -192,6 +218,8 @@ export function createPluginHostPreferences(
       ...(startupPage !== undefined ? { startupPage } : {}),
       ...(marketEnabled ? { marketEnabled: true } : {}),
       ...(customMarketUrl ? { customMarketUrl } : {}),
+      ...(!updatesEnabled ? { updatesEnabled: false } : {}),
+      ...(!cloudHostingEnabled ? { cloudHostingEnabled: false } : {}),
     }
   }
 
@@ -240,6 +268,18 @@ export function createPluginHostPreferences(
     },
     setCustomMarketUrl(customMarketUrl: string): void {
       commit(rebuild(read(), { customMarketUrl: customMarketUrl.trim() }), true)
+    },
+    getUpdatesEnabled(): boolean {
+      return read().updatesEnabled !== false
+    },
+    setUpdatesEnabled(updatesEnabled: boolean): void {
+      commit(rebuild(read(), { updatesEnabled }), true)
+    },
+    getCloudHostingEnabled(): boolean {
+      return read().cloudHostingEnabled !== false
+    },
+    setCloudHostingEnabled(cloudHostingEnabled: boolean): void {
+      commit(rebuild(read(), { cloudHostingEnabled }), true)
     },
   }
 }
@@ -354,6 +394,11 @@ export class PluginHost {
       setMarketEnabled: (enabled: boolean) => this.preferences.setMarketEnabled(enabled),
       getCustomMarketUrl: () => this.preferences.getCustomMarketUrl(),
       setCustomMarketUrl: (url: string) => this.preferences.setCustomMarketUrl(url),
+      getUpdatesEnabled: () => this.preferences.getUpdatesEnabled(),
+      setUpdatesEnabled: (enabled: boolean) => this.preferences.setUpdatesEnabled(enabled),
+      getCloudHostingEnabled: () => this.preferences.getCloudHostingEnabled(),
+      setCloudHostingEnabled: (enabled: boolean) =>
+        this.preferences.setCloudHostingEnabled(enabled),
       defaultLanding: () => this.composition.defaults.landing,
       defaultShell: () => this.composition.defaults.shell,
       safeMode: () => Boolean(this.recovery?.safeMode),

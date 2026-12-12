@@ -247,11 +247,11 @@ export const analyticsPlugin = definePlugin({
     ctx.i18n.register(analyticsDictionary)
     ctx.set("analytics", service)
 
-    ctx.slots.inject("settings.general", () =>
+    ctx.slots.inject("settings.online-services", () =>
       ctx.slots.register(
         {
           id: "analytics-consent-toggle",
-          slot: "settings.general",
+          slot: "settings.online-services",
           dictionary: analyticsDictionary,
           store: consentStore,
           inject: (): AnalyticsSettingsToggleInject => ({

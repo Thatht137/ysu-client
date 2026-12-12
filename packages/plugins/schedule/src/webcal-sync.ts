@@ -29,6 +29,7 @@ export interface WebcalFeedSyncControllerOptions {
   readonly hydratedSources?: readonly ObservableSource<boolean>[]
   readonly dataSources: readonly ObservableSource<unknown>[]
   readonly resolveInput: (mode: "auto" | "manual") => WebcalSchedulePayloadInput
+  readonly isAllowed?: () => boolean
   readonly getExamTitlePrefix?: () => string
   readonly fetchImpl?: typeof fetch
   readonly generateToken?: () => string
@@ -62,6 +63,7 @@ export class WebcalFeedSyncController {
   private readonly settingsStore: ScheduleSettingsStoreInstance
   private readonly hydratedSources: readonly ObservableSource<boolean>[]
   private readonly resolveInput: (mode: "auto" | "manual") => WebcalSchedulePayloadInput
+  private readonly isAllowed: () => boolean
   private readonly getExamTitlePrefix: () => string
   private readonly fetchImpl: typeof fetch
   private readonly generateToken: () => string
@@ -77,6 +79,7 @@ export class WebcalFeedSyncController {
   private previousSettings: {
     readonly webcalEnabled: boolean
     readonly webcalIncludeExams: boolean
+    readonly webcalIncludePersonal: boolean
     readonly webcalWriteReminders: boolean
     readonly classReminderMinutes: number
   }
@@ -91,6 +94,7 @@ export class WebcalFeedSyncController {
     this.settingsStore = options.settingsStore
     this.hydratedSources = options.hydratedSources ?? []
     this.resolveInput = options.resolveInput
+    this.isAllowed = options.isAllowed ?? (() => true)
     this.getExamTitlePrefix = options.getExamTitlePrefix ?? (() => "【考试】")
     this.fetchImpl = options.fetchImpl ?? ((input, init) => fetch(input, init))
     this.generateToken = options.generateToken ?? generateWebcalToken
@@ -103,6 +107,7 @@ export class WebcalFeedSyncController {
     this.previousSettings = {
       webcalEnabled: initial.webcalEnabled,
       webcalIncludeExams: initial.webcalIncludeExams,
+      webcalIncludePersonal: initial.webcalIncludePersonal,
       webcalWriteReminders: initial.webcalWriteReminders,
       classReminderMinutes: initial.classReminderMinutes,
     }
@@ -154,9 +159,20 @@ export class WebcalFeedSyncController {
       return { ics: "", count: 0, hash: "", ready: false }
     }
     const now = this.now()
+    const includePersonal = settings.webcalIncludePersonal !== false
+    const courses = includePersonal
+      ? input.courses
+      : input.courses.filter(
+          (course) =>
+            !course.scheduleId?.startsWith("custom:") &&
+            !("customItemId" in course && Boolean(course.customItemId))
+        )
+    const extraEntries = includePersonal
+      ? input.extraEntries
+      : input.extraEntries.filter((entry) => entry.category === "exam")
     const events = buildCalendarSyncEvents({
-      courses: input.courses,
-      extraEntries: input.extraEntries,
+      courses,
+      extraEntries,
       periods: input.periods,
       currentWeek: input.currentWeek,
       calendar: input.calendar,
@@ -187,7 +203,12 @@ export class WebcalFeedSyncController {
   scheduleAutoSync(): void {
     if (this.disposed) return
     const settings = this.settingsStore.source.getSnapshot()
-    if (!settings.webcalEnabled || !settings.webcalReadToken || !settings.webcalWriteToken) {
+    if (
+      !this.isAllowed() ||
+      !settings.webcalEnabled ||
+      !settings.webcalReadToken ||
+      !settings.webcalWriteToken
+    ) {
       this.cancelDebounce()
       return
     }
@@ -208,7 +229,12 @@ export class WebcalFeedSyncController {
       if (!this.isHydrated()) return
 
       const current = this.settingsStore.source.getSnapshot()
-      if (!current.webcalEnabled || !current.webcalReadToken || !current.webcalWriteToken) {
+      if (
+        !this.isAllowed() ||
+        !current.webcalEnabled ||
+        !current.webcalReadToken ||
+        !current.webcalWriteToken
+      ) {
         return
       }
 
@@ -276,6 +302,9 @@ export class WebcalFeedSyncController {
     this.cancelDebounce()
     const revision = ++this.revision
     return this.enqueue(async () => {
+      if (!this.isAllowed()) {
+        throw new Error("onlineServices.cloudHostingDisabled")
+      }
       const payload = this.buildPayload("manual")
       const current = this.settingsStore.source.getSnapshot()
       if (!payload.ready || payload.count === 0) {
@@ -391,6 +420,7 @@ export class WebcalFeedSyncController {
         const prev = this.previousSettings
         const optionsChanged =
           current.webcalIncludeExams !== prev.webcalIncludeExams ||
+          current.webcalIncludePersonal !== prev.webcalIncludePersonal ||
           current.webcalWriteReminders !== prev.webcalWriteReminders ||
           (current.webcalWriteReminders &&
             current.classReminderMinutes !== prev.classReminderMinutes)
@@ -398,6 +428,7 @@ export class WebcalFeedSyncController {
         this.previousSettings = {
           webcalEnabled: current.webcalEnabled,
           webcalIncludeExams: current.webcalIncludeExams,
+          webcalIncludePersonal: current.webcalIncludePersonal,
           webcalWriteReminders: current.webcalWriteReminders,
           classReminderMinutes: current.classReminderMinutes,
         }

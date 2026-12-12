@@ -339,6 +339,12 @@ export const onboardingPlugin = definePlugin({
             setMarketEnabled: (enabled: boolean) => {
               packageRuntime.setMarketEnabled?.(enabled)
             },
+            setUpdatesEnabled: (enabled: boolean) => {
+              packageRuntime.setUpdatesEnabled?.(enabled)
+            },
+            setCloudHostingEnabled: (enabled: boolean) => {
+              packageRuntime.setCloudHostingEnabled?.(enabled)
+            },
             isNative: () => native.isNative,
             hasProvider: (schoolId: string) => providers.hasProvider(schoolId),
             canImportPlugin: () => typeof packageRuntime.installPackage === "function",

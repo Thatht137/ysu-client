@@ -54,6 +54,7 @@ export interface ScheduleSettingsState {
   readonly calendarSyncLastAt: number | null
   readonly webcalEnabled: boolean
   readonly webcalIncludeExams: boolean
+  readonly webcalIncludePersonal: boolean
   readonly webcalWriteReminders: boolean
   readonly webcalReadToken: string | null
   readonly webcalWriteToken: string | null
@@ -96,6 +97,7 @@ export const scheduleSettingsStore = defineStore({
     calendarSyncLastAt: null,
     webcalEnabled: false,
     webcalIncludeExams: true,
+    webcalIncludePersonal: true,
     webcalWriteReminders: true,
     webcalReadToken: null,
     webcalWriteToken: null,
@@ -232,6 +234,13 @@ export const scheduleSettingsStore = defineStore({
         prev.webcalIncludeExams === includeExams
           ? prev
           : { ...prev, webcalIncludeExams: includeExams }
+      )
+    },
+    setWebcalIncludePersonal(ctx, includePersonal: boolean) {
+      ctx.set((prev) =>
+        prev.webcalIncludePersonal === includePersonal
+          ? prev
+          : { ...prev, webcalIncludePersonal: includePersonal }
       )
     },
     setWebcalWriteReminders(ctx, writeReminders: boolean) {

@@ -653,7 +653,7 @@ describe("@orahako/ui-analytics", () => {
     expect(storage.data.get(`dedupe:${APP_LAUNCH_DEDUPE_KEY}`)).toBe("2026-11-29")
   })
 
-  it("tracks launch via service.setConsent, persists consent on reload, and toggles consent in settings.general via ContributionOutlet", async () => {
+  it("tracks launch via service.setConsent, persists consent on reload, and toggles consent in settings.online-services via ContributionOutlet", async () => {
     const dom = mountInteractiveDom()
     activeUnmount = dom.unmount
 
@@ -665,7 +665,7 @@ describe("@orahako/ui-analytics", () => {
     const localBackend = new MemoryKeyValueStorage()
     const secureBackend = new MemoryKeyValueStorage()
     const slots = new PluginSlotRegistry()
-    slots.declare({ name: "settings.general", kind: "list" })
+    slots.declare({ name: "settings.online-services", kind: "list" })
     const i18n = new PluginI18nRegistry()
 
     const runtime = new PluginRuntime()
@@ -690,7 +690,7 @@ describe("@orahako/ui-analytics", () => {
       expect(service.endpoint).toBe("https://api.welain.com/ciallo/app")
       expect(service.consent.getSnapshot()).toBe(false)
 
-      const settingsEntry = slots.select("settings.general")[0]!
+      const settingsEntry = slots.select("settings.online-services")[0]!
       expect(settingsEntry.component).toBe(AnalyticsSettingsToggle)
 
       // No telemetry sent before consent is recorded

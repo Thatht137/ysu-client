@@ -32,6 +32,7 @@ export const announcementPlugin = definePlugin({
     inject: ["slots", "i18n", "storage"],
   },
   inject: ["slots", "i18n", "storage"] as const,
+  optionalInject: ["packageRuntime"] as const,
   configSchema: announcementConfigSchema,
   apply(ctx, config: AnnouncementPluginConfig = {}) {
     const service = new ConfiguredAnnouncementService({
@@ -67,7 +68,7 @@ export const announcementPlugin = definePlugin({
       )
     )
 
-    if (service.endpoint) {
+    if (service.endpoint && ctx.packageRuntime?.getUpdatesEnabled?.() !== false) {
       void service.check().then((item) => {
         if (disposed || !item) return
         blurActiveElement()

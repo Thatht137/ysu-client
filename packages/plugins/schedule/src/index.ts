@@ -279,6 +279,7 @@ const SCHEDULE_OPTIONAL_INJECT = [
   "query",
   "notifications",
   "overview",
+  "packageRuntime",
 ] as const
 
 const scheduleManifest: PluginManifest = {
@@ -319,6 +320,7 @@ export const schedulePlugin = definePlugin({
       query,
       notifications,
       overview,
+      packageRuntime,
       native,
       widgets,
       assets,
@@ -821,12 +823,23 @@ export const schedulePlugin = definePlugin({
       error: null,
     })
 
+    const isCloudHostingEnabled = (): boolean =>
+      packageRuntime?.getCloudHostingEnabled?.() !== false
+    const cloudHostingEnabledSource = createObservableSource<boolean>(isCloudHostingEnabled())
+    if (packageRuntime?.preferenceState) {
+      const unsubscribePrefs = packageRuntime.preferenceState.subscribe(() => {
+        cloudHostingEnabledSource.set(isCloudHostingEnabled())
+      })
+      ctx.effect(() => unsubscribePrefs)
+    }
+
     const calendarFeedEndpoint = normalizeEndpoint(config.calendarFeedEndpoint)
 
     const webcalController = calendarFeedEndpoint
       ? new WebcalFeedSyncController({
           endpoint: calendarFeedEndpoint,
           settingsStore,
+          isAllowed: isCloudHostingEnabled,
           hydratedSources: [patchesStore.hydrated, customizationsStore.hydrated],
           dataSources: [
             defaultScheduleSource,
@@ -838,6 +851,7 @@ export const schedulePlugin = definePlugin({
             registry.state,
             providerStateSource,
             sessionStateSource,
+            cloudHostingEnabledSource,
           ],
           resolveInput: (mode) => {
             const providerSnap = providerStateSource.getSnapshot()
@@ -932,6 +946,9 @@ export const schedulePlugin = definePlugin({
           ): Promise<SharedScheduleLinkRecord> => {
             const shareId = generateWebcalToken()
             const writeToken = generateWebcalToken()
+            if (!isCloudHostingEnabled()) {
+              throw new Error("onlineServices.cloudHostingDisabled")
+            }
 
             const response = await fetch(shareApiEndpoint, {
               method: "PUT",
@@ -1005,6 +1022,7 @@ export const schedulePlugin = definePlugin({
             scheduleState: registry.state,
             calendarSyncStatus: controller?.calendarSyncStatus ?? emptyCalendarSyncStatus,
             webcalSyncStatus: webcalController?.status ?? emptyWebcalSyncStatus,
+            cloudHostingEnabled: cloudHostingEnabledSource,
             provider: providerStateSource,
             session: sessionStateSource,
             schedule: pageScheduleSource,
@@ -1035,12 +1053,17 @@ export const schedulePlugin = definePlugin({
           widgetsSettingsHref,
           openWidgetsSettings,
           openNotificationsSettings,
+          openOnlineServicesSettings: () => {
+            router.push({ route: "settings-category", params: { category: "online-services" } })
+          },
           exportIcsFile,
           calendarFeedEndpoint,
           publishWebcalFeed,
           deleteWebcalFeed,
           setWebcalIncludeExams: (include: boolean) =>
             settingsStore.actions.setWebcalIncludeExams(include),
+          setWebcalIncludePersonal: (include: boolean) =>
+            settingsStore.actions.setWebcalIncludePersonal(include),
           setWebcalWriteReminders: (write: boolean) =>
             settingsStore.actions.setWebcalWriteReminders(write),
           shareViewerBaseUrl,

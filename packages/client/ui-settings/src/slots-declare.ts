@@ -6,6 +6,7 @@ declare module "@orahako/sdk" {
     "settings.appearance": { kind: "list"; owner: Record<string, never> }
     "settings.startupOptions": { kind: "list"; owner: Record<string, never> }
     "settings.general": { kind: "list"; owner: Record<string, never> }
+    "settings.online-services": { kind: "list"; owner: Record<string, never> }
     "settings.account": { kind: "list"; owner: Record<string, never> }
     "debug.panels": { kind: "list"; owner: Record<string, never> }
   }

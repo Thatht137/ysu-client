@@ -6,13 +6,16 @@ import {
   BatteryCharging,
   Bell,
   Check,
+  ChevronDown,
   Download,
   Globe,
   Info,
+  Link2,
   Lock,
-  Palette,
   Puzzle,
+  RefreshCw,
   ShieldAlert,
+  ShieldCheck,
   Store,
   Upload,
 } from "lucide-react"
@@ -452,6 +455,8 @@ export interface OnboardingWizardInject {
   readonly hasMarket?: () => boolean
   readonly getMarketEnabled?: () => boolean
   readonly setMarketEnabled?: (enabled: boolean) => void
+  readonly setUpdatesEnabled?: (enabled: boolean) => void
+  readonly setCloudHostingEnabled?: (enabled: boolean) => void
   readonly isNative: () => boolean
   readonly hasProvider: (schoolId: string) => boolean
   readonly canImportPlugin?: () => boolean
@@ -489,7 +494,12 @@ export const OnboardingWizard: SlotComponent<OnboardingWizardProps> = (props) =>
   const skipSideloadWarning = useStore((state) => state.skipSideloadWarning)
 
   const [step, setStep] = useState<string>("welcome")
+  const [marketEnabled, setMarketEnabled] = useState(true)
+  const [updatesEnabled, setUpdatesEnabled] = useState(true)
+  const [cloudHostingEnabled, setCloudHostingEnabled] = useState(true)
   const [analyticsEnabled, setAnalyticsEnabled] = useState(true)
+  const [onlineSchoolDiscoveryAllowed, setOnlineSchoolDiscoveryAllowed] = useState(true)
+  const [manifestExpanded, setManifestExpanded] = useState(false)
   const [selectedSchoolId, setSelectedSchoolId] = useState(
     () => storedSchoolId ?? schools[0]?.id ?? ""
   )
@@ -542,6 +552,8 @@ export const OnboardingWizard: SlotComponent<OnboardingWizardProps> = (props) =>
     setImportingPlugin(false)
     setImportFeedback(null)
     setSideloadDialogOpen(false)
+    setOnlineSchoolDiscoveryAllowed(true)
+    setManifestExpanded(false)
   }, [preview])
 
   const finish = useCallback(() => {
@@ -588,11 +600,11 @@ export const OnboardingWizard: SlotComponent<OnboardingWizardProps> = (props) =>
   const visible =
     preview || exiting || (hydrated && !completed && !dismissed && !session.isAuthenticated)
   const schoolLocked = !preview && storedSchoolId !== null
-  const showMarketStep = props.hasMarket?.() ?? false
+  const showMarketOption = props.hasMarket?.() ?? false
   const flowSteps: readonly string[] = [
     "agreement",
     ...extraSteps,
-    ...(showMarketStep ? ["market"] : []),
+    "online-services",
     "school",
     "permissions",
   ]
@@ -700,17 +712,26 @@ export const OnboardingWizard: SlotComponent<OnboardingWizardProps> = (props) =>
   }
 
   function acceptTermsAndContinue() {
-    if (!preview && showAnalyticsOption) {
-      props.setAnalyticsConsent?.(analyticsEnabled)
-    }
     advanceFrom("agreement")
   }
 
-  function chooseMarketAndContinue(enabled: boolean) {
+  function applyOnlineServicesAndContinue(localOnly: boolean) {
+    const nextMarket = localOnly ? false : marketEnabled
+    const nextUpdates = localOnly ? false : updatesEnabled
+    const nextCloudHosting = localOnly ? false : cloudHostingEnabled
+    const nextAnalytics = localOnly ? false : analyticsEnabled
+    setOnlineSchoolDiscoveryAllowed(!localOnly && (!showMarketOption || nextMarket))
     if (!preview) {
-      props.setMarketEnabled?.(enabled)
+      if (showMarketOption) {
+        props.setMarketEnabled?.(nextMarket)
+      }
+      props.setUpdatesEnabled?.(nextUpdates)
+      props.setCloudHostingEnabled?.(nextCloudHosting)
+      if (showAnalyticsOption) {
+        props.setAnalyticsConsent?.(nextAnalytics)
+      }
     }
-    advanceFrom("market")
+    advanceFrom("online-services")
   }
 
   const canImportPlugin = (props.canImportPlugin?.() ?? false) && Boolean(props.importCustomPlugin)
@@ -983,35 +1004,6 @@ export const OnboardingWizard: SlotComponent<OnboardingWizardProps> = (props) =>
                   })}
                 </div>
 
-                {showAnalyticsOption && (
-                  <div
-                    data-onboarding-item=""
-                    style={{ animationDelay: "150ms" }}
-                    className="mt-5 flex items-start gap-3 rounded-xl border border-border p-4"
-                  >
-                    <div className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg border border-border">
-                      <BarChart3 className="size-4 text-foreground" />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <label
-                        htmlFor="onboarding-analytics-switch"
-                        className="block cursor-pointer text-sm font-medium"
-                      >
-                        {t("analyticsTitle")}
-                      </label>
-                      <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
-                        {t("analyticsDesc")}
-                      </p>
-                    </div>
-                    <Switch
-                      id="onboarding-analytics-switch"
-                      checked={analyticsEnabled}
-                      onCheckedChange={setAnalyticsEnabled}
-                      className="mt-0.5 shrink-0"
-                    />
-                  </div>
-                )}
-
                 <Button
                   type="button"
                   onClick={acceptTermsAndContinue}
@@ -1036,60 +1028,177 @@ export const OnboardingWizard: SlotComponent<OnboardingWizardProps> = (props) =>
                   { key: activeStep }
                 )}
               </section>
-            ) : activeStep === "market" ? (
-              <section key="market" data-onboarding-step="market">
-                <h1 className="text-2xl font-semibold tracking-tight">{t("marketTitle")}</h1>
-                <p className="mt-1.5 mb-6 text-sm text-muted-foreground">{t("marketDesc")}</p>
+            ) : activeStep === "online-services" ? (
+              <section key="online-services" data-onboarding-step="online-services">
+                <h1 className="text-2xl font-semibold tracking-tight">
+                  {t("onlineServicesTitle")}
+                </h1>
+                <p className="mt-1.5 mb-5 text-sm text-muted-foreground">
+                  {t("onlineServicesDesc")}
+                </p>
 
                 <div className="divide-y divide-border border-y border-border">
                   {[
+                    ...(showMarketOption
+                      ? [
+                          {
+                            id: "market",
+                            icon: Store,
+                            title: t("onlineServicesMarketTitle"),
+                            desc: t("onlineServicesMarketDesc"),
+                            checked: marketEnabled,
+                            onChange: setMarketEnabled,
+                          },
+                        ]
+                      : []),
                     {
-                      id: "themes",
-                      icon: Palette,
-                      title: t("marketBenefitThemesTitle"),
-                      desc: t("marketBenefitThemesDesc"),
+                      id: "updates",
+                      icon: RefreshCw,
+                      title: t("onlineServicesUpdatesTitle"),
+                      desc: t("onlineServicesUpdatesDesc"),
+                      checked: updatesEnabled,
+                      onChange: setUpdatesEnabled,
                     },
                     {
-                      id: "extensions",
-                      icon: Store,
-                      title: t("marketBenefitExtensionsTitle"),
-                      desc: t("marketBenefitExtensionsDesc"),
+                      id: "cloud-hosting",
+                      icon: Link2,
+                      title: t("onlineServicesCloudHostingTitle"),
+                      desc: t("onlineServicesCloudHostingDesc"),
+                      checked: cloudHostingEnabled,
+                      onChange: setCloudHostingEnabled,
                     },
+                    ...(showAnalyticsOption
+                      ? [
+                          {
+                            id: "analytics",
+                            icon: BarChart3,
+                            title: t("analyticsTitle"),
+                            desc: t("analyticsDesc"),
+                            checked: analyticsEnabled,
+                            onChange: setAnalyticsEnabled,
+                          },
+                        ]
+                      : []),
                   ].map((item, index) => {
                     const Icon = item.icon
+                    const switchId = `onboarding-online-${item.id}`
                     return (
                       <div
                         key={item.id}
                         data-onboarding-item=""
                         style={{ animationDelay: `${index * 45}ms` }}
-                        className="flex items-start gap-3 py-4"
+                        className="flex items-start gap-3 py-3.5"
                       >
-                        <div className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg border border-border">
-                          <Icon className="size-4 text-foreground" />
+                        <div className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary/85 dark:bg-primary/14 dark:text-primary/90">
+                          <Icon className="size-4" />
                         </div>
                         <div className="min-w-0 flex-1">
-                          <p className="text-sm font-medium">{item.title}</p>
+                          <label
+                            htmlFor={switchId}
+                            className="block cursor-pointer text-sm font-medium"
+                          >
+                            {item.title}
+                          </label>
                           <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">
                             {item.desc}
                           </p>
                         </div>
+                        <Switch
+                          id={switchId}
+                          checked={item.checked}
+                          onCheckedChange={item.onChange}
+                          className="mt-0.5 shrink-0"
+                        />
                       </div>
                     )
                   })}
                 </div>
 
-                <p className="mt-5 text-xs leading-relaxed text-muted-foreground">
-                  {t("marketNote")}
+                <div className="mt-4">
+                  <button
+                    type="button"
+                    data-onboarding-manifest-toggle=""
+                    aria-expanded={manifestExpanded}
+                    onClick={() => setManifestExpanded((prev) => !prev)}
+                    className="flex w-full items-center justify-between gap-2 rounded-xl bg-muted/50 px-3.5 py-2.5 text-left text-xs font-medium text-foreground transition-colors hover:bg-muted/80"
+                  >
+                    <span className="flex items-center gap-2">
+                      <ShieldCheck className="size-3.5 shrink-0 text-primary" />
+                      {t("onlineServicesManifestToggle")}
+                    </span>
+                    <ChevronDown
+                      className={cn(
+                        "size-4 shrink-0 text-muted-foreground transition-transform duration-200",
+                        manifestExpanded && "rotate-180"
+                      )}
+                    />
+                  </button>
+
+                  {manifestExpanded && (
+                    <div
+                      data-onboarding-manifest-panel=""
+                      className="mt-2 divide-y divide-border/70 rounded-xl bg-muted/40 px-3.5 py-1 text-xs"
+                    >
+                      {[
+                        ...(showMarketOption
+                          ? [
+                              {
+                                id: "market",
+                                title: t("onlineServicesMarketTitle"),
+                                host: t("onlineServicesManifestMarketHost"),
+                                desc: t("onlineServicesManifestMarketDesc"),
+                              },
+                            ]
+                          : []),
+                        {
+                          id: "updates",
+                          title: t("onlineServicesUpdatesTitle"),
+                          host: t("onlineServicesManifestUpdatesHost"),
+                          desc: t("onlineServicesManifestUpdatesDesc"),
+                        },
+                        {
+                          id: "schedule",
+                          title: t("onlineServicesCloudHostingTitle"),
+                          host: t("onlineServicesManifestScheduleHost"),
+                          desc: t("onlineServicesManifestScheduleDesc"),
+                        },
+                        ...(showAnalyticsOption
+                          ? [
+                              {
+                                id: "analytics",
+                                title: t("analyticsTitle"),
+                                host: t("onlineServicesManifestAnalyticsHost"),
+                                desc: t("onlineServicesManifestAnalyticsDesc"),
+                              },
+                            ]
+                          : []),
+                      ].map((row) => (
+                        <div key={row.id} className="flex flex-col gap-0.5 py-2.5">
+                          <div className="flex flex-wrap items-center justify-between gap-1.5">
+                            <span className="font-medium text-foreground">{row.title}</span>
+                            <span className="font-mono text-[11px] text-muted-foreground">
+                              {row.host}
+                            </span>
+                          </div>
+                          <p className="leading-relaxed text-muted-foreground">{row.desc}</p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <p className="mt-4 text-xs leading-relaxed text-muted-foreground">
+                  {t("onlineServicesBoundaryNote")}
                 </p>
 
                 <div className="mt-6 flex flex-col gap-2.5">
                   <Button
                     type="button"
-                    data-onboarding-market-enable=""
-                    onClick={() => chooseMarketAndContinue(true)}
+                    data-onboarding-online-services-confirm=""
+                    onClick={() => applyOnlineServicesAndContinue(false)}
                     className="group h-11 w-full rounded-xl bg-primary text-primary-foreground transition-all hover:bg-primary/90 active:scale-[0.985]"
                   >
-                    <span>{t("enableMarket")}</span>
+                    <span>{t("onlineServicesContinue")}</span>
                     <ArrowRight
                       data-icon="inline-end"
                       className="size-4 transition-transform duration-200 group-hover:translate-x-1"
@@ -1098,11 +1207,11 @@ export const OnboardingWizard: SlotComponent<OnboardingWizardProps> = (props) =>
                   <Button
                     type="button"
                     variant="outline"
-                    data-onboarding-market-skip=""
-                    onClick={() => chooseMarketAndContinue(false)}
+                    data-onboarding-online-services-local=""
+                    onClick={() => applyOnlineServicesAndContinue(true)}
                     className="h-11 w-full rounded-xl transition-all active:scale-[0.985]"
                   >
-                    {t("skipMarket")}
+                    {t("onlineServicesLocalOnly")}
                   </Button>
                 </div>
               </section>
@@ -1232,68 +1341,64 @@ export const OnboardingWizard: SlotComponent<OnboardingWizardProps> = (props) =>
                   </p>
                 )}
 
-                {canImportPlugin ? (
-                  <div className="mt-4 grid grid-cols-2 gap-2.5">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="h-10 w-full rounded-xl border-dashed px-3 text-xs transition-transform active:scale-[0.99] sm:text-sm"
-                      disabled={installing || importingPlugin || schoolsLoading}
-                      onClick={() => retrySchoolDiscovery()}
-                    >
-                      {schoolsLoading ? (
-                        <Spinner data-icon="inline-start" />
-                      ) : (
-                        <Globe data-icon="inline-start" className="size-4 shrink-0" />
-                      )}
-                      <span className="truncate">{t("moreSchools")}</span>
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      data-onboarding-import-plugin=""
-                      className="h-10 w-full rounded-xl border-dashed px-3 text-xs transition-transform active:scale-[0.99] sm:text-sm"
-                      disabled={preview || installing || importingPlugin || exiting}
-                      onClick={handleImportPluginClick}
-                    >
-                      {importingPlugin ? (
-                        <Spinner data-icon="inline-start" />
-                      ) : (
-                        <Upload data-icon="inline-start" className="size-4 shrink-0" />
-                      )}
-                      <span className="truncate">
-                        {importingPlugin ? t("importingPlugin") : t("importPlugin")}
-                      </span>
-                    </Button>
-                    <input
-                      ref={fileInputRef}
-                      type="file"
-                      accept=".zip,application/zip"
-                      className="hidden"
-                      data-onboarding-import-input=""
-                      disabled={preview || installing || importingPlugin || exiting}
-                      onChange={(event) => {
-                        const file = event.target.files?.[0]
-                        event.target.value = ""
-                        void handlePluginFileSelected(file)
-                      }}
-                    />
-                  </div>
-                ) : (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="mt-4 h-10 w-full rounded-xl border-dashed transition-transform active:scale-[0.99]"
-                    disabled={installing || schoolsLoading}
-                    onClick={() => retrySchoolDiscovery()}
-                  >
-                    {schoolsLoading ? (
-                      <Spinner data-icon="inline-start" />
-                    ) : (
-                      <Globe data-icon="inline-start" className="size-4" />
+                {(onlineSchoolDiscoveryAllowed || canImportPlugin) && (
+                  <div
+                    className={cn(
+                      "mt-4",
+                      onlineSchoolDiscoveryAllowed && canImportPlugin && "grid grid-cols-2 gap-2.5"
                     )}
-                    {t("moreSchools")}
-                  </Button>
+                  >
+                    {onlineSchoolDiscoveryAllowed && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="h-10 w-full rounded-xl border-dashed px-3 text-xs transition-transform active:scale-[0.99] sm:text-sm"
+                        disabled={installing || importingPlugin || schoolsLoading}
+                        onClick={() => retrySchoolDiscovery()}
+                      >
+                        {schoolsLoading ? (
+                          <Spinner data-icon="inline-start" />
+                        ) : (
+                          <Globe data-icon="inline-start" className="size-4 shrink-0" />
+                        )}
+                        <span className="truncate">{t("moreSchools")}</span>
+                      </Button>
+                    )}
+                    {canImportPlugin && (
+                      <>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          data-onboarding-import-plugin=""
+                          className="h-10 w-full rounded-xl border-dashed px-3 text-xs transition-transform active:scale-[0.99] sm:text-sm"
+                          disabled={preview || installing || importingPlugin || exiting}
+                          onClick={handleImportPluginClick}
+                        >
+                          {importingPlugin ? (
+                            <Spinner data-icon="inline-start" />
+                          ) : (
+                            <Upload data-icon="inline-start" className="size-4 shrink-0" />
+                          )}
+                          <span className="truncate">
+                            {importingPlugin ? t("importingPlugin") : t("importPlugin")}
+                          </span>
+                        </Button>
+                        <input
+                          ref={fileInputRef}
+                          type="file"
+                          accept=".zip,application/zip"
+                          className="hidden"
+                          data-onboarding-import-input=""
+                          disabled={preview || installing || importingPlugin || exiting}
+                          onChange={(event) => {
+                            const file = event.target.files?.[0]
+                            event.target.value = ""
+                            void handlePluginFileSelected(file)
+                          }}
+                        />
+                      </>
+                    )}
+                  </div>
                 )}
 
                 <p className="mt-5 text-xs text-muted-foreground">{t("schoolLocked")}</p>

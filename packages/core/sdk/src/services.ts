@@ -40,6 +40,10 @@ export interface PluginHostPreferenceSnapshot {
   readonly startupPage?: string
   readonly marketEnabled?: boolean
   readonly customMarketUrl?: string
+  /** Whether built-in update checks & official announcements are enabled (defaults to true). */
+  readonly updatesEnabled?: boolean
+  /** Whether built-in hosted online conveniences (e.g. WebCal feed & temporary share) are enabled (defaults to true). */
+  readonly cloudHostingEnabled?: boolean
 }
 
 /** Host-owned, persisted preference facade exposed to the app runtime. */
@@ -57,6 +61,10 @@ export interface PluginHostPreferences {
   setMarketEnabled(enabled: boolean): void
   getCustomMarketUrl(): string
   setCustomMarketUrl(url: string): void
+  getUpdatesEnabled(): boolean
+  setUpdatesEnabled(enabled: boolean): void
+  getCloudHostingEnabled(): boolean
+  setCloudHostingEnabled(enabled: boolean): void
 }
 
 export interface InstalledPluginSummary {
@@ -137,6 +145,10 @@ export interface PluginPackageRuntime {
   setMarketEnabled?(enabled: boolean): void
   getCustomMarketUrl?(): string
   setCustomMarketUrl?(url: string): void
+  getUpdatesEnabled?(): boolean
+  setUpdatesEnabled?(enabled: boolean): void
+  getCloudHostingEnabled?(): boolean
+  setCloudHostingEnabled?(enabled: boolean): void
   defaultLanding?(): string | undefined
   defaultShell?(): string | undefined
   safeMode?(): boolean

@@ -7,7 +7,7 @@ import type { AnalyticsConsentStore } from "./store"
 
 declare module "@orahako/sdk" {
   interface SlotMap {
-    "settings.general": { kind: "list"; owner: Record<string, never> }
+    "settings.online-services": { kind: "list"; owner: Record<string, never> }
   }
 }
 
@@ -16,7 +16,7 @@ export interface AnalyticsSettingsToggleInject {
 }
 
 export type AnalyticsSettingsToggleProps = DerivedComponentProps<
-  SlotComponentOwner<"settings.general">,
+  SlotComponentOwner<"settings.online-services">,
   AnalyticsDictionary,
   undefined,
   AnalyticsConsentStore,

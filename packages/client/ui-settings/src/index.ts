@@ -1,3 +1,4 @@
+import { ShieldCheck } from "lucide-react"
 import {
   definePlugin,
   PLUGIN_API_VERSION,
@@ -13,6 +14,10 @@ import "./slots-declare"
 import { settingsDictionary } from "./dictionary"
 import { HapticsDebugPanel } from "./haptics-debug-panel"
 import { HapticsSettingsSection } from "./haptics-settings"
+import {
+  onlineServicesPanelChildren,
+  OnlineServicesSettingsPanel,
+} from "./online-services-settings"
 import { UserAgentDebugPanel } from "./debug-panel"
 import { CategoryPage, categoryPageChildren } from "./pages/category-page"
 import { SettingsPage, settingsPageChildren } from "./pages/settings-page"
@@ -161,6 +166,35 @@ export const uiSettingsPlugin = definePlugin({
         }),
       },
       CategoryPage
+    )
+
+    ctx.settings.registerCategory(
+      {
+        id: "online-services",
+        title: "在线服务与隐私",
+        titleKey: "onlineServicesCategoryTitle",
+        description: "管理内置在线服务、数据边界与匿名统计",
+        descriptionKey: "onlineServicesCategoryDesc",
+        icon: ShieldCheck,
+        order: 15,
+        dictionary: settingsDictionary,
+        children: onlineServicesPanelChildren,
+        inject: () => ({
+          hooks: {
+            preference: ctx.packageRuntime?.preferenceState ?? STATIC_PREFERENCE_SOURCE,
+          },
+          setMarketEnabled: (enabled: boolean) => {
+            ctx.packageRuntime?.setMarketEnabled?.(enabled)
+          },
+          setUpdatesEnabled: (enabled: boolean) => {
+            ctx.packageRuntime?.setUpdatesEnabled?.(enabled)
+          },
+          setCloudHostingEnabled: (enabled: boolean) => {
+            ctx.packageRuntime?.setCloudHostingEnabled?.(enabled)
+          },
+        }),
+      },
+      OnlineServicesSettingsPanel
     )
 
     ctx.slots.inject("debug.panels", () =>

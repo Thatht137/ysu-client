@@ -56,6 +56,8 @@ function jsonResponse(status, body, origin) {
     headers: {
       'content-type': 'application/json; charset=utf-8',
       'Cache-Control': 'no-store',
+      'X-Robots-Tag': 'noindex, nofollow',
+      'X-Content-Type-Options': 'nosniff',
       ...corsHeaders(origin),
     },
   });
@@ -138,7 +140,8 @@ export async function onRequestGet({ request, env }) {
   const lastModified = updatedAtMs !== null ? new Date(updatedAtMs).toUTCString() : null;
 
   const cacheHeaders = {
-    'Cache-Control': 'no-cache, must-revalidate, max-age=300',
+    'Cache-Control': 'private, no-cache, must-revalidate, max-age=300',
+    'X-Robots-Tag': 'noindex, nofollow',
     ETag: etag,
     ...(lastModified ? { 'Last-Modified': lastModified } : {}),
   };

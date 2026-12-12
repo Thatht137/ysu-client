@@ -19,15 +19,29 @@ export const onboardingDictionary = defineDictionary({
     analyticsDesc:
       "仅采集应用版本、屏幕分辨率与设备平台信息，不含个人身份或教务数据，可随时在设置中关闭。",
     agreeAndContinue: "同意并继续",
-    marketTitle: "插件市场",
-    marketDesc: "按需安装社区提供的主题、界面（Shell）和校园扩展功能",
-    marketBenefitThemesTitle: "主题与自定义界面",
-    marketBenefitThemesDesc: "自由切换配色风格或完整应用壳，打造个性体验。",
-    marketBenefitExtensionsTitle: "按需扩展能力",
-    marketBenefitExtensionsDesc: "从公开插件仓库获取扩展工具，随时可卸载或停用。",
-    marketNote: "开启后会从公开仓库拉取插件索引，你随时可以在「插件」页右上角设置中修改或关闭。",
-    enableMarket: "开启插件市场",
-    skipMarket: "暂不开启",
+    onlineServicesTitle: "内置在线服务",
+    onlineServicesDesc: "核心功能完全本地运行，以下在线服务仅作轻量便利，可按需开关",
+    onlineServicesMarketTitle: "插件市场",
+    onlineServicesMarketDesc: "发现并安装社区主题、界面与校园扩展",
+    onlineServicesUpdatesTitle: "更新检查与官方公告",
+    onlineServicesUpdatesDesc: "启动时检查版本更新并获取官方公告",
+    onlineServicesCloudHostingTitle: "日程托管便利",
+    onlineServicesCloudHostingDesc: "用于 WebCal 日历订阅与临时日程分享（仅主动开启时上传）",
+    onlineServicesManifestToggle: "查看数据传输清单与安全边界",
+    onlineServicesBoundaryNote:
+      "所有内置在线服务均不接触或上传教务账号密码；可随时在「设置 → 在线服务与隐私」中调整。",
+    onlineServicesManifestMarketHost: "orahako.welain.com",
+    onlineServicesManifestMarketDesc: "仅拉取公开的插件索引与安装包，不上传个人数据。",
+    onlineServicesManifestUpdatesHost: "orahako.welain.com",
+    onlineServicesManifestUpdatesDesc: "仅拉取版本信息与公告内容，不上传个人数据。",
+    onlineServicesManifestScheduleHost: "orahako.welain.com",
+    onlineServicesManifestScheduleDesc:
+      "仅在主动开启订阅或分享时上传日历文本（最长保留 180 天 / 7 天），可随时清除。",
+    onlineServicesManifestAnalyticsHost: "api.welain.com",
+    onlineServicesManifestAnalyticsDesc:
+      "仅上报应用版本与系统环境等匿名统计，不含身份标识或课表内容。",
+    onlineServicesContinue: "使用以上配置继续",
+    onlineServicesLocalOnly: "仅本地运行（全部关闭）",
     chooseSchool: "选择你的学校",
     chooseSchoolDesc: "选择所属院校以接入对应的教务与校园服务",
     online: "在线插件",
@@ -96,17 +110,33 @@ export const onboardingDictionary = defineDictionary({
     analyticsDesc:
       "Collects only app version, screen size, and platform info—never personal or academic data. You can disable this anytime in Settings.",
     agreeAndContinue: "Agree and continue",
-    marketTitle: "Plugin Marketplace",
-    marketDesc: "Optionally install themes, custom shells, and extensions from the community",
-    marketBenefitThemesTitle: "Themes & custom shells",
-    marketBenefitThemesDesc: "Switch color palettes or entire app shells to match your style.",
-    marketBenefitExtensionsTitle: "On-demand extensions",
-    marketBenefitExtensionsDesc:
-      "Add extra campus tools from the public registry and remove them anytime.",
-    marketNote:
-      "Enabling fetches the public plugin index. You can change or turn this off anytime in Plugins settings.",
-    enableMarket: "Enable Plugin Marketplace",
-    skipMarket: "Not now",
+    onlineServicesTitle: "Built-in Online Services",
+    onlineServicesDesc:
+      "Core features run locally. The optional online services below are lightweight conveniences you can toggle anytime.",
+    onlineServicesMarketTitle: "Plugin Marketplace",
+    onlineServicesMarketDesc: "Discover and install community themes, shells, and extensions",
+    onlineServicesUpdatesTitle: "Updates & Announcements",
+    onlineServicesUpdatesDesc: "Check for version updates and official announcements on startup",
+    onlineServicesCloudHostingTitle: "Schedule Hosting",
+    onlineServicesCloudHostingDesc:
+      "Powers WebCal subscriptions and temporary schedule links (uploads only when enabled)",
+    onlineServicesManifestToggle: "View data transmission & security boundaries",
+    onlineServicesBoundaryNote:
+      "None of these services ever receive your school credentials. You can change these choices anytime in Settings → Online Services & Privacy.",
+    onlineServicesManifestMarketHost: "orahako.welain.com",
+    onlineServicesManifestMarketDesc:
+      "Fetches public plugin indexes and packages only; no personal data is uploaded.",
+    onlineServicesManifestUpdatesHost: "orahako.welain.com",
+    onlineServicesManifestUpdatesDesc:
+      "Fetches release metadata and announcements only; no personal data is uploaded.",
+    onlineServicesManifestScheduleHost: "orahako.welain.com",
+    onlineServicesManifestScheduleDesc:
+      "Uploads calendar text only when you enable WebCal or create a share link (kept up to 180d / 7d), revocable anytime.",
+    onlineServicesManifestAnalyticsHost: "api.welain.com",
+    onlineServicesManifestAnalyticsDesc:
+      "Sends only anonymous app version and platform metadata — never student IDs or schedule data.",
+    onlineServicesContinue: "Continue with these settings",
+    onlineServicesLocalOnly: "Local only (turn all off)",
     chooseSchool: "Choose your school",
     chooseSchoolDesc: "Select your institution to connect academic services",
     online: "Online plugin",

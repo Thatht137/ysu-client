@@ -49,6 +49,10 @@ describe("EdgeOne /api/calendar Edge Function", () => {
     })
     expect(getRes.status).toBe(200)
     expect(getRes.headers.get("content-type")).toBe("text/calendar; charset=utf-8")
+    expect(getRes.headers.get("x-robots-tag")).toBe("noindex, nofollow")
+    expect(getRes.headers.get("cache-control")).toBe(
+      "private, no-cache, must-revalidate, max-age=300"
+    )
     const etag = getRes.headers.get("etag")
     const lastModified = getRes.headers.get("last-modified")
     expect(etag).toMatch(/^"[0-9a-f]{16}"$/)
@@ -64,6 +68,10 @@ describe("EdgeOne /api/calendar Edge Function", () => {
     })
     expect(notModifiedByEtag.status).toBe(304)
     expect(notModifiedByEtag.headers.get("etag")).toBe(etag)
+    expect(notModifiedByEtag.headers.get("x-robots-tag")).toBe("noindex, nofollow")
+    expect(notModifiedByEtag.headers.get("cache-control")).toBe(
+      "private, no-cache, must-revalidate, max-age=300"
+    )
 
     const notModifiedByDate = await onRequest({
       request: new Request(`https://orahako.welain.com/api/calendar?token=${readToken}`, {

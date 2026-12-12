@@ -247,4 +247,122 @@ describe("WebcalFeedSyncController", () => {
     await new Promise((resolve) => setTimeout(resolve, 100))
     expect(fetchSpy).not.toHaveBeenCalled()
   })
+
+  it("excludes personal events and custom courses when webcalIncludePersonal is false", async () => {
+    const storage: PluginStorageService = {
+      local: createMemoryKv(),
+      secure: createMemoryKv(),
+    }
+    const settings = scheduleSettingsStore.create(storage)
+    await vi.waitFor(() => {
+      expect(settings.hydrated.getSnapshot()).toBe(true)
+    })
+
+    const personalEntry: ScheduleEntry = {
+      id: "custom:gym",
+      sourceId: "personal",
+      sourcePluginId: "orahako.schedule",
+      category: "personal",
+      title: "健身房私教",
+      date: "2026-09-08",
+      weekDay: 2,
+      time: { startMinute: 18 * 60, endMinute: 19 * 60 },
+    }
+    const customCourse: Course = {
+      name: "自建旁听课",
+      classroom: "C301",
+      weekDay: 3,
+      startSection: 1,
+      endSection: 2,
+      weekList: [1],
+      weeks: "1",
+      scheduleId: "custom:audit-1",
+    }
+
+    const uploadedIcs: string[] = []
+    const fetchImpl = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body ?? "{}")) as { ics?: string }
+      if (body.ics) uploadedIcs.push(body.ics)
+      return new Response(JSON.stringify({ ok: true }), { status: 200 })
+    }) as typeof fetch
+
+    const controller = new WebcalFeedSyncController({
+      endpoint: "https://orahako.welain.com/api/calendar",
+      settingsStore: settings,
+      dataSources: [],
+      resolveInput: () => ({
+        courses: [sampleCourse, customCourse],
+        extraEntries: [sampleExam, personalEntry],
+        periods: samplePeriods,
+        currentWeek: sampleWeek,
+        calendar: sampleCalendar,
+        ready: true,
+      }),
+      fetchImpl,
+      generateToken: () => "token_personal_filter_test_1234",
+      debounceMs: 20,
+    })
+
+    // Default includes personal items and custom courses
+    const first = await controller.publish()
+    expect(first.count).toBe(4)
+    expect(uploadedIcs[0]).toContain("健身房私教")
+    expect(uploadedIcs[0]).toContain("自建旁听课")
+
+    // Disabling webcalIncludePersonal triggers auto-sync with only academic courses + exams
+    settings.actions.setWebcalIncludePersonal(false)
+    await vi.waitFor(() => expect(uploadedIcs).toHaveLength(2))
+    expect(uploadedIcs[1]).toContain("高等数学")
+    expect(uploadedIcs[1]).toContain("高等数学期末")
+    expect(uploadedIcs[1]).not.toContain("健身房私教")
+    expect(uploadedIcs[1]).not.toContain("自建旁听课")
+
+    controller.dispose()
+  })
+
+  it("blocks auto-sync and manual publish when cloud hosting is disallowed", async () => {
+    const storage: PluginStorageService = {
+      local: createMemoryKv(),
+      secure: createMemoryKv(),
+    }
+    const settings = scheduleSettingsStore.create(storage)
+    await vi.waitFor(() => {
+      expect(settings.hydrated.getSnapshot()).toBe(true)
+    })
+    settings.actions.setWebcalPublished({
+      readToken: "existing_read_token_1234567890",
+      writeToken: "existing_write_token_123456789",
+      count: 1,
+      syncedAt: 1,
+      hash: "stale-hash",
+    })
+
+    const fetchSpy = vi.fn(async () => new Response(JSON.stringify({ ok: true }), { status: 200 }))
+    const dataSource = createObservableSource(0)
+    const controller = new WebcalFeedSyncController({
+      endpoint: "https://orahako.welain.com/api/calendar",
+      settingsStore: settings,
+      isAllowed: () => false,
+      dataSources: [dataSource],
+      resolveInput: () => ({
+        courses: [sampleCourse],
+        extraEntries: [],
+        periods: samplePeriods,
+        currentWeek: sampleWeek,
+        calendar: sampleCalendar,
+        ready: true,
+      }),
+      fetchImpl: fetchSpy as unknown as typeof fetch,
+      debounceMs: 20,
+    })
+
+    dataSource.set(1)
+    await new Promise((resolve) => setTimeout(resolve, 60))
+    expect(fetchSpy).not.toHaveBeenCalled()
+
+    await expect(controller.publish()).rejects.toThrow("onlineServices.cloudHostingDisabled")
+    expect(fetchSpy).not.toHaveBeenCalled()
+
+    controller.dispose()
+  })
 })

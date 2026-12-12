@@ -87,7 +87,8 @@ export type UpdaterPluginConfig = {
 
 export const updaterPlugin = definePlugin<
   readonly ["slots", "i18n", "storage", "native"],
-  UpdaterPluginConfig
+  UpdaterPluginConfig,
+  readonly ["packageRuntime"]
 >({
   manifest: {
     id: "orahako.updater",
@@ -102,6 +103,7 @@ export const updaterPlugin = definePlugin<
     description: "Android APK/OTA 更新、Web PWA Service Worker 更新与连接镜像控制",
   },
   inject: ["slots", "i18n", "storage", "native"] as const,
+  optionalInject: ["packageRuntime"] as const,
   configSchema: {
     type: "object",
     required: ["currentVersion"],
@@ -183,7 +185,11 @@ export const updaterPlugin = definePlugin<
       if (preferencesStore.source.getSnapshot().channel === null) {
         preferencesStore.actions.setChannel(defaultChannel)
       }
-      if (ctx.native.isNative && config.manifestUrl) {
+      if (
+        ctx.native.isNative &&
+        config.manifestUrl &&
+        ctx.packageRuntime?.getUpdatesEnabled?.() !== false
+      ) {
         const prefs = preferencesStore.source.getSnapshot()
         void service
           .checkForUpdate({

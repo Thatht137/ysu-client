@@ -171,6 +171,7 @@ export interface SchedulePageInject {
     readonly scheduleState: ObservableSource<ScheduleEffectiveSnapshot>
     readonly calendarSyncStatus: ObservableSource<CalendarSyncStatus>
     readonly webcalSyncStatus: ObservableSource<WebcalSyncStatus>
+    readonly cloudHostingEnabled: ObservableSource<boolean>
     readonly provider: ObservableSource<ProviderRuntimeSnapshot>
     readonly session: ObservableSource<SessionSnapshot>
     readonly schedule: ObservableSource<QuerySnapshot<Course[]>>
@@ -197,6 +198,7 @@ export interface SchedulePageInject {
   readonly widgetsSettingsHref: string
   readonly openWidgetsSettings: () => void
   readonly openNotificationsSettings?: () => void
+  readonly openOnlineServicesSettings?: () => void
   readonly exportIcsFile?: (
     fileName: string,
     content: string
@@ -216,6 +218,7 @@ export interface SchedulePageInject {
   ) => Promise<{ readonly readToken: string; readonly count: number }>
   readonly deleteWebcalFeed?: () => Promise<void>
   readonly setWebcalIncludeExams?: (include: boolean) => void
+  readonly setWebcalIncludePersonal?: (include: boolean) => void
   readonly setWebcalWriteReminders?: (write: boolean) => void
   readonly shareViewerBaseUrl?: string
   readonly createScheduleShare?: (
@@ -350,6 +353,7 @@ export const SchedulePage: SlotComponent<SchedulePageProps> = (props) => {
   const scheduleState = props.useScheduleState()
   const calendarSyncStatus = props.useCalendarSyncStatus()
   const webcalSyncStatus = props.useWebcalSyncStatus()
+  const cloudHostingEnabled = props.useCloudHostingEnabled()
   const providerSnap = props.useProvider()
   const sessionSnap = props.useSession()
   const scheduleQuery = props.useSchedule()
@@ -2046,6 +2050,28 @@ export const SchedulePage: SlotComponent<SchedulePageProps> = (props) => {
               <ResponsiveModalDescription>{t("schedule.webcalDesc")}</ResponsiveModalDescription>
             </ResponsiveModalHeader>
             <ResponsiveModalBody className="flex flex-col gap-3">
+              {!cloudHostingEnabled && (
+                <div className="flex items-center justify-between gap-3 rounded-xl bg-muted/60 px-3.5 py-2.5 text-xs text-muted-foreground">
+                  <span className="leading-relaxed">
+                    {t("schedule.cloudHostingDisabledNotice")}
+                  </span>
+                  {props.openOnlineServicesSettings && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-7 shrink-0 px-2.5 text-xs"
+                      onClick={() => {
+                        setWebcalOpen(false)
+                        props.openOnlineServicesSettings?.()
+                      }}
+                    >
+                      {t("schedule.openOnlineServicesSettings")}
+                    </Button>
+                  )}
+                </div>
+              )}
+
               <GroupedList inset="edge">
                 <div className="flex items-center justify-between gap-3 px-4 py-3">
                   <span className="flex items-center gap-2 text-sm">
@@ -2055,6 +2081,13 @@ export const SchedulePage: SlotComponent<SchedulePageProps> = (props) => {
                   <Switch
                     checked={settings.webcalIncludeExams}
                     onCheckedChange={(checked) => props.setWebcalIncludeExams?.(checked)}
+                  />
+                </div>
+                <div className="flex items-center justify-between gap-3 px-4 py-3">
+                  <span className="text-sm">{t("schedule.webcalIncludePersonal")}</span>
+                  <Switch
+                    checked={settings.webcalIncludePersonal !== false}
+                    onCheckedChange={(checked) => props.setWebcalIncludePersonal?.(checked)}
                   />
                 </div>
                 <div className="flex items-center justify-between gap-3 px-4 py-3">
@@ -2110,7 +2143,7 @@ export const SchedulePage: SlotComponent<SchedulePageProps> = (props) => {
                         type="button"
                         size="sm"
                         variant="outline"
-                        disabled={webcalPending || webcalSyncStatus.syncing}
+                        disabled={!cloudHostingEnabled || webcalPending || webcalSyncStatus.syncing}
                         onClick={() => void handlePublishWebcal(false)}
                       >
                         <RefreshCw
@@ -2126,7 +2159,7 @@ export const SchedulePage: SlotComponent<SchedulePageProps> = (props) => {
                         type="button"
                         size="sm"
                         variant="ghost"
-                        disabled={webcalPending}
+                        disabled={!cloudHostingEnabled || webcalPending}
                         onClick={() => void handlePublishWebcal(true)}
                       >
                         {webcalAction === "rotate" ? (
@@ -2142,7 +2175,7 @@ export const SchedulePage: SlotComponent<SchedulePageProps> = (props) => {
               ) : (
                 <Button
                   type="button"
-                  disabled={webcalPending}
+                  disabled={!cloudHostingEnabled || webcalPending}
                   onClick={() => void handlePublishWebcal(false)}
                 >
                   {webcalAction === "enable" ? (
@@ -2155,6 +2188,10 @@ export const SchedulePage: SlotComponent<SchedulePageProps> = (props) => {
                     : t("schedule.webcalEnable")}
                 </Button>
               )}
+
+              <p className="px-1 text-xs leading-relaxed text-muted-foreground">
+                {t("schedule.webcalSecurityNotice")}
+              </p>
             </ResponsiveModalBody>
             <ResponsiveModalFooter>
               {settings.webcalEnabled && (
@@ -2356,10 +2393,32 @@ export const SchedulePage: SlotComponent<SchedulePageProps> = (props) => {
                 </ToggleGroup>
               </div>
 
+              {!cloudHostingEnabled && (
+                <div className="flex items-center justify-between gap-3 rounded-xl bg-muted/60 px-3.5 py-2.5 text-xs text-muted-foreground">
+                  <span className="leading-relaxed">
+                    {t("schedule.cloudHostingDisabledNotice")}
+                  </span>
+                  {props.openOnlineServicesSettings && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-7 shrink-0 px-2.5 text-xs"
+                      onClick={() => {
+                        setShareOpen(false)
+                        props.openOnlineServicesSettings?.()
+                      }}
+                    >
+                      {t("schedule.openOnlineServicesSettings")}
+                    </Button>
+                  )}
+                </div>
+              )}
+
               <Button
                 type="button"
                 className="h-10 shrink-0"
-                disabled={shareBusy}
+                disabled={!cloudHostingEnabled || shareBusy}
                 onClick={() => void handleCreateShare()}
               >
                 {sharePending ? (

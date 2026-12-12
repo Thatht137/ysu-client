@@ -42,6 +42,33 @@ export const settingsDictionary = defineDictionary({
     hapticsEffectToggleOff: "关闭",
     hapticsEffectConfirm: "确认",
     hapticsEffectReject: "拒绝",
+    onlineServicesCategoryTitle: "在线服务与隐私",
+    onlineServicesCategoryDesc: "管理内置在线服务、数据边界与匿名统计",
+    onlineServicesSectionBuiltIn: "内置在线服务",
+    onlineServicesSectionDiagnostics: "诊断与统计",
+    onlineServicesSectionManifest: "数据传输清单与安全边界",
+    onlineServicesMarketTitle: "插件市场",
+    onlineServicesMarketDesc: "发现并安装学校适配、主题与功能扩展",
+    onlineServicesUpdatesTitle: "更新检查与官方公告",
+    onlineServicesUpdatesDesc: "启动时自动检查版本更新并获取官方公告",
+    onlineServicesCloudHostingTitle: "日程托管便利",
+    onlineServicesCloudHostingDesc: "用于日历订阅（WebCal）与临时日程分享链接",
+    onlineServicesBoundarySummary:
+      "内置在线服务仅作为可选的轻量便利，所有服务均不接触或上传教务账号密码。关闭后应用核心功能仍可正常本地运行。",
+    onlineServicesManifestMarketTitle: "插件市场",
+    onlineServicesManifestMarketHost: "orahako.welain.com",
+    onlineServicesManifestMarketDesc: "仅拉取公开的插件列表与安装包，不上传个人数据。",
+    onlineServicesManifestUpdatesTitle: "版本更新与公告",
+    onlineServicesManifestUpdatesHost: "orahako.welain.com",
+    onlineServicesManifestUpdatesDesc: "仅拉取版本清单与公告内容，不上传个人数据。",
+    onlineServicesManifestScheduleTitle: "日历订阅与在线分享",
+    onlineServicesManifestScheduleHost: "orahako.welain.com",
+    onlineServicesManifestScheduleDesc:
+      "默认不发送；仅在你主动开启或生成链接时上传对应日程文本（不含教务凭据），订阅最长保留 180 天、分享最长 7 天，可随时清除。",
+    onlineServicesManifestAnalyticsTitle: "匿名使用统计",
+    onlineServicesManifestAnalyticsHost: "api.welain.com",
+    onlineServicesManifestAnalyticsDesc:
+      "仅在开启时上报应用版本与系统环境等匿名信息，不包含学号、姓名或课表内容。",
   },
   en: {
     title: "Settings",
@@ -85,6 +112,36 @@ export const settingsDictionary = defineDictionary({
     hapticsEffectToggleOff: "Off",
     hapticsEffectConfirm: "Confirm",
     hapticsEffectReject: "Reject",
+    onlineServicesCategoryTitle: "Online Services & Privacy",
+    onlineServicesCategoryDesc: "Manage built-in online services, data boundaries, and analytics",
+    onlineServicesSectionBuiltIn: "Built-in Online Services",
+    onlineServicesSectionDiagnostics: "Diagnostics & Analytics",
+    onlineServicesSectionManifest: "Data Transmission & Security Boundaries",
+    onlineServicesMarketTitle: "Plugin Marketplace",
+    onlineServicesMarketDesc: "Discover and install school adapters, themes, and extensions",
+    onlineServicesUpdatesTitle: "Updates & Announcements",
+    onlineServicesUpdatesDesc: "Check for app updates and official announcements on startup",
+    onlineServicesCloudHostingTitle: "Schedule Hosting",
+    onlineServicesCloudHostingDesc:
+      "Powers WebCal subscriptions and temporary schedule share links",
+    onlineServicesBoundarySummary:
+      "Built-in online services are optional lightweight conveniences. None of them ever receive your school credentials, and core features work locally when turned off.",
+    onlineServicesManifestMarketTitle: "Plugin Marketplace",
+    onlineServicesManifestMarketHost: "orahako.welain.com",
+    onlineServicesManifestMarketDesc:
+      "Fetches public plugin indexes and packages only; no personal data is uploaded.",
+    onlineServicesManifestUpdatesTitle: "Updates & Announcements",
+    onlineServicesManifestUpdatesHost: "orahako.welain.com",
+    onlineServicesManifestUpdatesDesc:
+      "Fetches release metadata and announcements only; no personal data is uploaded.",
+    onlineServicesManifestScheduleTitle: "WebCal & Schedule Sharing",
+    onlineServicesManifestScheduleHost: "orahako.welain.com",
+    onlineServicesManifestScheduleDesc:
+      "Off by default; uploads calendar text only when you explicitly enable a feed or create a link (never school credentials). Kept up to 180 days (WebCal) or 7 days (share), revocable anytime.",
+    onlineServicesManifestAnalyticsTitle: "Anonymous Analytics",
+    onlineServicesManifestAnalyticsHost: "api.welain.com",
+    onlineServicesManifestAnalyticsDesc:
+      "When enabled, sends only anonymous app version and platform metadata — never student IDs, names, or schedule data.",
   },
 })
 

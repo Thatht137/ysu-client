@@ -94,6 +94,12 @@ export const scheduleDictionary = defineDictionary({
       webcalUpdateNow: "立即更新",
       webcalRotateLink: "重置链接",
       webcalClear: "停用并清除云端",
+      webcalIncludePersonal: "包含个人日程",
+      webcalSecurityNotice:
+        "订阅链接为只读公开凭证，请勿随意转发；若怀疑泄露，点击「重置链接」即可立即作废旧地址。云端仅托管日历文本，不包含教务账号密码。",
+      cloudHostingDisabledNotice:
+        "内置日程托管服务已在「在线服务与隐私」中关闭，当前暂停云端同步与分享生成。",
+      openOnlineServicesSettings: "前往设置开启",
       webcalUpdatedToast: "已更新订阅，共 {count} 条日程",
       webcalRotatedToast: "已重置订阅链接，请在日历 App 中重新订阅",
       webcalClearedToast: "已停用并清除云端日历缓存",
@@ -586,6 +592,12 @@ export const scheduleDictionary = defineDictionary({
       webcalUpdateNow: "Update now",
       webcalRotateLink: "Reset URL",
       webcalClear: "Disable & delete",
+      webcalIncludePersonal: "Include personal events",
+      webcalSecurityNotice:
+        "Your subscription URL is read-only — avoid sharing it publicly. Reset the URL anytime to invalidate the old one. Only calendar text is hosted; school credentials are never uploaded.",
+      cloudHostingDisabledNotice:
+        "Built-in schedule hosting is turned off in Online Services & Privacy. Cloud sync and link creation are paused.",
+      openOnlineServicesSettings: "Open settings",
       webcalUpdatedToast: "Subscription updated with {count} items",
       webcalRotatedToast: "Subscription URL reset; please re-subscribe in your calendar app",
       webcalClearedToast: "Subscription disabled and removed from cloud cache",

@@ -580,6 +580,7 @@ describe("@orahako/plugin-schedule export discipline & manifest", () => {
       "query",
       "notifications",
       "overview",
+      "packageRuntime",
     ])
   })
 })

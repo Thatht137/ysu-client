@@ -477,12 +477,26 @@ function createOnboardingEnv(options: {
   )
 
   const setMarketEnabledSpy = vi.fn()
+  const setUpdatesEnabledSpy = vi.fn()
+  const setCloudHostingEnabledSpy = vi.fn()
   let marketEnabledState = false
+  let updatesEnabledState = true
+  let cloudHostingEnabledState = true
   const packageRuntime: PluginPackageRuntime = {
     installFromUrl: vi.fn(),
     applyPluginBundle,
     assetUrl: () => undefined,
     nativeCapabilities: () => [],
+    getUpdatesEnabled: () => updatesEnabledState,
+    setUpdatesEnabled: (enabled: boolean) => {
+      updatesEnabledState = enabled
+      setUpdatesEnabledSpy(enabled)
+    },
+    getCloudHostingEnabled: () => cloudHostingEnabledState,
+    setCloudHostingEnabled: (enabled: boolean) => {
+      cloudHostingEnabledState = enabled
+      setCloudHostingEnabledSpy(enabled)
+    },
     ...(options.installPackage ? { installPackage: options.installPackage } : {}),
     ...(options.enableMarketPreference
       ? {
@@ -612,6 +626,8 @@ function createOnboardingEnv(options: {
     applyPluginBundle,
     setAnalyticsConsentSpy,
     setMarketEnabledSpy,
+    setUpdatesEnabledSpy,
+    setCloudHostingEnabledSpy,
     slots,
     entry,
     injected,
@@ -649,11 +665,15 @@ describe("@orahako/plugin-onboarding", () => {
 
     await clickButton(env.dom.container, "开始设置")
     expect(env.dom.container.textContent).toContain("开始之前")
-    expect(env.dom.container.textContent).toContain("01 / 03")
+    expect(env.dom.container.textContent).toContain("01 / 04")
     await clickButton(env.dom.container, "同意并继续")
 
+    expect(env.dom.container.textContent).toContain("内置在线服务")
+    expect(env.dom.container.textContent).toContain("02 / 04")
+    await clickButton(env.dom.container, "使用以上配置继续")
+
     expect(env.dom.container.textContent).toContain("初次设置")
-    expect(env.dom.container.textContent).toContain("02 / 03")
+    expect(env.dom.container.textContent).toContain("03 / 04")
     expect(env.dom.container.textContent).toContain("燕山大学")
     expect(env.dom.container.textContent).toContain("探索更多学校")
     expect(env.dom.container.textContent).not.toContain(ZMU_NAME)
@@ -702,6 +722,7 @@ describe("@orahako/plugin-onboarding", () => {
 
     await clickButton(env.dom.container, "开始设置")
     await clickButton(env.dom.container, "同意并继续")
+    await clickButton(env.dom.container, "使用以上配置继续")
     await clickButton(env.dom.container, "探索更多学校")
     await vi.waitFor(() => {
       expect(env.injected.hooks.schoolsError.getSnapshot()).toBe("market offline")
@@ -735,6 +756,7 @@ describe("@orahako/plugin-onboarding", () => {
 
     await clickButton(env.dom.container, "开始设置")
     await clickButton(env.dom.container, "同意并继续")
+    await clickButton(env.dom.container, "使用以上配置继续")
     await clickButton(env.dom.container, "探索更多学校")
     await vi.waitFor(() => expect(env.injected.hooks.schools.getSnapshot()).toHaveLength(3))
     const schools = env.injected.hooks.schools.getSnapshot()
@@ -769,6 +791,7 @@ describe("@orahako/plugin-onboarding", () => {
 
     await clickButton(env.dom.container, "开始设置")
     await clickButton(env.dom.container, "同意并继续")
+    await clickButton(env.dom.container, "使用以上配置继续")
     await clickButton(env.dom.container, "探索更多学校")
     expect(env.injected.hooks.schoolsLoading.getSnapshot()).toBe(true)
 
@@ -796,6 +819,7 @@ describe("@orahako/plugin-onboarding", () => {
     await env.dom.render(<ContributionOutlet entry={env.entry} slots={env.slots} i18n={i18n} />)
     await clickButton(env.dom.container, "开始设置")
     await clickButton(env.dom.container, "同意并继续")
+    await clickButton(env.dom.container, "使用以上配置继续")
     expect(env.dom.container.textContent).toContain("初次设置")
     expect(env.dom.container.textContent).toContain("选择你的学校")
     expect(env.fetchMock).not.toHaveBeenCalled()
@@ -859,7 +883,7 @@ describe("@orahako/plugin-onboarding", () => {
     expect(env.fetchMock).not.toHaveBeenCalled()
   })
 
-  it("enables anonymous analytics by default in Before You Begin and records user choice", async () => {
+  it("integrates online services, data manifest, and anonymous analytics in the online-services step", async () => {
     const env = createOnboardingEnv({
       analyticsEndpoint: "https://example.com/api/stats",
     })
@@ -875,31 +899,49 @@ describe("@orahako/plugin-onboarding", () => {
 
     await clickButton(env.dom.container, "开始设置")
     expect(env.dom.container.textContent).toContain("开始之前")
+    expect(env.dom.container.textContent).not.toContain("参与匿名统计")
+    await clickButton(env.dom.container, "同意并继续")
+
+    expect(env.dom.container.textContent).toContain("内置在线服务")
     expect(env.dom.container.textContent).toContain("参与匿名统计")
 
-    const switchEl = findAll(
-      env.dom.container,
-      (node) => node.attributes.get("data-slot") === "switch"
-    )[0]!
-    expect(switchEl).toBeDefined()
-    expect(switchEl.attributes.get("aria-checked")).toBe("true")
+    // Expand data transmission & security boundary manifest
+    expect(
+      findAll(env.dom.container, (node) => node.attributes.has("data-onboarding-manifest-panel"))
+    ).toHaveLength(0)
+    await clickButton(env.dom.container, "查看数据传输清单与安全边界")
+    expect(
+      findAll(env.dom.container, (node) => node.attributes.has("data-onboarding-manifest-panel"))
+    ).toHaveLength(1)
+    expect(env.dom.container.textContent).toContain("orahako.welain.com")
+    expect(env.dom.container.textContent).toContain("api.welain.com")
 
-    // Toggle off before continuing -> records false
+    const analyticsSwitch = findAll(
+      env.dom.container,
+      (node) => node.attributes.get("id") === "onboarding-online-analytics"
+    )[0]!
+    expect(analyticsSwitch).toBeDefined()
+    expect(analyticsSwitch.attributes.get("aria-checked")).toBe("true")
+
+    // Toggle analytics off before continuing -> records false while keeping updates/cloudHosting true
     await act(async () => {
-      const onClick = getReactProps(switchEl).onClick as
+      const onClick = getReactProps(analyticsSwitch).onClick as
         ((e: { stopPropagation(): void; isPropagationStopped(): boolean }) => void) | undefined
       onClick?.({ stopPropagation() {}, isPropagationStopped: () => false })
     })
-    expect(switchEl.attributes.get("aria-checked")).toBe("false")
+    expect(analyticsSwitch.attributes.get("aria-checked")).toBe("false")
 
-    await clickButton(env.dom.container, "同意并继续")
+    await clickButton(env.dom.container, "使用以上配置继续")
     expect(env.setAnalyticsConsentSpy).toHaveBeenCalledWith(false)
+    expect(env.setUpdatesEnabledSpy).toHaveBeenCalledWith(true)
+    expect(env.setCloudHostingEnabledSpy).toHaveBeenCalledWith(true)
     expect(env.dom.container.textContent).toContain("选择你的学校")
   })
 
-  it("prompts whether to enable the plugin marketplace when supported by packageRuntime", async () => {
+  it("applies market and local-only choices from the online-services step when supported by packageRuntime", async () => {
     const env = createOnboardingEnv({
       enableMarketPreference: true,
+      analyticsEndpoint: "https://example.com/api/stats",
     })
     activeUnmount = env.cleanup
 
@@ -915,12 +957,16 @@ describe("@orahako/plugin-onboarding", () => {
     await clickButton(env.dom.container, "同意并继续")
 
     expect(env.dom.container.textContent).toContain("插件市场")
-    expect(env.dom.container.textContent).toContain("开启插件市场")
-    expect(env.dom.container.textContent).toContain("暂不开启")
+    expect(env.dom.container.textContent).toContain("使用以上配置继续")
+    expect(env.dom.container.textContent).toContain("仅本地运行（全部关闭）")
 
-    await clickButton(env.dom.container, "开启插件市场")
-    expect(env.setMarketEnabledSpy).toHaveBeenCalledWith(true)
+    await clickButton(env.dom.container, "仅本地运行（全部关闭）")
+    expect(env.setMarketEnabledSpy).toHaveBeenCalledWith(false)
+    expect(env.setUpdatesEnabledSpy).toHaveBeenCalledWith(false)
+    expect(env.setCloudHostingEnabledSpy).toHaveBeenCalledWith(false)
+    expect(env.setAnalyticsConsentSpy).toHaveBeenCalledWith(false)
     expect(env.dom.container.textContent).toContain("选择你的学校")
+    expect(env.dom.container.textContent).not.toContain("探索更多学校")
   })
 
   it("registers a debug.panels preview card that replays onboarding without mutating persisted state", async () => {
@@ -970,9 +1016,12 @@ describe("@orahako/plugin-onboarding", () => {
       await clickButton(env.dom.container, "同意并继续")
       expect(env.setAnalyticsConsentSpy).not.toHaveBeenCalled()
 
-      expect(env.dom.container.textContent).toContain("插件市场")
-      await clickButton(env.dom.container, "开启插件市场")
+      expect(env.dom.container.textContent).toContain("内置在线服务")
+      await clickButton(env.dom.container, "使用以上配置继续")
       expect(env.setMarketEnabledSpy).not.toHaveBeenCalled()
+      expect(env.setUpdatesEnabledSpy).not.toHaveBeenCalled()
+      expect(env.setCloudHostingEnabledSpy).not.toHaveBeenCalled()
+      expect(env.setAnalyticsConsentSpy).not.toHaveBeenCalled()
 
       expect(env.dom.container.textContent).toContain("选择你的学校")
       await clickButton(env.dom.container, "确认并继续")
@@ -1039,6 +1088,7 @@ describe("@orahako/plugin-onboarding", () => {
 
     await clickButton(env.dom.container, "开始设置")
     await clickButton(env.dom.container, "同意并继续")
+    await clickButton(env.dom.container, "使用以上配置继续")
     expect(env.dom.container.textContent).toContain("选择你的学校")
     expect(env.dom.container.textContent).toContain("导入自定义插件")
 
