@@ -11,6 +11,14 @@
     {
       "name": "EntryAbility_label",
       "value": "酸橙盒"
+    },
+    {
+      "name": "permission_calendar_reason",
+      "value": "用于将课程与考试日程同步到系统日历"
+    },
+    {
+      "name": "permission_location_reason",
+      "value": "用于获取当前位置以提供定位服务"
     }
   ]
 }

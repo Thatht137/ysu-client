@@ -1,11 +1,19 @@
 import { common } from '@kit.AbilityKit'
 import { preferences } from '@kit.ArkData'
-import { util } from '@kit.ArkTS'
 import { vibrator } from '@kit.SensorServiceKit'
-import { fileIo } from '@kit.CoreFileKit'
 import { NativeState } from './NativeState'
-
-const base64 = new util.Base64Helper()
+import {
+  CapabilityDescriptor,
+  NativeCapability,
+  NativeCapabilityLifecycle,
+  requiredString,
+} from './capabilities/NativeCapability'
+import { CalendarSyncCapability } from './capabilities/CalendarSyncCapability'
+import { ClassRemindersCapability } from './capabilities/ClassRemindersCapability'
+import { FilesCapability } from './capabilities/FilesCapability'
+import { GeolocationCapability } from './capabilities/GeolocationCapability'
+import { MotionCapability } from './capabilities/MotionCapability'
+import { NotificationsCapability } from './capabilities/NotificationsCapability'
 
 class EmptyResult {}
 
@@ -36,14 +44,6 @@ class SecureValueResult {
 
   constructor(value: string | null) {
     this.value = value
-  }
-}
-
-class UriResult {
-  readonly uri: string
-
-  constructor(uri: string) {
-    this.uri = uri
   }
 }
 
@@ -86,39 +86,6 @@ class ReleasedResult {
 
   constructor(released: boolean) {
     this.released = released
-  }
-}
-
-export interface CapabilityDescriptor {
-  id: string
-  version: number
-  methods: Array<string>
-}
-
-export interface NativeCapability {
-  readonly descriptor: CapabilityDescriptor
-  invoke(method: string, payload: Record<string, Object>): Promise<Object>
-}
-
-function requiredString(payload: Record<string, Object>, key: string): string {
-  const value = payload[key]
-  if (typeof value !== 'string' || value.length === 0) throw new Error(`${key} must be a non-empty string`)
-  return value
-}
-
-function safeRelativePath(path: string): string {
-  if (path.length === 0 || path.startsWith('/') || path.split('/').includes('..')) {
-    throw new Error('Media path must be a safe relative path')
-  }
-  return path
-}
-
-export function writeBytes(path: string, bytes: Uint8Array): void {
-  const file = fileIo.openSync(path, fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC)
-  try {
-    fileIo.writeSync(file.fd, bytes.buffer as ArrayBuffer)
-  } finally {
-    fileIo.closeSync(file)
   }
 }
 
@@ -202,32 +169,6 @@ class SecureStorageCapability implements NativeCapability {
   }
 }
 
-class FilesCapability implements NativeCapability {
-  readonly descriptor: CapabilityDescriptor = {
-    id: 'native.files',
-    version: 1,
-    methods: ['saveImageToGallery'],
-  }
-
-  private readonly context: common.Context
-
-  constructor(context: common.Context) {
-    this.context = context
-  }
-
-  async invoke(method: string, payload: Record<string, Object>): Promise<Object> {
-    if (method !== 'saveImageToGallery') throw new Error(`Unsupported native.files method: ${method}`)
-    const mimeType = typeof payload['mimeType'] === 'string' ? payload['mimeType'] as string : 'image/jpeg'
-    const extension = mimeType === 'image/png' ? 'png' : mimeType === 'image/webp' ? 'webp' : 'jpg'
-    const fileName = typeof payload['fileName'] === 'string' ? safeRelativePath(payload['fileName'] as string) : `orahako_${Date.now()}.${extension}`
-    const directory = `${this.context.filesDir}/orahako_media/gallery`
-    fileIo.mkdirSync(directory, true)
-    const relativePath = `gallery/${fileName}`
-    writeBytes(`${this.context.filesDir}/orahako_media/${relativePath}`, base64.decodeSync(requiredString(payload, 'base64')))
-    return new UriResult(`https://localhost/__orahako_media__/${relativePath}?t=${Date.now()}`)
-  }
-}
-
 class HapticsCapability implements NativeCapability {
   readonly descriptor: CapabilityDescriptor = {
     id: 'native.haptics',
@@ -263,19 +204,40 @@ class HapticsCapability implements NativeCapability {
   }
 }
 
-export class CapabilityRegistry {
+export class CapabilityRegistry implements NativeCapabilityLifecycle {
   private readonly capabilities: Map<string, NativeCapability> = new Map()
   private readonly leases: Map<string, string> = new Map()
+  private readonly motion: MotionCapability
   private leaseCounter: number = 0
 
-  constructor(context: common.Context) {
+  constructor(context: common.UIAbilityContext) {
+    this.motion = new MotionCapability(context)
     const all: Array<NativeCapability> = [
       new WebViewCapability(),
       new SecureStorageCapability(context),
       new FilesCapability(context),
+      new CalendarSyncCapability(context),
+      new NotificationsCapability(context),
+      new ClassRemindersCapability(context),
+      new GeolocationCapability(context),
+      this.motion,
       new HapticsCapability(),
     ]
     for (const capability of all) this.capabilities.set(capability.descriptor.id, capability)
+    NativeState.capabilityLifecycle = this
+  }
+
+  onForeground(): void {
+    this.motion.onForeground()
+  }
+
+  onBackground(): void {
+    this.motion.onBackground()
+  }
+
+  dispose(): void {
+    this.motion.dispose()
+    if (NativeState.capabilityLifecycle === this) NativeState.capabilityLifecycle = null
   }
 
   describe(): string {

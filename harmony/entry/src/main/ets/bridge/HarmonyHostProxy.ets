@@ -2,7 +2,8 @@ import { bundleManager, common } from '@kit.AbilityKit'
 import { deviceInfo } from '@kit.BasicServicesKit'
 import { fileIo } from '@kit.CoreFileKit'
 import { util } from '@kit.ArkTS'
-import { CapabilityRegistry, writeBytes } from './CapabilityRegistry'
+import { CapabilityRegistry } from './CapabilityRegistry'
+import { writeBytes } from './capabilities/NativeCapability'
 import { HttpHandler } from './HttpHandler'
 import { NativeState } from './NativeState'
 
@@ -84,6 +85,10 @@ export class HarmonyHostProxy {
   constructor(context: common.UIAbilityContext) {
     this.context = context
     this.capabilities = new CapabilityRegistry(context)
+  }
+
+  dispose(): void {
+    this.capabilities.dispose()
   }
 
   postCall(callId: number, method: string, payloadJson: string): void {

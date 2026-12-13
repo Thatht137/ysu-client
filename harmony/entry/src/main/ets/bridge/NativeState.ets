@@ -1,5 +1,6 @@
 import { webview } from '@kit.ArkWeb'
 import { window } from '@kit.ArkUI'
+import type { NativeCapabilityLifecycle } from './capabilities/NativeCapability'
 
 export interface SafeAreaInsets {
   top: number
@@ -37,6 +38,7 @@ export class NativeState {
   static mainWindow: window.Window | null = null
   static launchUrl: string = ''
   static safeArea: SafeAreaInsets = { top: 0, right: 0, bottom: 0, left: 0 }
+  static capabilityLifecycle: NativeCapabilityLifecycle | null = null
 
   static dispatch(eventName: string, payload: Object): void {
     const controller = NativeState.controller

@@ -41,16 +41,22 @@ export default class EntryAbility extends UIAbility {
     NativeState.controller = null
   }
 
+  onDestroy(): void {
+    NativeState.capabilityLifecycle?.dispose()
+  }
+
   onNewWant(want: Want, launchParam: AbilityConstant.LaunchParam): void {
     const url = want.uri ?? ''
     if (url.length > 0) NativeState.dispatch('appUrlOpen', new UrlOpenEvent(url))
   }
 
   onForeground(): void {
+    NativeState.capabilityLifecycle?.onForeground()
     NativeState.dispatch('appStateChange', new AppStateEvent(true))
   }
 
   onBackground(): void {
+    NativeState.capabilityLifecycle?.onBackground()
     NativeState.dispatch('appStateChange', new AppStateEvent(false))
   }
 

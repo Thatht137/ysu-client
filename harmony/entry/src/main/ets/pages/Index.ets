@@ -6,6 +6,7 @@ import { fileIo } from '@kit.CoreFileKit'
 import { util } from '@kit.ArkTS'
 import { HarmonyHostProxy } from '../bridge/HarmonyHostProxy'
 import { BackButtonEvent, NativeState } from '../bridge/NativeState'
+import { WebDownloadHandler } from '../bridge/WebDownloadHandler'
 
 const APP_ORIGIN = 'https://localhost/'
 const MEDIA_PREFIX = '__orahako_media__/'
@@ -16,6 +17,7 @@ struct Index {
   private readonly controller: webview.WebviewController = new webview.WebviewController()
   private readonly context: common.UIAbilityContext = getContext(this) as common.UIAbilityContext
   private readonly proxy: HarmonyHostProxy = new HarmonyHostProxy(this.context)
+  private readonly downloadHandler: WebDownloadHandler = new WebDownloadHandler(this.context)
   private readonly schemeHandler: webview.WebSchemeHandler = new webview.WebSchemeHandler()
   private bridgeScripts: Array<ScriptItem> = []
   private readonly mimeTypes: Map<string, string> = new Map([
@@ -42,6 +44,8 @@ struct Index {
 
   aboutToDisappear(): void {
     NativeState.controller = null
+    this.downloadHandler.dispose()
+    this.proxy.dispose()
     try {
       this.controller.deleteJavaScriptRegister('__ORAHAKO_HARMONY_RAW__')
       this.controller.clearWebSchemeHandler()
@@ -73,6 +77,7 @@ struct Index {
       .onControllerAttached(() => {
         NativeState.controller = this.controller
         this.controller.setWebSchemeHandler('https', this.createSchemeHandler(this.context.resourceManager))
+        this.downloadHandler.attach(this.controller)
         this.controller.registerJavaScriptProxy(this.proxy, '__ORAHAKO_HARMONY_RAW__', ['postCall'], [])
         this.controller.loadUrl(APP_ORIGIN)
       })
