@@ -142,6 +142,13 @@ jobs:
           cp android/app/build/outputs/apk/release/app-armeabi-v7a-release.apk "app-release-${VERSION}-armeabi-v7a.apk"
           cp android/app/build/outputs/apk/release/app-arm64-v8a-release.apk "app-release-${VERSION}-arm64-v8a.apk"
 
+      - name: Inspect release APKs
+        run: |
+          set -euo pipefail
+          for ABI in universal armeabi-v7a arm64-v8a; do
+            pnpm run inspect:package -- "app-release-${VERSION}-${ABI}.apk" --dist dist
+          done
+
       - name: Compute artifact checksums
         id: checksums
         run: |

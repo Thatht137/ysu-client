@@ -29,6 +29,8 @@ if [[ ! -f "$HAP_PATH" ]]; then
 fi
 
 cp "$HAP_PATH" "$ASSET_NAME"
+echo "==> Inspecting HarmonyOS package..."
+pnpm run inspect:package -- "$ASSET_NAME" --dist dist
 CHECKSUM="$(sha256sum "$ASSET_NAME" | cut -d' ' -f1)"
 echo "==> Staged $ASSET_NAME"
 echo "    SHA-256: $CHECKSUM"
