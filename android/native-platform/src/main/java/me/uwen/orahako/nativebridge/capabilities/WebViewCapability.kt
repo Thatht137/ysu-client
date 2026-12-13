@@ -70,15 +70,23 @@ class WebViewCapability(
     private fun check(payload: Map<String, Any?>, result: NativeInvokeResult) {
         val context = host.context
         val version = getWebViewMajorVersion(context)
+        val supported = version != null && version >= fullVersion
+        fun payloadOf(dismissed: Boolean): Map<String, Any?> = mapOf(
+            "version" to version,
+            "minimumVersion" to minimumVersion,
+            "fullVersion" to fullVersion,
+            "supported" to supported,
+            "dismissed" to dismissed,
+        )
 
-        if (version != null && version >= fullVersion) {
-            result.resolve(null)
+        if (supported) {
+            result.resolve(payloadOf(dismissed = false))
             return
         }
 
         val preferences = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
         if (preferences.getBoolean(PREF_DISMISSED, false)) {
-            result.resolve(null)
+            result.resolve(payloadOf(dismissed = true))
             return
         }
 
@@ -88,7 +96,7 @@ class WebViewCapability(
         }
         val message = buildMessage(version, strings)
         showDialog(context, preferences, strings, message)
-        result.resolve(null)
+        result.resolve(payloadOf(dismissed = false))
     }
 
     private fun initSafeArea(result: NativeInvokeResult) {

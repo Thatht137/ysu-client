@@ -98,8 +98,9 @@ interface LabGroup {
 }
 
 function formatResult(value: unknown): string {
+  if (value === undefined) return "(void)"
   try {
-    return JSON.stringify(value, null, 2)
+    return JSON.stringify(value, null, 2) ?? String(value)
   } catch {
     return String(value)
   }
@@ -143,7 +144,13 @@ export const DebugPage: SlotComponent<DebugPageProps> = (props) => {
 
   const diag = props.collectDiagnostics()
   const extraPanels = renderSlot("debug.panels")
-  const capIds = new Set(diag.nativeCapabilities.map((cap) => `${cap.id}@${cap.version}`))
+  const capMap = new Map(diag.nativeCapabilities.map((cap) => [`${cap.id}@${cap.version}`, cap]))
+  const capIds = new Set(capMap.keys())
+  const hasMethod = (capId: string, method: string): boolean => {
+    const cap = capMap.get(capId)
+    if (!cap) return false
+    return !cap.methods || cap.methods.includes(method)
+  }
   const hasLab = Boolean(invokeCapability && diag.nativeCapabilities.length > 0)
   const resolvedTab = activeTab === "lab" && !hasLab ? "overview" : activeTab
 
@@ -296,12 +303,20 @@ export const DebugPage: SlotComponent<DebugPageProps> = (props) => {
                     id: "notify-post",
                     label: t("debug.actionNotifyPost"),
                     invokeLabel: "notifications.core@1.post",
-                    run: () =>
-                      invokeCapability("notifications.core@1", "post", {
-                        channelId: "general",
+                    run: async () => {
+                      if (hasMethod("notifications.core@1", "ensureChannel")) {
+                        await invokeCapability("notifications.core@1", "ensureChannel", {
+                          id: "debug",
+                          name: "Debug Notifications",
+                          importance: "high",
+                        })
+                      }
+                      return invokeCapability("notifications.core@1", "post", {
+                        channelId: "debug",
                         title: "Orahako Debug",
                         body: "Test local notification from Debug Lab",
-                      }),
+                      })
+                    },
                   },
                 ],
               },
@@ -337,18 +352,26 @@ export const DebugPage: SlotComponent<DebugPageProps> = (props) => {
                 title: t("debug.groupGeolocation"),
                 icon: <MapPin className="size-4" />,
                 actions: [
-                  {
-                    id: "geo-check",
-                    label: t("debug.actionGeoCheck"),
-                    invokeLabel: "native.geolocation@1.checkPermissions",
-                    run: () => invokeCapability("native.geolocation@1", "checkPermissions"),
-                  },
-                  {
-                    id: "geo-req",
-                    label: t("debug.actionGeoRequest"),
-                    invokeLabel: "native.geolocation@1.requestPermissions",
-                    run: () => invokeCapability("native.geolocation@1", "requestPermissions"),
-                  },
+                  ...(hasMethod("native.geolocation@1", "checkPermissions")
+                    ? [
+                        {
+                          id: "geo-check",
+                          label: t("debug.actionGeoCheck"),
+                          invokeLabel: "native.geolocation@1.checkPermissions",
+                          run: () => invokeCapability("native.geolocation@1", "checkPermissions"),
+                        },
+                      ]
+                    : []),
+                  ...(hasMethod("native.geolocation@1", "requestPermissions")
+                    ? [
+                        {
+                          id: "geo-req",
+                          label: t("debug.actionGeoRequest"),
+                          invokeLabel: "native.geolocation@1.requestPermissions",
+                          run: () => invokeCapability("native.geolocation@1", "requestPermissions"),
+                        },
+                      ]
+                    : []),
                   {
                     id: "geo-pos",
                     label: t("debug.actionGeoPosition"),
@@ -400,12 +423,14 @@ export const DebugPage: SlotComponent<DebugPageProps> = (props) => {
                     run: async () => {
                       const key = "__orahako_debug_probe__"
                       const expected = `ok-${Date.now()}`
-                      await invokeCapability("native.secure-storage@1", "set", {
+                      await invokeCapability("native.secure-storage@1", "setItem", {
                         key,
                         value: expected,
                       })
-                      const read = await invokeCapability("native.secure-storage@1", "get", { key })
-                      await invokeCapability("native.secure-storage@1", "remove", { key })
+                      const read = await invokeCapability("native.secure-storage@1", "getItem", {
+                        key,
+                      })
+                      await invokeCapability("native.secure-storage@1", "removeItem", { key })
                       return { expected, read }
                     },
                   },
