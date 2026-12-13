@@ -22,19 +22,41 @@ API v1 将通用契约与内核、运行时服务、教务能力、客户端 UI�
 
 默认应用按 `platform → academic → ysu` 叠加三个 Bundle：非教务应用只需平台 Bundle，不依赖 Provider、会话或教务查询；燕大组合在教务 Bundle 之上加入燕大 Provider 与应用配置。更多边界与生命周期约束见 [插件组合架构](PLUGIN_ARCHITECTURE.md)。
 
-## 功能与安装
+## 安装应用
 
-默认组合提供成绩与 GPA、日程、考试与补考、学生信息、培养方案、评教、校园服务、通知、桌面小组件和扩展 Shell；具体可用功能由当前 Provider 的能力切片与 `supportedPlugins` 决定。
+### Android
 
-- **获取应用**：从 [GitHub Releases](https://github.com/Youwenqwq/orahako/releases) 下载最新签名 Android APK 或未签名 HarmonyOS NEXT 测试包（`.hap`，可通过社区自签工具或 DevEco Studio 自动签名安装）；Web 端为同一代码库导出的静态 PWA，Android（Capacitor）与 HarmonyOS NEXT（ArkWeb 原生壳）均支持 Web OTA 热更新。
-- **插件与市场**：应用内市场由社区仓库 [`orahako-community/plugin-registry`](https://github.com/orahako-community/plugin-registry) 维护（插件作者可通过 Pull Request 提交声明式收录），安装包下载后强制校验 SHA-256。应用内插件管理器也支持从本地安装可信来源的 ZIP 包。
-- **安全边界**：插件与宿主共享 JS 运行环境，可访问凭据、会话、网络与 Native 能力，请只安装可信来源。
+从 [GitHub Releases](https://github.com/Youwenqwq/orahako/releases) 下载对应架构的签名 APK 安装（绝大多数现代机型选择 `arm64-v8a`，旧 32 位机型选择 `armeabi-v7a`，不确定可选 `universal`）。安装后支持应用内 Web OTA 热更新与 APK 版本检查。
+
+### HarmonyOS NEXT
+
+从 [GitHub Releases](https://github.com/Youwenqwq/orahako/releases) 下载未签名安装包（`app-harmony-*-unsigned.hap`），通过社区自签工具（支持电脑或 Android 手机无线调试连接）或 DevEco Studio 自动签名安装。安装后同样支持应用内 Web OTA 热更新，详细步骤见 [HarmonyOS NEXT 体验与安装指南](docs/HARMONY_INSTALL.md)。
+
+### Web / PWA
+
+酸橙盒 Web 端为纯静态导出产物，可自行托管到任意静态站点服务（GitHub Pages、Cloudflare Pages、EdgeOne Pages、Nginx 等），并在浏览器菜单中选择“添加到主屏幕”作为 PWA 使用：
+
+```sh
+pnpm install
+APP_DEPLOYMENT=pwa pnpm run build
+# 若部署在子路径（例如 /app 或 /orahako），额外指定 APP_BASE_PATH=/app
+# 部署到 GitHub Pages 时，在 dist/ 根目录添加空文件 .nojekyll
+```
+
+将生成的 `dist/` 目录上传至静态托管服务即可。由于浏览器同源策略限制，Web 端访问教务或外部站点需要配置边缘代理，可参考 [自建 Web 边缘代理指南](docs/EDGE_PROXY.md) 在 3 分钟内部署自己的 Cloudflare Workers 或 EdgeOne 代理节点。
 
 ### 数据与兼容性
 
-原生端直接访问学校系统；Web 端经同源 EdgeOne 边缘函数按域名白名单转发。内置插件不提供集中存储教务数据的业务后端。Android 与 HarmonyOS NEXT 的教务凭据使用系统安全存储；Web 没有同等安全存储保证。
+原生端直接访问学校系统；Web 端经边缘代理按域名白名单转发。内置插件不提供集中存储教务数据的业务后端。Android 与 HarmonyOS NEXT 的教务凭据使用系统安全存储；Web 没有同等安全存储保证。
 
 Android 要求 8.0（API 26）及以上，系统 WebView 至少为 Chromium 111；HarmonyOS NEXT 要求 5.0（API 12）及以上；Web 端要求 Chromium 内核高于 119。
+
+## 功能与插件
+
+默认组合提供成绩与 GPA、日程、考试与补考、学生信息、培养方案、评教、校园服务、通知、桌面小组件和扩展 Shell；具体可用功能由当前 Provider 的能力切片与 `supportedPlugins` 决定。
+
+- **插件与市场**：应用内市场由社区仓库 [`orahako-community/plugin-registry`](https://github.com/orahako-community/plugin-registry) 维护（插件作者可通过 Pull Request 提交声明式收录），安装包下载后强制校验 SHA-256。应用内插件管理器也支持从本地安装可信来源的 ZIP 包。
+- **安全边界**：插件与宿主共享 JS 运行环境，可访问凭据、会话、网络与 Native 能力，请只安装可信来源。
 
 ## 开发与验证
 

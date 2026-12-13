@@ -1,0 +1,62 @@
+# HarmonyOS NEXT 体验与安装指南
+
+酸橙盒（Orahako）的 HarmonyOS NEXT 原生壳在 GitHub Releases 中提供**未签名安装包**（`app-harmony-<version>-unsigned.hap`），在真机上体验需要通过个人华为开发者账号完成调试签名（自签）后安装。
+
+> [!TIP]
+> 酸橙盒鸿蒙版内置了 `native.ota@1` 热更新。**首次签名安装完成后，日常 Web 功能与插件更新均可在应用内直接热更新**，无需每次发版都重新签名安装；仅当原生壳版本升级（应用内会弹出重新安装提醒）或个人调试证书到期时才需要重签。
+
+## 前置准备
+
+1. **设备要求**：HarmonyOS NEXT 5.0（API 12）及以上真机。
+2. **开启开发者模式与调试**：
+   - 打开手机 **设置 → 关于手机**，连续点击 **版本号** 直至提示已进入开发者模式。
+   - 返回 **设置 → 系统 → 开发者选项**，开启 **USB 调试** 和/或 **无线调试**。
+3. **华为开发者账号**：准备一个已完成实名认证的华为开发者账号（用于申请个人调试证书与 Profile）。
+
+---
+
+## 方式一：使用社区自签工具安装（推荐）
+
+> [!WARNING]
+> 本节提及的社区自签工具均由第三方独立开发维护，与酸橙盒项目无从属关系。由于自签流程需要登录你的华为开发者账号以申请临时调试证书，**本项目不对任何第三方自签工具的安全性、可用性或由此产生的账号与设备风险负责**。请自行评估风险并仅从工具官方 GitHub Release 获取；如有顾虑，请直接使用下方“方式二”通过官方 DevEco Studio 从源码本地签名安装。
+
+无需安装体积庞大的 DevEco Studio，直接下载 Release 产出的未签名 `.hap` 即可完成自签与安装。
+
+1. 前往 [GitHub Releases](https://github.com/Youwenqwq/orahako/releases) 下载最新版本的 `app-harmony-<version>-unsigned.hap`。
+2. 任选一款开源自签安装工具（请务必仅从工具的官方 GitHub Release 获取）：
+   - **[Auto-Installer（小白调试助手）](https://github.com/likuai2010/auto-installer)**：跨平台支持 **Windows / macOS / Linux / Android**。如果没有电脑，也可以在另一台 Android 手机上安装后，与鸿蒙手机连入同一 Wi-Fi，通过无线调试远程完成签名与安装。
+   - **[HapSign](https://github.com/guantw/HapSign)**：开源的 HAP 自动调试签名与 `hdc` 安装工具（支持桌面 GUI 与命令行）。
+3. **连接设备**：
+   - **无线调试**：在鸿蒙手机的“无线调试”页面查看 IP 与端口，确保控制端与鸿蒙手机处于同一局域网后输入连接，并在手机弹窗中点击“允许”。
+   - **USB 调试**：使用数据线连接电脑并在手机端允许调试。
+4. **登录并安装**：
+   - 在工具内登录你的华为开发者账号，工具会自动为当前设备申请调试 Profile。
+   - 导入下载好的 `app-harmony-<version>-unsigned.hap`，点击签名并安装即可。
+
+---
+
+## 方式二：使用 DevEco Studio 从源码构建（适合开发者）
+
+如果你希望自行修改原生壳代码或直接在 IDE 中真机调试，可以从源码构建：
+
+1. 安装 [Node.js](https://nodejs.org/)、`pnpm` 以及 [DevEco Studio](https://developer.huawei.com/consumer/cn/deveco-studio/)。
+2. 在仓库根目录构建前端并同步鸿蒙桥接与资源：
+   ```sh
+   pnpm install
+   pnpm run build
+   pnpm run sync:harmony
+   ```
+3. 用 DevEco Studio 打开仓库内的 `harmony/` 目录。
+4. 通过 USB 或无线调试连接真机，在 **File → Project Structure → Signing Configs** 中登录华为账号并勾选 **Automatically generate signature**。
+5. 点击运行即可自动签名并安装到真机；如需仅导出未签名包，可在 `harmony/` 目录执行 `hvigorw assembleHap --no-daemon`。
+
+> [!NOTE]
+> 请勿将本地自动生成的 `harmony/.sign/` 目录或个人 `signingConfigs` 提交到 Git 仓库。
+
+---
+
+## 常见问题
+
+- **安装时提示签名/包名冲突**：若手机上已装有不同签名身份的同包名版本（`me.uwen.orahako`），请先卸载旧版后再重新签名安装。
+- **调试签名有效期**：个人开发者账号生成的调试签名通常有有效期限制（视账号类型与工具而定，常见为 14 天或 180 天），到期后应用无法打开时重新连接工具续签覆盖安装即可，本地数据通常可保留。
+- **应用内提示“发现新版本（需重新安装）”**：说明新版 Web 依赖了新版鸿蒙原生壳，请前往提示中的 Release 页面下载最新的 `*-unsigned.hap` 重新签名安装，或拉取最新源码重新构建。
