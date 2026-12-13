@@ -272,10 +272,7 @@ export const AcknowledgmentsPage: SlotComponent<AcknowledgmentsPageProps> = (pro
   }
 
   return (
-    <div
-      className="mx-auto flex w-full max-w-md flex-1 flex-col gap-4 px-4"
-      data-page="acknowledgments"
-    >
+    <div className="flex flex-col gap-4" data-page="acknowledgments">
       {renderContent()}
     </div>
   )
