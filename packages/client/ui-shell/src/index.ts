@@ -151,7 +151,7 @@ export const uiShellPlugin = definePlugin<
     "appearance",
   ],
   ShellPluginConfig,
-  readonly ["haptics"]
+  readonly ["haptics", "http"]
 >({
   manifest,
   inject: [
@@ -165,7 +165,7 @@ export const uiShellPlugin = definePlugin<
     "packageRuntime",
     "appearance",
   ] as const,
-  optionalInject: ["haptics"] as const,
+  optionalInject: ["haptics", "http"] as const,
   configSchema: {
     type: "object",
     properties: {
@@ -440,6 +440,34 @@ export const uiShellPlugin = definePlugin<
           },
           setColorMode,
           performHaptic: (effect: HapticEffect) => ctx.haptics?.perform(effect),
+          ...(ctx.native.isNative
+            ? {
+                saveImage: async (blob: Blob, fileName?: string) => {
+                  await ctx.native.saveImage(blob, fileName)
+                },
+              }
+            : {}),
+          ...(ctx.http
+            ? {
+                fetchImage: async (url: string) => {
+                  const res = await ctx.http!.send({
+                    method: "GET",
+                    url,
+                    redirect: "follow",
+                    responseType: "arraybuffer",
+                  })
+                  if (res.status < 200 || res.status >= 300) {
+                    throw new Error(`HTTP ${res.status}`)
+                  }
+                  const buffer = await res.arrayBuffer()
+                  const rawType = res.headers["content-type"]
+                  const contentType = Array.isArray(rawType) ? rawType[0] : rawType
+                  return new Blob([buffer], {
+                    type: contentType?.split(";")[0]?.trim() || "image/jpeg",
+                  })
+                },
+              }
+            : {}),
           getAppName,
           getStartupPreference: () =>
             ctx.packageRuntime.preferenceState?.getSnapshot().startupPage ??

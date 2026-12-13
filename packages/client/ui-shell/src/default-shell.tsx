@@ -17,6 +17,9 @@ import {
   cn,
   handleSpaClick,
   HapticsProvider,
+  ImageSaveProvider,
+  type FetchImageHandler,
+  type SaveImageHandler,
   Sidebar,
   SidebarContent,
   SidebarFooter,
@@ -94,6 +97,8 @@ export interface DefaultShellInject {
   }
   readonly setColorMode: (colorMode: AppearanceColorMode) => void
   readonly performHaptic: (effect: HapticEffect) => void
+  readonly saveImage?: SaveImageHandler
+  readonly fetchImage?: FetchImageHandler
   readonly getAppName: (locale: PluginLocale) => string
   readonly getStartupPreference: () => string
   readonly resolveChrome: (
@@ -1172,22 +1177,24 @@ export const DefaultShell: SlotComponent<DefaultShellProps> = (props) => {
   return (
     <BackLayerProvider registerBackHandler={props.registerBackHandler}>
       <HapticsProvider perform={props.performHaptic}>
-        <TooltipProvider>
-          <style data-shell-page-transition="">{PAGE_TRANSITION_STYLE}</style>
-          {dynamicColorCss && <style data-shell-dynamic-color="">{dynamicColorCss}</style>}
-          <BackgroundLayer
-            backgroundUrl={backgroundUrl}
-            hasBackground={hasBackground}
-            backgroundStyle={backgroundStyle}
-            overlayOpacity={overlayOpacity}
-            blurAmount={blurAmount}
-            cardStyle={cardStyle}
-            cardOpacity={cardOpacity}
-          />
-          {renderSlotChain("shell.gate", shellBody)}
-          {overlayNode}
-          <Toaster theme={isDark ? "dark" : "light"} />
-        </TooltipProvider>
+        <ImageSaveProvider saveImage={props.saveImage} fetchImage={props.fetchImage}>
+          <TooltipProvider>
+            <style data-shell-page-transition="">{PAGE_TRANSITION_STYLE}</style>
+            {dynamicColorCss && <style data-shell-dynamic-color="">{dynamicColorCss}</style>}
+            <BackgroundLayer
+              backgroundUrl={backgroundUrl}
+              hasBackground={hasBackground}
+              backgroundStyle={backgroundStyle}
+              overlayOpacity={overlayOpacity}
+              blurAmount={blurAmount}
+              cardStyle={cardStyle}
+              cardOpacity={cardOpacity}
+            />
+            {renderSlotChain("shell.gate", shellBody)}
+            {overlayNode}
+            <Toaster theme={isDark ? "dark" : "light"} />
+          </TooltipProvider>
+        </ImageSaveProvider>
       </HapticsProvider>
     </BackLayerProvider>
   )

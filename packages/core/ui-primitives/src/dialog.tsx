@@ -136,12 +136,28 @@ function DialogContent({
           if (flashing) setFlashing(false)
         }}
         onPointerDownOutside={(event) => {
+          const target = event.target
+          if (
+            target instanceof Element &&
+            target.closest('[data-slot="image-lightbox"], [data-lightbox-layer]')
+          ) {
+            event.preventDefault()
+            return
+          }
           if (isScoped) {
             event.preventDefault()
           }
           onPointerDownOutside?.(event)
         }}
         onInteractOutside={(event) => {
+          const target = event.target
+          if (
+            target instanceof Element &&
+            target.closest('[data-slot="image-lightbox"], [data-lightbox-layer]')
+          ) {
+            event.preventDefault()
+            return
+          }
           if (isScoped) {
             event.preventDefault()
           }

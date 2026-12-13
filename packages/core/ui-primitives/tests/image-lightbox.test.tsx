@@ -104,15 +104,28 @@ describe("ImageLightbox", () => {
     expect(html).toContain('src="https://example.com/1.png"')
   })
 
-  it("omits counter, navigation buttons, and save button for single image without onSave", () => {
-    const html = renderToStaticMarkup(
+  it("renders built-in save button and drawer isolation markers by default, and hides save when allowSave is false", () => {
+    const defaultHtml = renderToStaticMarkup(
       <ImageLightbox
         items={[{ src: "https://example.com/only.png", alt: "Only" }]}
         onClose={vi.fn()}
       />
     )
-    expect(html).not.toContain('data-slot="image-lightbox-counter"')
-    expect(html).not.toContain('aria-label="Save image"')
-    expect(html).toContain('src="https://example.com/only.png"')
+    expect(defaultHtml).not.toContain('data-slot="image-lightbox-counter"')
+    expect(defaultHtml).toContain('aria-label="Save image"')
+    expect(defaultHtml).toContain("data-vaul-no-drag")
+    expect(defaultHtml).toContain("data-lightbox-layer")
+    expect(defaultHtml).toContain("pointer-events-auto")
+    expect(defaultHtml).toContain("pointer-events:auto")
+    expect(defaultHtml).toContain('src="https://example.com/only.png"')
+
+    const noSaveHtml = renderToStaticMarkup(
+      <ImageLightbox
+        items={[{ src: "https://example.com/only.png", alt: "Only" }]}
+        onClose={vi.fn()}
+        allowSave={false}
+      />
+    )
+    expect(noSaveHtml).not.toContain('aria-label="Save image"')
   })
 })

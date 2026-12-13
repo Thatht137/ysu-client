@@ -10,6 +10,15 @@ export {
   type UiHapticEffect,
 } from "./haptics"
 export {
+  ImageSaveProvider,
+  useImageSave,
+  useSaveImage,
+  type FetchImageHandler,
+  type ImageSaveContextValue,
+  type ImageSaveProviderProps,
+  type SaveImageHandler,
+} from "./image-save"
+export {
   BACK_PRIORITY,
   BackLayerProvider,
   BackLayer,

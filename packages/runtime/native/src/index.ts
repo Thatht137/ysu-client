@@ -134,10 +134,20 @@ export function createNativeService(options: NativeServiceOptions = {}): PluginN
       return getNativeHostBridge().device?.getInfo()
     },
     async saveImage(image: Blob, fileName?: string): Promise<{ uri: string }> {
+      await ensureLoaded()
       const bytes = new Uint8Array(await image.arrayBuffer())
+      const rawType = image.type?.split(";")[0]?.trim().toLowerCase() ?? ""
+      let mimeType = rawType.startsWith("image/") ? rawType : ""
+      if (!mimeType && fileName) {
+        const ext = fileName.split(".").pop()?.toLowerCase()
+        if (ext === "png") mimeType = "image/png"
+        else if (ext === "webp") mimeType = "image/webp"
+        else if (ext === "gif") mimeType = "image/gif"
+      }
+      if (!mimeType) mimeType = "image/jpeg"
       return capabilities.invoke<{ uri: string }>(NATIVE_FILES_CAPABILITY, "saveImageToGallery", {
         base64: encodeBytesToBase64(bytes),
-        mimeType: image.type,
+        mimeType,
         ...(fileName !== undefined ? { fileName } : {}),
       })
     },

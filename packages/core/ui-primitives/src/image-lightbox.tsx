@@ -3,6 +3,7 @@
 import * as React from "react"
 import { createPortal } from "react-dom"
 import { ChevronLeft, ChevronRight, Download, X } from "lucide-react"
+import { toast } from "sonner"
 import { useBackLayer } from "./back-layer"
 import { Button } from "./button"
 import { useDialogScope } from "./dialog"
@@ -16,6 +17,7 @@ import {
   DrawerTitle,
 } from "./drawer"
 import { useHaptics } from "./haptics"
+import { useImageSave } from "./image-save"
 import {
   clamp,
   clampTransform,
@@ -69,6 +71,8 @@ export interface ImageLightboxLabels {
   readonly save: string
   readonly saveTitle: string
   readonly saveDescription: string
+  readonly saveSuccess: string
+  readonly saveFailed: string
   readonly cancel: string
 }
 
@@ -81,9 +85,15 @@ export interface ImageLightboxProps {
    * Return an object URL / data URL string or a `Blob` (managed and revoked automatically).
    */
   readonly loadImage?: (item: ImageLightboxItem) => Promise<string | Blob>
-  /** Optional save action; renders the bottom save button and touch long-press save drawer when provided. */
+  /**
+   * Custom save action override. When omitted and `allowSave` is true (default),
+   * the lightbox uses the host `ImageSaveProvider` (e.g. native gallery) or falls back
+   * to a browser download.
+   */
   readonly onSave?: (context: ImageLightboxSaveContext) => Promise<void> | void
-  /** Enable touch long-press save drawer when `onSave` is provided (defaults to `true`). */
+  /** Enable the built-in save button and long-press save drawer (defaults to `true`). */
+  readonly allowSave?: boolean
+  /** Enable touch long-press save drawer when saving is enabled (defaults to `true`). */
   readonly enableLongPressSave?: boolean
   /** Disable native context menu on the lightbox surface (useful on native touch WebViews). */
   readonly preventContextMenu?: boolean
@@ -91,14 +101,69 @@ export interface ImageLightboxProps {
   readonly labels?: Partial<ImageLightboxLabels>
 }
 
-const DEFAULT_LABELS: ImageLightboxLabels = {
+const DEFAULT_LABELS_EN: ImageLightboxLabels = {
   close: "Close",
   previous: "Previous image",
   next: "Next image",
   save: "Save",
   saveTitle: "Save image",
   saveDescription: "Save this image to your device.",
+  saveSuccess: "Saved image",
+  saveFailed: "Failed to save image",
   cancel: "Cancel",
+}
+
+const DEFAULT_LABELS_ZH: ImageLightboxLabels = {
+  close: "关闭",
+  previous: "上一张",
+  next: "下一张",
+  save: "保存",
+  saveTitle: "保存图片",
+  saveDescription: "将当前图片保存到设备。",
+  saveSuccess: "图片已保存",
+  saveFailed: "保存图片失败",
+  cancel: "取消",
+}
+
+function getDefaultLabels(): ImageLightboxLabels {
+  if (
+    typeof document !== "undefined" &&
+    document.documentElement.lang?.toLowerCase().startsWith("zh")
+  ) {
+    return DEFAULT_LABELS_ZH
+  }
+  return DEFAULT_LABELS_EN
+}
+
+function inferImageExtension(mimeType: string, sourceUrl: string): string {
+  const mime = mimeType.toLowerCase().split(";")[0]?.trim() ?? ""
+  if (mime === "image/png") return "png"
+  if (mime === "image/webp") return "webp"
+  if (mime === "image/gif") return "gif"
+  if (mime === "image/avif") return "avif"
+  if (mime === "image/svg+xml") return "svg"
+  if (mime === "image/jpeg" || mime === "image/jpg") return "jpg"
+  const match = sourceUrl.split(/[?#]/)[0]?.match(/\.([a-z0-9]{2,5})$/i)
+  if (match?.[1]) return match[1].toLowerCase()
+  return "jpg"
+}
+
+function buildSaveFileName(mimeType: string, sourceUrl: string): string {
+  const ext = inferImageExtension(mimeType, sourceUrl)
+  return `orahako-image-${Date.now()}.${ext}`
+}
+
+function triggerBrowserDownload(href: string, fileName: string, openInNewTab = false): void {
+  const anchor = document.createElement("a")
+  anchor.href = href
+  anchor.download = fileName
+  if (openInNewTab) {
+    anchor.target = "_blank"
+    anchor.rel = "noopener noreferrer"
+  }
+  document.body.appendChild(anchor)
+  anchor.click()
+  anchor.remove()
 }
 
 const LIGHTBOX_TRANSITION_MS = 200
@@ -112,6 +177,7 @@ function LightboxSlide({
   activeIndex,
   loadImage,
   blobCache,
+  blobDataCache,
   setWrapRef,
   setImgRef,
   onImageLoad,
@@ -121,6 +187,7 @@ function LightboxSlide({
   activeIndex: number
   loadImage?: (item: ImageLightboxItem) => Promise<string | Blob>
   blobCache: Map<string, string>
+  blobDataCache: Map<string, Blob>
   setWrapRef: (index: number, el: HTMLDivElement | null) => void
   setImgRef: (index: number, el: HTMLImageElement | null) => void
   onImageLoad: (index: number) => void
@@ -163,6 +230,7 @@ function LightboxSlide({
         const existing = blobCache.get(item.src)
         const objectUrl = existing ?? URL.createObjectURL(result)
         if (!existing) blobCache.set(item.src, objectUrl)
+        blobDataCache.set(item.src, result)
         setFullSrc(objectUrl)
       })
       .catch(() => {
@@ -172,7 +240,7 @@ function LightboxSlide({
     return () => {
       cancelled = true
     }
-  }, [loadImage, item, shouldLoad, blobCache, needsLoader])
+  }, [loadImage, item, shouldLoad, blobCache, blobDataCache, needsLoader])
 
   const displaySrc = fullSrc ?? item.previewSrc ?? null
 
@@ -210,12 +278,17 @@ function ImageLightbox({
   onClose,
   loadImage,
   onSave,
+  allowSave = true,
   enableLongPressSave = true,
   preventContextMenu = false,
   labels: labelOverrides,
 }: ImageLightboxProps) {
-  const labels = React.useMemo(() => ({ ...DEFAULT_LABELS, ...labelOverrides }), [labelOverrides])
+  const labels = React.useMemo(
+    () => ({ ...getDefaultLabels(), ...labelOverrides }),
+    [labelOverrides]
+  )
   const performHaptic = useHaptics()
+  const { saveImage: hostSaveImage, fetchImage: hostFetchImage } = useImageSave()
   const safeInitial = clamp(initialIndex, 0, Math.max(0, items.length - 1))
   const [activeIndex, setActiveIndex] = React.useState(safeInitial)
   const [entered, setEntered] = React.useState(false)
@@ -230,6 +303,7 @@ function ImageLightbox({
   const slideWrapRefs = React.useRef(new Map<number, HTMLDivElement>())
   const slideImgRefs = React.useRef(new Map<number, HTMLImageElement>())
   const [blobCache] = React.useState(() => new Map<string, string>())
+  const [blobDataCache] = React.useState(() => new Map<string, Blob>())
 
   const tfRef = React.useRef<LightboxTransform>({ ...DEFAULT_TRANSFORM })
   const activeIndexRef = React.useRef(safeInitial)
@@ -286,7 +360,8 @@ function ImageLightbox({
   const flingRafRef = React.useRef<number | undefined>(undefined)
 
   const count = items.length
-  const canLongPressSave = Boolean(onSave) && enableLongPressSave
+  const canSave = Boolean(onSave) || allowSave
+  const canLongPressSave = canSave && enableLongPressSave
   const dialogScope = useDialogScope()
   const isScopedModal = Boolean(dialogScope?.scopedModal)
 
@@ -611,7 +686,7 @@ function ImageLightbox({
   }, [cancelLongPress, cancelSingleTap, performHaptic])
 
   const handleSave = React.useCallback(async () => {
-    if (!onSave || saving) return
+    if (!canSave || saving) return
     const index = activeIndexRef.current
     const item = items[index]
     if (!item) return
@@ -619,14 +694,81 @@ function ImageLightbox({
     const resolvedSrc = img?.currentSrc || img?.src || null
     setSaving(true)
     try {
-      await onSave({ item, index, resolvedSrc })
-      setSaveSheetOpen(false)
+      if (onSave) {
+        await onSave({ item, index, resolvedSrc })
+        setSaveSheetOpen(false)
+        return
+      }
+      const targetUrl = resolvedSrc || item.initialSrc || item.src
+      let blob = blobDataCache.get(item.src) ?? null
+      if (!blob && loadImage) {
+        const loaded = await loadImage(item)
+        if (loaded instanceof Blob) {
+          blob = loaded
+          blobDataCache.set(item.src, loaded)
+        }
+      }
+      if (!blob && targetUrl) {
+        try {
+          const response = await fetch(targetUrl)
+          if (response.ok) {
+            blob = await response.blob()
+          }
+        } catch {
+          // Cross-origin image without CORS headers; try host HTTP fetcher next.
+        }
+      }
+      if (!blob && targetUrl && hostFetchImage && /^https?:\/\//i.test(targetUrl)) {
+        try {
+          blob = await hostFetchImage(targetUrl)
+        } catch {
+          // Host HTTP fetch failed; fall back to direct link download below.
+        }
+      }
+      if (blob) {
+        const fileName = buildSaveFileName(blob.type, item.src || targetUrl)
+        if (hostSaveImage) {
+          await hostSaveImage(blob, fileName)
+        } else {
+          const objectUrl = URL.createObjectURL(blob)
+          try {
+            triggerBrowserDownload(objectUrl, fileName)
+          } finally {
+            setTimeout(() => URL.revokeObjectURL(objectUrl), 1000)
+          }
+        }
+        toast.success(labels.saveSuccess)
+        setSaveSheetOpen(false)
+        return
+      }
+      if (targetUrl) {
+        triggerBrowserDownload(targetUrl, buildSaveFileName("", targetUrl), true)
+        setSaveSheetOpen(false)
+        return
+      }
+      toast.error(labels.saveFailed)
+    } catch {
+      if (!onSave) {
+        toast.error(labels.saveFailed)
+      }
     } finally {
       setSaving(false)
     }
-  }, [items, onSave, saving])
+  }, [
+    blobDataCache,
+    canSave,
+    hostFetchImage,
+    hostSaveImage,
+    items,
+    labels.saveFailed,
+    labels.saveSuccess,
+    loadImage,
+    onSave,
+    saving,
+  ])
 
   function onPointerDown(e: React.PointerEvent<HTMLDivElement>) {
+    e.stopPropagation()
     if (closingRef.current || saveSheetOpenRef.current) return
     if (e.pointerType === "mouse" && e.button !== 0) return
 
@@ -687,6 +829,7 @@ function ImageLightbox({
   }
 
   function onPointerMove(e: React.PointerEvent<HTMLDivElement>) {
+    e.stopPropagation()
     const p = pointersRef.current.get(e.pointerId)
     if (!p || closingRef.current) return
     p.x = e.clientX
@@ -763,6 +906,7 @@ function ImageLightbox({
   }
 
   function onPointerUp(e: React.PointerEvent<HTMLDivElement>) {
+    e.stopPropagation()
     if (!pointersRef.current.has(e.pointerId)) return
     pointersRef.current.delete(e.pointerId)
     cancelLongPress()
@@ -900,23 +1044,38 @@ function ImageLightbox({
 
   const shown = entered && !closing
   const stopPointerPropagation = (e: React.PointerEvent) => e.stopPropagation()
+  const stopSyntheticPropagation = (e: React.SyntheticEvent) => e.stopPropagation()
 
   const overlay = (
     <div
       ref={viewportRef}
       data-slot="image-lightbox"
+      data-lightbox-layer=""
+      data-vaul-no-drag=""
       style={{
         backgroundColor: `rgba(0, 0, 0, ${BACKDROP_ALPHA})`,
         touchAction: "none",
+        pointerEvents: "auto",
       }}
-      className={`fixed inset-0 z-50 overflow-hidden transition-opacity duration-200 select-none ${
+      className={`pointer-events-auto fixed inset-0 z-[70] overflow-hidden transition-opacity duration-200 select-none ${
         shown ? "opacity-100" : "opacity-0"
       } ${zoomedIn ? "cursor-move" : "cursor-zoom-in"}`}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
-      onPointerCancel={clearPointers}
-      onLostPointerCapture={clearPointers}
+      onPointerCancel={(e) => {
+        e.stopPropagation()
+        clearPointers()
+      }}
+      onLostPointerCapture={(e) => {
+        e.stopPropagation()
+        clearPointers()
+      }}
+      onTouchStart={stopSyntheticPropagation}
+      onTouchMove={stopSyntheticPropagation}
+      onTouchEnd={stopSyntheticPropagation}
+      onMouseDown={stopSyntheticPropagation}
+      onClick={stopSyntheticPropagation}
       onContextMenu={preventContextMenu || canLongPressSave ? (e) => e.preventDefault() : undefined}
       role="presentation"
     >
@@ -933,6 +1092,7 @@ function ImageLightbox({
             activeIndex={activeIndex}
             loadImage={loadImage}
             blobCache={blobCache}
+            blobDataCache={blobDataCache}
             setWrapRef={(i, el) => {
               if (el) slideWrapRefs.current.set(i, el)
               else slideWrapRefs.current.delete(i)
@@ -1008,7 +1168,7 @@ function ImageLightbox({
         </>
       ) : null}
 
-      {onSave ? (
+      {canSave ? (
         <div
           onPointerDown={stopPointerPropagation}
           style={{
@@ -1041,8 +1201,8 @@ function ImageLightbox({
         ? createPortal(overlay, document.body)
         : overlay}
       {canLongPressSave ? (
-        <Drawer open={saveSheetOpen} onOpenChange={setSaveSheetOpen}>
-          <DrawerContent>
+        <Drawer open={saveSheetOpen} onOpenChange={setSaveSheetOpen} zIndex={80}>
+          <DrawerContent data-lightbox-layer="">
             <DrawerHeader>
               <DrawerTitle>{labels.saveTitle}</DrawerTitle>
               <DrawerDescription>{labels.saveDescription}</DrawerDescription>
