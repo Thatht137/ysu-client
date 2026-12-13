@@ -126,3 +126,21 @@ cd android && ./gradlew verifyNativeComposition testDebugUnitTest
 ```
 
 架构门禁检查包导出、`tsconfig`、导入与组件边界。测试还应覆盖非教务组合启动、根路由与深链、外部功能/替代 Shell ZIP 的安装与停用，以及非 API v1 ZIP 的拒绝行为。
+
+## 跨平台原生能力矩阵
+
+各平台宿主通过 `NativeHostBridge` 独立声明已注册的能力集合，插件统一通过 `ctx.native.capabilities.has(...)` 与特征探测优雅降级：
+
+| 原生能力 | Android | HarmonyOS NEXT | Web PWA | 说明 |
+| --- | :---: | :---: | :---: | --- |
+| `native.webview@1` / `native.secure-storage@1` / `native.haptics@1` | ✓ | ✓ | — | 基础壳与安全存储 |
+| `native.files@1` | ✓ | ✓ | — | 文本/文件导出（APK 下载/安装仅 Android） |
+| `native.ota@1` | ✓ | ✓ | — | Web OTA 热更新（含 SHA-256 校验与回滚） |
+| `calendar.sync@1` | ✓ | ✓ | — | 系统日历同步 |
+| `notifications.core@1` | ✓ | ✓ | — | 本地通知（电池优化/精确闹钟仅 Android） |
+| `reminders.classes@1` | ✓ | ✓ | — | 课前提醒（Android AlarmManager / Live Update；鸿蒙系统代理提醒） |
+| `native.geolocation@1` / `native.motion@1` | ✓ | ✓ | — | 定位与加速度/陀螺仪 |
+| `widgets.generic@1` / `widgets.schedule@1` / `widgets.exam@1` | ✓ | ✓ | — | Android AppWidget / 鸿蒙 Form Kit 桌面卡片 |
+| `native.media-playback@1` | ✓ | 规划中 | — | 媒体播控中心与后台音频会话 |
+| `background.tasks@1` | ✓ | **Not Planned** | — | 鸿蒙 `WorkScheduler` 受活跃分组 2h–48h 强管控且需引入 NDK JSVM，鸿蒙端仅做前台/手动检查（见 #49） |
+
