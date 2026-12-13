@@ -1,5 +1,6 @@
 import { clean, compare, gt, prerelease, valid } from "semver"
 import {
+  getHostPlatform,
   getNativeHostBridge,
   invokeNativeCapability,
   isNativeHost,
@@ -46,7 +47,9 @@ export interface ConfiguredUpdateOptions {
   readonly checkCooldownMs?: number
   readonly checkCooldownStorageKey?: string
   readonly storage?: PluginKeyValueStorage
-  readonly native?: Pick<PluginNativeService, "isNative" | "capabilities">
+  readonly native?: Pick<PluginNativeService, "isNative" | "capabilities"> & {
+    readonly platform?: PluginNativeService["platform"]
+  }
   /** Android ABI priority list; failures retain compatibility with older shells. */
   readonly getSupportedAbis?: () => Promise<readonly string[]>
   readonly now?: () => number
@@ -209,7 +212,11 @@ export class ConfiguredUpdateService implements PluginUpdateService {
   private readonly checkCooldownMs: number
   private readonly checkCooldownStorageKey: string
   private readonly storage: PluginKeyValueStorage | undefined
-  private readonly native: Pick<PluginNativeService, "isNative" | "capabilities"> | undefined
+  private readonly native:
+    | (Pick<PluginNativeService, "isNative" | "capabilities"> & {
+        readonly platform?: PluginNativeService["platform"]
+      })
+    | undefined
   private readonly getSupportedAbis: () => Promise<readonly string[]>
   private readonly memory = new Map<string, string>()
   private readonly now: () => number
@@ -298,7 +305,7 @@ export class ConfiguredUpdateService implements PluginUpdateService {
         : ""
       const webChecksum = displayCandidate.webChecksum ?? ""
 
-      if (this.isNativePlatform()) {
+      if (this.isApkUpdatePlatform()) {
         const installedBuild = await this.getInstalledBuild()
         const requiredApkCode = webUpdateCandidate
           ? (webUpdateCandidate.minApkVersionCode ?? webUpdateCandidate.apkVersionCode ?? 0)
@@ -433,6 +440,12 @@ export class ConfiguredUpdateService implements PluginUpdateService {
 
   private isNativePlatform(): boolean {
     return this.native ? this.native.isNative : isNativeHost()
+  }
+
+  private isApkUpdatePlatform(): boolean {
+    if (!this.isNativePlatform()) return false
+    const platform = this.native?.platform ?? (this.native ? undefined : getHostPlatform())
+    return platform === undefined || platform === "android"
   }
 
   private withMirror(prefix: string, url: string): string {
