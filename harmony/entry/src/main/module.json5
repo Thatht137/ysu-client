@@ -58,6 +58,9 @@
       },
       {
         "name": "ohos.permission.GYROSCOPE"
+      },
+      {
+        "name": "ohos.permission.KEEP_BACKGROUND_RUNNING"
       }
     ],
     "extensionAbilities": [
@@ -85,6 +88,7 @@
         "label": "$string:EntryAbility_label",
         "startWindowIcon": "$media:startIcon",
         "startWindowBackground": "$color:start_window_background",
+        "backgroundModes": ["audioPlayback"],
         "exported": true,
         "skills": [
           {

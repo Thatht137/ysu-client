@@ -13,6 +13,7 @@ import { CalendarSyncCapability } from './capabilities/CalendarSyncCapability'
 import { ClassRemindersCapability } from './capabilities/ClassRemindersCapability'
 import { FilesCapability } from './capabilities/FilesCapability'
 import { GeolocationCapability } from './capabilities/GeolocationCapability'
+import { MediaPlaybackCapability } from './capabilities/MediaPlaybackCapability'
 import { MotionCapability } from './capabilities/MotionCapability'
 import { NotificationsCapability } from './capabilities/NotificationsCapability'
 import { OtaCapability } from './capabilities/OtaCapability'
@@ -234,12 +235,14 @@ export class CapabilityRegistry implements NativeCapabilityLifecycle {
   private readonly leases: Map<string, string> = new Map()
   private readonly motion: MotionCapability
   private readonly ota: OtaCapability
+  private readonly mediaPlayback: MediaPlaybackCapability
   private leaseCounter: number = 0
 
   constructor(context: common.UIAbilityContext) {
     NativeState.abilityContext = context
     this.motion = new MotionCapability(context)
     this.ota = new OtaCapability(context)
+    this.mediaPlayback = new MediaPlaybackCapability(context)
     this.ota.reconcileOnStartup()
     const all: Array<NativeCapability> = [
       new WebViewCapability(),
@@ -251,6 +254,7 @@ export class CapabilityRegistry implements NativeCapabilityLifecycle {
       new GeolocationCapability(context),
       this.motion,
       this.ota,
+      this.mediaPlayback,
       new HapticsCapability(),
       ...createWidgetCapabilities(context),
     ]
@@ -269,6 +273,7 @@ export class CapabilityRegistry implements NativeCapabilityLifecycle {
   dispose(): void {
     this.ota.dispose()
     this.motion.dispose()
+    this.mediaPlayback.dispose()
     if (NativeState.capabilityLifecycle === this) NativeState.capabilityLifecycle = null
   }
 

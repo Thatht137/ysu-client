@@ -141,6 +141,6 @@ cd android && ./gradlew verifyNativeComposition testDebugUnitTest
 | `reminders.classes@1` | ✓ | ✓ | — | 课前提醒（Android AlarmManager / Live Update；鸿蒙系统代理提醒） |
 | `native.geolocation@1` / `native.motion@1` | ✓ | ✓ | — | 定位与加速度/陀螺仪 |
 | `widgets.generic@1` / `widgets.schedule@1` / `widgets.exam@1` | ✓ | ✓ | — | Android AppWidget / 鸿蒙 Form Kit 桌面卡片 |
-| `native.media-playback@1` | ✓ | 规划中 | — | 媒体播控中心与后台音频会话 |
+| `native.media-playback@1` | ✓ | ✓ | — | Android MediaSession / 鸿蒙 AVPlayer + AVSession 播控中心与后台音频会话 |
 | `background.tasks@1` | ✓ | **Not Planned** | — | 鸿蒙 `WorkScheduler` 受活跃分组 2h–48h 强管控且需引入 NDK JSVM，鸿蒙端仅做前台/手动检查（见 #49） |
 
