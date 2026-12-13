@@ -18,5 +18,6 @@ class OrahakoApplication : Application() {
         super.onCreate()
         NativeComposition.installFromProvider(BuildConfig.NATIVE_COMPOSITION_PROVIDER)
         NativeComposition.initialize(this)
+        WebCaptureTempCleaner.cleanAsync(this)
     }
 }
