@@ -16,7 +16,7 @@
 
 ## 项目概览
 
-酸橙盒（Orahako）使用 Next.js 16（静态导出 `output: "export"`、`distDir: "dist"`、`trailingSlash: true`）与 Capacitor 9 Android WebView，支持 OTA；Web PWA 部署在 EdgeOne Pages（`APP_BASE_PATH=/app`，Capacitor 为空）。默认应用按 `platform → academic → ysu` 组合纯数据 Bundle，不含教务运行时的非教务组合也能启动。
+酸橙盒（Orahako）使用 Next.js 16（静态导出 `output: "export"`、`distDir: "dist"`、`trailingSlash: true`），通过平台无关的 `NativeHostBridge`（`globalThis.__ORAHAKO_NATIVE_HOST__`）同时支持 Web PWA（EdgeOne Pages，`APP_BASE_PATH=/app`）、Android（Capacitor 9 WebView，支持 OTA）与 HarmonyOS NEXT（ArkWeb + RCP 原生壳）。默认应用按 `platform → academic → ysu` 组合纯数据 Bundle，不含教务运行时的非教务组合也能启动。
 
 - **技术栈**：Next.js 16、React 19、Tailwind CSS v4、shadcn/ui、Zustand、自研插件微内核（`@orahako/sdk` + `@orahako/kernel`）、pnpm workspace。
 - **格式**：Prettier 无分号、双引号、100 列、Tailwind 类排序；格式化改动与功能改动分开提交，提交前必须通过 `pnpm run format:check`。
@@ -35,13 +35,16 @@ pnpm run format:check        # 提交前只读检查，必须通过
 pnpm plugin pack <plugin-dir> [output.zip]   # API v1 打包 + Tailwind 隔离编译 + ZIP 校验
 pnpm run build:packages                      # 构建 @orahako/{sdk,ui-primitives,academic-sdk,cli}
 pnpm run publish:packages                    # 发布上述 4 个公共 npm 包
+pnpm run build:android-bridge                # 打包 Android Capacitor Host Bridge
+pnpm run sync:harmony                        # 打包 HarmonyOS Host Bridge 并同步 dist/
 cd android && ./gradlew verifyNativeComposition testDebugUnitTest
+cd harmony && hvigorw assembleHap --no-daemon
 scripts/deploy-website.sh                    # 构建 APP_BASE_PATH=/app 并部署 EdgeOne Pages
 ```
 
 ## 架构与 API 硬约束
 
-- **包边界**：包内不得使用 `@/`、`next/*` 或跨包私有路径；插件之间不得导入运行时值（类型用 `import type`）；服务消费者通过 `inject`，非教务层与通用 Shell 不得依赖教务服务。
+- **包边界**：包内不得使用 `@/`、`next/*` 或跨包私有路径；`packages/` 与 `app/` 内严禁导入 `@capacitor/*`（由 `verify-architecture` 强制门禁，原生宿主调用统一经 `@orahako/sdk` 的 `NativeHostBridge` / `ctx.native`）；插件之间不得导入运行时值（类型用 `import type`）；服务消费者通过 `inject`，非教务层与通用 Shell 不得依赖教务服务。
 - **插件微内核与作用域**：`definePlugin({ manifest, inject, apply })` 只暴露声明服务；纯页面内置插件可通过 `defineLazyPlugin` 提供静态路由/导航并按需激活；注册与副作用必须挂在 `ctx.effect` 等作用域下，保证 `apply` 可重复运行。不轮询等待服务、不做双重强转。
 - **高频 API 易错点**：
   - `defineStore` 使用 `init: () => ({ ... })`、`persist: { key, mode: "local" | "secure" }` 和对象形态 `actions`（**不是** `initialState`）；同版本持久化反序列化纯对象时会自动与 `init()` 浅合并补齐新增字段，0.x 阶段新增字段无需为了兜底而手写 `version` + `migrate`。

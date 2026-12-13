@@ -313,10 +313,17 @@ if (cas) {
 }
 ```
 
+Use `isNativeHost()` and `getHostPlatform()` (or `ctx.native.isNative` / `ctx.native.platform`)
+to detect the host environment instead of probing platform-specific globals or importing
+`@capacitor/*`. Use `ctx.native.onForeground(listener)` to react when the app returns to the
+foreground (unifying Web `visibilitychange` and native lifecycle hooks), and
+`ctx.native.getDeviceInfo()` for non-identifying host device metadata.
+
 Use `ctx.native.capabilities` to discover (`list`, `has`), acquire and invoke
-versioned capabilities. `acquire` returns a release function. Handle missing Web
-capabilities and device permission failures; a ZIP cannot add Android code,
-permissions, receivers or widget implementations.
+versioned capabilities. `acquire` returns a release function. Always gate optional
+native features on `ctx.native.capabilities.has(...)` rather than hardcoding a single
+OS name, and handle missing capabilities or denied permissions gracefully; a ZIP cannot
+add native shell code, permissions, receivers or widget implementations.
 
 Android hosts can expose `native.haptics@1` for semantic, permission-free haptic
 feedback. Declare it in the manifest's `nativeCapabilities`, then use the typed
@@ -436,7 +443,8 @@ pnpm plugin pack packages/plugin-template /tmp/orahako-hello.zip
 ```
 
 Marketplace indexes use `schemaVersion: 1`; individual releases declare
-`apiVersion: 1`, `version`, `platforms` (`web` or `android`), `zipUrl`,
+`apiVersion: 1`, `version`, `platforms` (`"web"`, `"native"` for all non-Web native hosts
+such as Android/HarmonyOS/Desktop, `"*"` for universal, or specific platform names), `zipUrl`,
 `sha256`, `size`, and `publishedAt` (with optional `minAppVersion`,
 `formFactors`, `nativeCapabilities`, `hosts`, `customHosts`, `inject`,
 `provides`, and `requires`). Always derive those shared release fields from the
