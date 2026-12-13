@@ -7,7 +7,7 @@
     <a href="docs/UI_GUIDELINES.md">UI 规范</a> ·
     <a href="packages/core/sdk/README.md">API v1 SDK</a> ·
     <a href="packages/core/cli/README.md">插件 CLI</a> ·
-    <a href="https://github.com/Youwenqwq/orahako/releases">下载 APK</a>
+    <a href="https://github.com/Youwenqwq/orahako/releases">下载应用</a>
   </p>
 </div>
 
@@ -26,15 +26,15 @@ API v1 将通用契约与内核、运行时服务、教务能力、客户端 UI�
 
 默认组合提供成绩与 GPA、日程、考试与补考、学生信息、培养方案、评教、校园服务、通知、桌面小组件和扩展 Shell；具体可用功能由当前 Provider 的能力切片与 `supportedPlugins` 决定。
 
-- **获取应用**：从 [GitHub Releases](https://github.com/Youwenqwq/orahako/releases) 下载最新签名 APK；Web 端为同一代码库导出的静态 PWA，原生端通过 Capacitor 打包并支持 OTA 热更新。
+- **获取应用**：从 [GitHub Releases](https://github.com/Youwenqwq/orahako/releases) 下载最新签名 Android APK 或未签名 HarmonyOS NEXT 测试包（`.hap`，可通过社区自签工具或 DevEco Studio 自动签名安装）；Web 端为同一代码库导出的静态 PWA，Android（Capacitor）与 HarmonyOS NEXT（ArkWeb 原生壳）均支持 Web OTA 热更新。
 - **插件与市场**：应用内市场由社区仓库 [`orahako-community/plugin-registry`](https://github.com/orahako-community/plugin-registry) 维护（插件作者可通过 Pull Request 提交声明式收录），安装包下载后强制校验 SHA-256。应用内插件管理器也支持从本地安装可信来源的 ZIP 包。
 - **安全边界**：插件与宿主共享 JS 运行环境，可访问凭据、会话、网络与 Native 能力，请只安装可信来源。
 
 ### 数据与兼容性
 
-原生端直接访问学校系统；Web 端经同源 EdgeOne 边缘函数按域名白名单转发。内置插件不提供集中存储教务数据的业务后端。Android 的教务凭据使用系统安全存储；Web 没有同等安全存储保证。
+原生端直接访问学校系统；Web 端经同源 EdgeOne 边缘函数按域名白名单转发。内置插件不提供集中存储教务数据的业务后端。Android 与 HarmonyOS NEXT 的教务凭据使用系统安全存储；Web 没有同等安全存储保证。
 
-Android 要求 8.0（API 26）及以上，系统 WebView 至少为 Chromium 111；Web 端要求 Chromium 内核高于 119。
+Android 要求 8.0（API 26）及以上，系统 WebView 至少为 Chromium 111；HarmonyOS NEXT 要求 5.0（API 12）及以上；Web 端要求 Chromium 内核高于 119。
 
 ## 开发与验证
 
@@ -59,6 +59,14 @@ Android 组合验证：
 pnpm run build
 npx cap sync
 cd android && ./gradlew verifyNativeComposition testDebugUnitTest
+```
+
+HarmonyOS NEXT 同步与构建：
+
+```sh
+pnpm run build
+pnpm run sync:harmony
+cd harmony && hvigorw assembleHap --no-daemon
 ```
 
 发布入口（详细流程与校验规范见 [发布指南](docs/RELEASE.md)）：
