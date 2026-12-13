@@ -100,7 +100,10 @@ export class MediaPlaybackCapability implements NativeCapability {
   private deepLink?: string
   private canNext: boolean = false
   private canPrevious: boolean = false
-  private canSeek: boolean = true
+  private canSeek: boolean = false
+  private nextCommandBound: boolean = false
+  private previousCommandBound: boolean = false
+  private seekCommandBound: boolean = false
   private lastStateEmitMs: number = 0
   private backgroundTaskDesired: boolean = false
   private backgroundTaskRunning: boolean = false
@@ -139,6 +142,9 @@ export class MediaPlaybackCapability implements NativeCapability {
     }
     const session = this.session
     this.session = null
+    this.nextCommandBound = false
+    this.previousCommandBound = false
+    this.seekCommandBound = false
     if (session !== null) {
       try {
         session.off('play')
@@ -178,10 +184,11 @@ export class MediaPlaybackCapability implements NativeCapability {
     this.snapshot.muted = this.optionalBoolean(payload['muted'], 'muted') ?? false
     this.canNext = this.optionalBoolean(payload['canNext'], 'canNext') ?? false
     this.canPrevious = this.optionalBoolean(payload['canPrevious'], 'canPrevious') ?? false
-    this.canSeek = this.optionalBoolean(payload['canSeek'], 'canSeek') ?? true
+    this.canSeek = this.optionalBoolean(payload['canSeek'], 'canSeek') ?? false
 
     const player = await this.preparePlayer(generation)
     await this.ensureSession()
+    this.syncControlCommands()
     await this.updateLaunchAbility()
     await this.syncMetadata()
     this.snapshot.status = 'buffering'
@@ -222,6 +229,7 @@ export class MediaPlaybackCapability implements NativeCapability {
     const canSeek = this.optionalBoolean(payload['canSeek'], 'canSeek')
     if (canSeek !== undefined) this.canSeek = canSeek
     await this.ensureSession()
+    this.syncControlCommands()
     await this.updateLaunchAbility()
     await this.syncMetadata()
     this.snapshot.updatedAtMs = Date.now()
@@ -512,27 +520,55 @@ export class MediaPlaybackCapability implements NativeCapability {
         this.emitAction('pause')
         this.pause().catch((error: BusinessError) => this.handleError(error))
       })
-      // @SuppressWarnings syscap
-      session.on('playNext', (): void => this.emitAction('next'))
-      // @SuppressWarnings syscap
-      session.on('playPrevious', (): void => this.emitAction('previous'))
       session.on('stop', (): void => {
         this.emitAction('stop')
         this.stop().catch((error: BusinessError) => this.handleError(error))
       })
-      session.on('seek', (positionMs: number): void => {
-        this.emitAction('seek', positionMs)
-        try {
-          this.performSeek(positionMs)
-        } catch (error) {
-          this.handleError(error)
-        }
-      })
       await session.activate()
       this.session = session
+      this.syncControlCommands()
       return session
     } catch (error) {
       throw new Error(String(error))
+    }
+  }
+
+  private syncControlCommands(): void {
+    const session = this.session
+    if (session === null) return
+    try {
+      if (this.canNext && !this.nextCommandBound) {
+        // @SuppressWarnings syscap
+        session.on('playNext', (): void => this.emitAction('next'))
+        this.nextCommandBound = true
+      } else if (!this.canNext && this.nextCommandBound) {
+        session.off('playNext')
+        this.nextCommandBound = false
+      }
+      if (this.canPrevious && !this.previousCommandBound) {
+        // @SuppressWarnings syscap
+        session.on('playPrevious', (): void => this.emitAction('previous'))
+        this.previousCommandBound = true
+      } else if (!this.canPrevious && this.previousCommandBound) {
+        session.off('playPrevious')
+        this.previousCommandBound = false
+      }
+      if (this.canSeek && !this.seekCommandBound) {
+        session.on('seek', (positionMs: number): void => {
+          this.emitAction('seek', positionMs)
+          try {
+            this.performSeek(positionMs)
+          } catch (error) {
+            this.handleError(error)
+          }
+        })
+        this.seekCommandBound = true
+      } else if (!this.canSeek && this.seekCommandBound) {
+        session.off('seek')
+        this.seekCommandBound = false
+      }
+    } catch {
+      // Ignore control command update failures when session is inactive.
     }
   }
 
