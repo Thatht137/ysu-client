@@ -3,6 +3,7 @@ import { util } from '@kit.ArkTS'
 
 const base64 = new util.Base64Helper()
 const utf8Decoder = util.TextDecoder.create('utf-8', { ignoreBOM: true })
+const MAX_RESPONSE_BYTES = 64 * 1024 * 1024
 
 interface FormDataEntry {
   type: string
@@ -47,7 +48,42 @@ interface HostHttpRequest {
 }
 
 export class HttpHandler {
-  async request(requestJson: string): Promise<string> {
+  private readonly sessions: Map<number, rcp.Session> = new Map()
+
+  cancel(callId: number): void {
+    const session = this.sessions.get(callId)
+    if (!session) return
+    this.sessions.delete(callId)
+    try {
+      session.cancel()
+    } catch {
+      // The request may already have completed.
+    }
+    try {
+      session.close()
+    } catch {
+      // The request may already have completed.
+    }
+  }
+
+  dispose(): void {
+    const sessions = Array.from(this.sessions.values())
+    this.sessions.clear()
+    for (const session of sessions) {
+      try {
+        session.cancel()
+      } catch {
+        // The request may already have completed.
+      }
+      try {
+        session.close()
+      } catch {
+        // The request may already have completed.
+      }
+    }
+  }
+
+  async request(callId: number, requestJson: string): Promise<string> {
     const request = JSON.parse(requestJson) as HostHttpRequest
     const method = request.method.toUpperCase()
     const headers: rcp.RequestHeaders = {}
@@ -91,9 +127,31 @@ export class HttpHandler {
     }
 
     let session: rcp.Session | null = null
+    const chunks: Array<Uint8Array> = []
+    let receivedBytes = 0
+    let responseTooLarge = false
+    const eventsHandler: rcp.HttpEventsHandler = {
+      onDataReceive: (data: ArrayBuffer): number => {
+        if (receivedBytes + data.byteLength > MAX_RESPONSE_BYTES) {
+          responseTooLarge = true
+          return 0
+        }
+        chunks.push(new Uint8Array(data).slice())
+        receivedBytes += data.byteLength
+        return data.byteLength
+      },
+    }
+    const configuration: rcp.SessionConfiguration = {
+      cacheControl: { noCache: true, noStore: true },
+      requestConfiguration: {
+        tracing: { httpEventsHandler: eventsHandler },
+      },
+    }
     try {
-      session = rcp.createSession()
+      session = rcp.createSession(configuration)
+      this.sessions.set(callId, session)
       const response = await session.fetch(rcpRequest)
+      if (responseTooLarge) throw new Error('HTTP response body exceeds 64 MiB')
       const normalized: Record<string, string | Array<string>> = {}
       const rawHeaders = response.headers as Record<string, string | Array<string> | undefined>
       Object.keys(rawHeaders).forEach((key) => {
@@ -106,9 +164,21 @@ export class HttpHandler {
       const binary = request.responseType === 'arraybuffer' || request.responseType === 'blob'
       let data: string | Object = ''
       let isBase64 = false
-      const bodyBuffer = response.body
-      if (bodyBuffer && bodyBuffer.byteLength > 0) {
-        const bytes = new Uint8Array(bodyBuffer)
+      let bytes: Uint8Array | null = null
+      if (chunks.length > 0) {
+        bytes = new Uint8Array(receivedBytes)
+        let offset = 0
+        for (const chunk of chunks) {
+          bytes.set(chunk, offset)
+          offset += chunk.byteLength
+        }
+      } else if (response.body && response.body.byteLength > 0) {
+        if (response.body.byteLength > MAX_RESPONSE_BYTES) {
+          throw new Error('HTTP response body exceeds 64 MiB')
+        }
+        bytes = new Uint8Array(response.body)
+      }
+      if (bytes !== null && bytes.byteLength > 0) {
         if (binary) {
           data = base64.encodeToStringSync(bytes)
           isBase64 = true
@@ -129,12 +199,16 @@ export class HttpHandler {
       const finalUrl = response.effectiveUrl ? response.effectiveUrl.href : request.url
       return JSON.stringify(new HostHttpResponse(response.statusCode, finalUrl, normalized, data, isBase64))
     } catch (error) {
+      if (responseTooLarge) throw new Error('HTTP response body exceeds 64 MiB')
       throw new Error(String(error))
     } finally {
-      try {
-        session?.close()
-      } catch {
-        // Preserve the HTTP result when closing an already-terminated session.
+      if (session !== null) {
+        if (this.sessions.get(callId) === session) this.sessions.delete(callId)
+        try {
+          session.close()
+        } catch {
+          // Preserve the HTTP result when closing an already-terminated session.
+        }
       }
     }
   }

@@ -70,6 +70,7 @@ afterEach(() => {
   Reflect.deleteProperty(globalThis, "Capacitor")
   Reflect.deleteProperty(globalThis, NATIVE_HOST_BRIDGE_GLOBAL_KEY)
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
 })
 
 describe("Capacitor host bridge installation", () => {
@@ -205,23 +206,66 @@ describe("HTTP", () => {
     })
   })
 
-  it("rejects an in-flight request on abort and observes late native rejection", async () => {
-    const bridge = createCapacitorHostBridge()
-    const native = Promise.withResolvers<never>()
-    mocks.httpRequest.mockReturnValue(native.promise)
-    const controller = new AbortController()
+  describe("without Promise.withResolvers", () => {
+    const originalWithResolvers = Object.getOwnPropertyDescriptor(Promise, "withResolvers")
 
-    const pending = bridge.http!.request({
-      method: "DELETE",
-      url: "https://example.edu/items/9",
-      headers: {},
-      signal: controller.signal,
+    beforeEach(() => {
+      Object.defineProperty(Promise, "withResolvers", {
+        configurable: true,
+        writable: true,
+        value: undefined,
+      })
     })
-    controller.abort()
 
-    await expect(pending).rejects.toMatchObject({ name: "AbortError" })
-    native.reject(new Error("late native failure"))
-    await Promise.resolve()
+    afterEach(() => {
+      if (originalWithResolvers) {
+        Object.defineProperty(Promise, "withResolvers", originalWithResolvers)
+      } else {
+        Reflect.deleteProperty(Promise, "withResolvers")
+      }
+    })
+
+    it("resolves a request with an AbortSignal", async () => {
+      const bridge = createCapacitorHostBridge()
+      const controller = new AbortController()
+      mocks.httpRequest.mockResolvedValueOnce({
+        status: 200,
+        url: "https://example.edu/items/9",
+        headers: {},
+        data: "ok",
+      })
+
+      await expect(
+        bridge.http!.request({
+          method: "GET",
+          url: "https://example.edu/items/9",
+          headers: {},
+          signal: controller.signal,
+        })
+      ).resolves.toMatchObject({ status: 200, data: "ok" })
+    })
+
+    it("rejects an in-flight request on abort and observes late native rejection", async () => {
+      const bridge = createCapacitorHostBridge()
+      let rejectNative: (reason?: unknown) => void = () => {}
+      const native = new Promise<never>((_resolve, reject) => {
+        rejectNative = reject
+      })
+      mocks.httpRequest.mockReturnValue(native)
+      const controller = new AbortController()
+
+      const pending = bridge.http!.request({
+        method: "DELETE",
+        url: "https://example.edu/items/9",
+        headers: {},
+        signal: controller.signal,
+      })
+      controller.abort()
+
+      await expect(pending).rejects.toMatchObject({ name: "AbortError" })
+      rejectNative(new Error("late native failure"))
+      await Promise.resolve()
+    })
   })
 
   it("does not invoke native HTTP when abortion happens during FormData serialization", async () => {
@@ -294,7 +338,7 @@ describe("app, device, and media filesystem", () => {
     expect(mocks.appExit).toHaveBeenCalledOnce()
   })
 
-  it("returns device information from the Device plugin", async () => {
+  it("adds SDK API and WebView engine diagnostics to device information", async () => {
     const info = {
       operatingSystem: "android",
       osVersion: "16",
@@ -304,7 +348,28 @@ describe("app, device, and media filesystem", () => {
       androidSDKVersion: 36,
     }
     mocks.deviceGetInfo.mockResolvedValue(info)
-    await expect(createCapacitorHostBridge().device!.getInfo()).resolves.toEqual(info)
+    await expect(createCapacitorHostBridge().device!.getInfo()).resolves.toEqual({
+      ...info,
+      sdkApiVersion: 36,
+      webEngine: "WebView 140.0.0.0",
+    })
+  })
+
+  it("falls back to the user agent for the WebView engine version", async () => {
+    vi.stubGlobal("navigator", {
+      userAgent:
+        "Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/132.0.6834.163 Mobile Safari/537.36",
+    })
+    mocks.deviceGetInfo.mockResolvedValue({
+      operatingSystem: "android",
+      webViewVersion: "",
+      androidSDKVersion: 35,
+    })
+
+    await expect(createCapacitorHostBridge().device!.getInfo()).resolves.toMatchObject({
+      sdkApiVersion: 35,
+      webEngine: "WebView 132.0.6834.163",
+    })
   })
 
   it("uses the app data directory and converts media URIs with cache busting", async () => {

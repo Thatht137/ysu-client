@@ -1,5 +1,6 @@
 package me.uwen.orahako;
 
+import android.net.Uri;
 import android.os.Bundle;
 import android.util.Log;
 import android.webkit.WebView;
@@ -14,7 +15,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.CookieHandler;
 import java.nio.charset.StandardCharsets;
-import java.util.Collections;
+import java.util.LinkedHashSet;
+import java.util.Set;
 import me.uwen.orahako.nativebridge.OrahakoNativePlugin;
 
 public class MainActivity extends BridgeActivity {
@@ -52,6 +54,31 @@ public class MainActivity extends BridgeActivity {
         super.load();
     }
 
+    private static String originOf(String url) {
+        if (url == null || url.isEmpty()) {
+            return null;
+        }
+
+        Uri uri = Uri.parse(url);
+        String scheme = uri.getScheme();
+        String authority = uri.getEncodedAuthority();
+        if (scheme == null || scheme.isEmpty() || authority == null || authority.isEmpty()) {
+            return null;
+        }
+        return new Uri.Builder().scheme(scheme).encodedAuthority(authority).build().toString();
+    }
+
+    private Set<String> getHostBridgeAllowedOrigins() {
+        Set<String> origins = new LinkedHashSet<>();
+        String localOrigin = originOf(bridge == null ? null : bridge.getLocalUrl());
+        origins.add(localOrigin != null ? localOrigin : "https://localhost");
+        String serverOrigin = originOf(bridge == null ? null : bridge.getServerUrl());
+        if (serverOrigin != null) {
+            origins.add(serverOrigin);
+        }
+        return origins;
+    }
+
     private void installHostBridge(WebView webView) {
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
             Log.w(TAG, "Document-start JavaScript is unsupported; the native host bridge was not injected");
@@ -66,7 +93,7 @@ public class MainActivity extends BridgeActivity {
                 output.write(buffer, 0, read);
             }
             String script = new String(output.toByteArray(), StandardCharsets.UTF_8);
-            WebViewCompat.addDocumentStartJavaScript(webView, script, Collections.singleton("*"));
+            WebViewCompat.addDocumentStartJavaScript(webView, script, getHostBridgeAllowedOrigins());
         } catch (IOException error) {
             Log.e(TAG, "Unable to load the orahako-host-bridge.js asset", error);
         }

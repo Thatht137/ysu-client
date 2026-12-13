@@ -1,5 +1,4 @@
 import { common } from '@kit.AbilityKit'
-import { preferences } from '@kit.ArkData'
 import { deviceInfo } from '@kit.BasicServicesKit'
 import { vibrator } from '@kit.SensorServiceKit'
 import { NativeState } from './NativeState'
@@ -17,6 +16,7 @@ import { MediaPlaybackCapability } from './capabilities/MediaPlaybackCapability'
 import { MotionCapability } from './capabilities/MotionCapability'
 import { NotificationsCapability } from './capabilities/NotificationsCapability'
 import { OtaCapability } from './capabilities/OtaCapability'
+import { SecureStorageCapability } from './capabilities/SecureStorageCapability'
 import { createWidgetCapabilities } from './capabilities/WidgetsCapabilities'
 
 class EmptyResult {}
@@ -28,26 +28,6 @@ class WebViewCheckResult {
   constructor(version: number, userAgent: string) {
     this.version = version
     this.userAgent = userAgent
-  }
-}
-
-class ClearedResult {
-  readonly cleared: boolean = true
-}
-
-class KeysResult {
-  readonly keys: Array<string>
-
-  constructor(keys: Array<string>) {
-    this.keys = keys
-  }
-}
-
-class SecureValueResult {
-  readonly value: string | null
-
-  constructor(value: string | null) {
-    this.value = value
   }
 }
 
@@ -124,64 +104,6 @@ class WebViewCapability implements NativeCapability {
         return new WebViewCheckResult(match ? Number(match[1]) : 132, userAgent)
       }
       throw new Error(`Unsupported native.webview method: ${method}`)
-    } catch (error) {
-      throw new Error(String(error))
-    }
-  }
-}
-
-class SecureStorageCapability implements NativeCapability {
-  readonly descriptor: CapabilityDescriptor = {
-    id: 'native.secure-storage',
-    version: 1,
-    methods: ['getItem', 'setItem', 'removeItem', 'get', 'set', 'remove', 'clear', 'keys'],
-  }
-  private store: preferences.Preferences | null = null
-
-  private readonly context: common.Context
-
-  constructor(context: common.Context) {
-    this.context = context
-  }
-
-  private async getStore(): Promise<preferences.Preferences> {
-    try {
-      if (!this.store) {
-        this.store = await preferences.getPreferences(this.context, 'orahako_secure_storage')
-      }
-      return this.store
-    } catch (error) {
-      throw new Error(String(error))
-    }
-  }
-
-  async invoke(method: string, payload: Record<string, Object>): Promise<Object> {
-    try {
-      const store = await this.getStore()
-      if (method === 'clear') {
-        await store.clear()
-        await store.flush()
-        return new ClearedResult()
-      }
-      if (method === 'keys') return new KeysResult(Object.keys(store.getAllSync()))
-      const normalized = method === 'get' ? 'getItem' : method === 'set' ? 'setItem' : method === 'remove' ? 'removeItem' : method
-      const key = requiredString(payload, 'key')
-      if (normalized === 'getItem') {
-        const values = store.getAllSync() as Record<string, preferences.ValueType>
-        const value = values[key]
-        return new SecureValueResult(typeof value === 'string' ? value : null)
-      }
-      if (normalized === 'setItem') {
-        await store.put(key, requiredString(payload, 'value'))
-        await store.flush()
-        return new EmptyResult()
-      }
-      if (normalized === 'removeItem') {
-        await store.delete(key)
-        await store.flush()
-        return new EmptyResult()
-      }
-      throw new Error(`Unsupported native.secure-storage method: ${method}`)
     } catch (error) {
       throw new Error(String(error))
     }

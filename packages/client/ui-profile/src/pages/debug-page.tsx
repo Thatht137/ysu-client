@@ -218,6 +218,7 @@ export const DebugPage: SlotComponent<DebugPageProps> = (props) => {
   const deviceSummary = deviceInfo
     ? [deviceInfo.manufacturer, deviceInfo.model, deviceInfo.osVersion].filter(Boolean).join(" · ")
     : undefined
+  const sdkApiVersion = deviceInfo?.sdkApiVersion ?? deviceInfo?.androidSDKVersion
 
   const labGroups: LabGroup[] = invokeCapability
     ? [
@@ -495,6 +496,24 @@ export const DebugPage: SlotComponent<DebugPageProps> = (props) => {
                 ) : null}
                 {deviceSummary ? (
                   <DiagnosticRow label={t("debug.platformDevice")} value={deviceSummary} />
+                ) : null}
+                {deviceInfo?.webEngine ? (
+                  <DiagnosticRow
+                    label={t("debug.platformWebEngine")}
+                    value={deviceInfo.webEngine}
+                  />
+                ) : null}
+                {sdkApiVersion !== undefined ? (
+                  <DiagnosticRow label={t("debug.platformSdkApiVersion")} value={sdkApiVersion} />
+                ) : null}
+                {deviceInfo?.deviceType ? (
+                  <DiagnosticRow
+                    label={t("debug.platformDeviceType")}
+                    value={deviceInfo.deviceType}
+                  />
+                ) : null}
+                {deviceInfo?.abiList ? (
+                  <DiagnosticRow label={t("debug.platformAbiList")} value={deviceInfo.abiList} />
                 ) : null}
                 <DiagnosticRow label={t("debug.platformScreen")} value={diag.screen} />
                 <DiagnosticRow label={t("debug.platformViewport")} value={diag.viewport} />

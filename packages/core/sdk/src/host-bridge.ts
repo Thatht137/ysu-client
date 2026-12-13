@@ -61,6 +61,10 @@ export interface NativeHostDeviceInfo {
   readonly model?: string
   readonly webViewVersion?: string
   readonly androidSDKVersion?: number
+  readonly webEngine?: string
+  readonly sdkApiVersion?: number
+  readonly deviceType?: string
+  readonly abiList?: string
 }
 
 export interface NativeHostCapabilitiesBridge {

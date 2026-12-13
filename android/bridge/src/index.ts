@@ -88,6 +88,12 @@ function defaultUserAgent(): string {
     : ""
 }
 
+function getWebEngineVersion(webViewVersion: string): string {
+  const normalizedVersion = webViewVersion.trim()
+  if (normalizedVersion) return normalizedVersion
+  return defaultUserAgent().match(/Chrome\/(\d+[\d.]*)/)?.[1] ?? ""
+}
+
 function hasHeader(headers: Readonly<Record<string, string>>, name: string): boolean {
   const lower = name.toLowerCase()
   return Object.keys(headers).some((key) => key.toLowerCase() === lower)
@@ -140,22 +146,22 @@ function raceWithAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T>
   if (signal.aborted) {
     return Promise.reject(new DOMException("The operation was aborted.", "AbortError"))
   }
-  const { promise: raced, resolve, reject } = Promise.withResolvers<T>()
-  const onAbort = (): void => {
-    reject(new DOMException("The operation was aborted.", "AbortError"))
-  }
-  signal.addEventListener("abort", onAbort, { once: true })
-  promise.then(
-    (value) => {
-      signal.removeEventListener("abort", onAbort)
-      resolve(value)
-    },
-    (error: unknown) => {
-      signal.removeEventListener("abort", onAbort)
-      reject(error)
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = (): void => {
+      reject(new DOMException("The operation was aborted.", "AbortError"))
     }
-  )
-  return raced
+    signal.addEventListener("abort", onAbort, { once: true })
+    promise.then(
+      (value) => {
+        signal.removeEventListener("abort", onAbort)
+        resolve(value)
+      },
+      (error: unknown) => {
+        signal.removeEventListener("abort", onAbort)
+        reject(error)
+      }
+    )
+  })
 }
 
 async function request(req: NativeHostHttpRequest): Promise<NativeHostHttpResponse> {
@@ -267,7 +273,15 @@ export function createCapacitorHostBridge(): NativeHostBridge {
       exitApp: () => getApp().exitApp(),
     },
     device: {
-      getInfo: () => getDevice().getInfo(),
+      getInfo: async () => {
+        const info = await getDevice().getInfo()
+        const webEngineVersion = getWebEngineVersion(info.webViewVersion)
+        return {
+          ...info,
+          sdkApiVersion: info.androidSDKVersion,
+          ...(webEngineVersion ? { webEngine: `WebView ${webEngineVersion}` } : {}),
+        }
+      },
     },
     mediaFs: {
       async writeBase64(path, base64Data) {

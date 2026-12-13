@@ -2,6 +2,7 @@ import { bundleManager, common } from '@kit.AbilityKit'
 import { deviceInfo } from '@kit.BasicServicesKit'
 import { fileIo } from '@kit.CoreFileKit'
 import { util } from '@kit.ArkTS'
+import { webview } from '@kit.ArkWeb'
 import { CapabilityRegistry } from './CapabilityRegistry'
 import { writeBytes } from './capabilities/NativeCapability'
 import { HttpHandler } from './HttpHandler'
@@ -29,13 +30,22 @@ class DeviceInfoResult {
   readonly manufacturer: string
   readonly model: string
   readonly webViewVersion: string
+  readonly webEngine: string
+  readonly sdkApiVersion: number
+  readonly deviceType: string
+  readonly abiList: string
 
-  constructor(operatingSystem: string, osVersion: string, manufacturer: string, model: string, webViewVersion: string) {
+  constructor(operatingSystem: string, osVersion: string, manufacturer: string, model: string, webViewVersion: string,
+    webEngine: string, sdkApiVersion: number, deviceType: string, abiList: string) {
     this.operatingSystem = operatingSystem
     this.osVersion = osVersion
     this.manufacturer = manufacturer
     this.model = model
     this.webViewVersion = webViewVersion
+    this.webEngine = webEngine
+    this.sdkApiVersion = sdkApiVersion
+    this.deviceType = deviceType
+    this.abiList = abiList
   }
 }
 
@@ -81,18 +91,27 @@ export class HarmonyHostProxy {
   private readonly http: HttpHandler = new HttpHandler()
 
   private readonly context: common.UIAbilityContext
+  private readonly expectedToken: string
 
-  constructor(context: common.UIAbilityContext) {
+  constructor(context: common.UIAbilityContext, expectedToken: string) {
     this.context = context
+    this.expectedToken = expectedToken
     this.capabilities = new CapabilityRegistry(context)
   }
 
   dispose(): void {
+    this.http.dispose()
     this.capabilities.dispose()
   }
 
-  postCall(callId: number, method: string, payloadJson: string): void {
-    this.executeCall(method, payloadJson)
+  postCall(callId: number, method: string, payloadJson: string, token: string): void {
+    try {
+      this.assertCallAllowed(token)
+    } catch (error) {
+      NativeState.resolveCall(callId, false, String(error))
+      return
+    }
+    this.executeCall(callId, method, payloadJson)
       .then((result) => {
         NativeState.resolveCall(callId, true, result)
       })
@@ -101,7 +120,17 @@ export class HarmonyHostProxy {
       })
   }
 
-  private async executeCall(method: string, payloadJson: string): Promise<string> {
+  private assertCallAllowed(token: string): void {
+    const currentUrl = NativeState.controller?.getUrl() ?? ''
+    if (currentUrl !== 'https://localhost' && !currentUrl.startsWith('https://localhost/')) {
+      throw new Error('Harmony host bridge rejected a call from an untrusted origin')
+    }
+    if (this.expectedToken.length > 0 && token !== this.expectedToken) {
+      throw new Error('Harmony host bridge rejected an invalid bridge token')
+    }
+  }
+
+  private async executeCall(callId: number, method: string, payloadJson: string): Promise<string> {
     if (method === 'capabilitiesDescribe') return this.capabilitiesDescribe()
     if (method === 'capabilitiesAcquire') {
       const args = JSON.parse(payloadJson) as Record<string, string>
@@ -119,7 +148,11 @@ export class HarmonyHostProxy {
       return this.capabilitiesInvoke(id, capMethod, capPayload)
     }
     if (method === 'getSupportedAbis') return this.getSupportedAbis()
-    if (method === 'httpRequest') return this.httpRequest(payloadJson)
+    if (method === 'httpRequest') return this.httpRequest(callId, payloadJson)
+    if (method === 'httpCancel') {
+      const args = JSON.parse(payloadJson) as Record<string, number>
+      return this.httpCancel(args['callId'] ?? 0)
+    }
     if (method === 'getAppInfo') return this.getAppInfo()
     if (method === 'getDeviceInfo') return this.getDeviceInfo()
     if (method === 'getLaunchUrl') return this.getLaunchUrl()
@@ -156,8 +189,13 @@ export class HarmonyHostProxy {
     return JSON.stringify(new SupportedAbisResult(deviceInfo.abiList.split(' ').filter((abi) => abi.length > 0)))
   }
 
-  async httpRequest(requestJson: string): Promise<string> {
-    return this.http.request(requestJson)
+  async httpRequest(callId: number, requestJson: string): Promise<string> {
+    return this.http.request(callId, requestJson)
+  }
+
+  async httpCancel(callId: number): Promise<string> {
+    this.http.cancel(callId)
+    return '{}'
   }
 
   async getAppInfo(): Promise<string> {
@@ -167,11 +205,47 @@ export class HarmonyHostProxy {
 
   async getDeviceInfo(): Promise<string> {
     try {
+      const userAgent = NativeState.controller?.getUserAgent() ?? ''
       return JSON.stringify(new DeviceInfoResult('harmony', deviceInfo.osFullName, deviceInfo.manufacture,
-        deviceInfo.productModel, NativeState.controller?.getUserAgent() ?? ''))
+        deviceInfo.productModel, userAgent, this.getWebEngine(userAgent), deviceInfo.sdkApiVersion,
+        deviceInfo.deviceType, deviceInfo.abiList))
     } catch (error) {
       throw new Error(String(error))
     }
+  }
+
+  private getWebEngine(userAgent: string): string {
+    try {
+      const version = webview.WebviewController.getActiveWebEngineVersion()
+      const evergreen = webview.WebviewController.isActiveWebEngineEvergreen()
+      let engine = ''
+      switch (version) {
+        case 0:
+          engine = 'ArkWeb System Default'
+          break
+        case 1:
+          engine = 'ArkWeb M114'
+          break
+        case 2:
+          engine = 'ArkWeb M132'
+          break
+        case 3:
+          engine = 'ArkWeb M144'
+          break
+        case 99999:
+          engine = 'ArkWeb Evergreen'
+          break
+      }
+      if (engine.length === 0) return this.webEngineFromUserAgent(userAgent)
+      return evergreen && !engine.includes('Evergreen') ? `${engine} (Evergreen)` : engine
+    } catch {
+      return this.webEngineFromUserAgent(userAgent)
+    }
+  }
+
+  private webEngineFromUserAgent(userAgent: string): string {
+    const match = userAgent.match(/ArkWeb\/(\d+[\d.]*)/)
+    return match && match.length > 1 ? `ArkWeb ${match[1]}` : ''
   }
 
   async getLaunchUrl(): Promise<string> {

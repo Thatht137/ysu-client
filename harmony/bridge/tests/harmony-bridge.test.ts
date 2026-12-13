@@ -6,12 +6,14 @@ const documentStartDispatch: unknown = Reflect.get(globalThis, "__ORAHAKO_HARMON
 const documentStartResolve: unknown = Reflect.get(globalThis, "__ORAHAKO_HARMONY_RESOLVE__")
 
 const mocks = vi.hoisted(() => ({
+  postCall: vi.fn(),
   capabilitiesDescribe: vi.fn(),
   capabilitiesAcquire: vi.fn(),
   capabilitiesRelease: vi.fn(),
   capabilitiesInvoke: vi.fn(),
   getSupportedAbis: vi.fn(),
   httpRequest: vi.fn(),
+  httpCancel: vi.fn(),
   getAppInfo: vi.fn(),
   getDeviceInfo: vi.fn(),
   getLaunchUrl: vi.fn(),
@@ -39,6 +41,10 @@ function invokeMock(method: string, payloadJson: string): Promise<string> {
   }
   if (method === "getSupportedAbis") return mocks.getSupportedAbis()
   if (method === "httpRequest") return mocks.httpRequest(payloadJson)
+  if (method === "httpCancel") {
+    const args = JSON.parse(payloadJson) as { callId: number }
+    return Promise.resolve(mocks.httpCancel(args.callId)).then(() => "{}")
+  }
   if (method === "getAppInfo") return mocks.getAppInfo()
   if (method === "getDeviceInfo") return mocks.getDeviceInfo()
   if (method === "getLaunchUrl") return mocks.getLaunchUrl()
@@ -56,7 +62,8 @@ function invokeMock(method: string, payloadJson: string): Promise<string> {
 }
 
 const rawBridge = {
-  postCall(callId: number, method: string, payloadJson: string) {
+  postCall(callId: number, method: string, payloadJson: string, token: string) {
+    mocks.postCall(callId, method, payloadJson, token)
     const resolve = Reflect.get(globalThis, "__ORAHAKO_HARMONY_RESOLVE__") as (
       id: number,
       ok: boolean,
@@ -83,6 +90,7 @@ function dispatch(eventName: string, payload: unknown): void {
 beforeEach(() => {
   vi.resetAllMocks()
   mocks.exitApp.mockResolvedValue(undefined)
+  mocks.httpCancel.mockResolvedValue(undefined)
   Reflect.set(globalThis, "__ORAHAKO_HARMONY_DISPATCH__", documentStartDispatch)
   Reflect.set(globalThis, "__ORAHAKO_HARMONY_RESOLVE__", documentStartResolve)
   Reflect.set(globalThis, "__ORAHAKO_HARMONY_RAW__", rawBridge)
@@ -91,6 +99,7 @@ beforeEach(() => {
 afterEach(() => {
   Reflect.deleteProperty(globalThis, "__ORAHAKO_HARMONY_RAW__")
   Reflect.deleteProperty(globalThis, NATIVE_HOST_BRIDGE_GLOBAL_KEY)
+  vi.useRealTimers()
   vi.restoreAllMocks()
 })
 
@@ -133,6 +142,54 @@ describe("HarmonyOS host bridge installation", () => {
 })
 
 describe("capabilities and native events", () => {
+  it("passes the document-start bridge token to every native call", async () => {
+    mocks.capabilitiesDescribe.mockResolvedValue(JSON.stringify({ capabilities: [] }))
+    await createHarmonyHostBridge().capabilities.describe()
+
+    expect(mocks.postCall).toHaveBeenCalledWith(
+      expect.any(Number),
+      "capabilitiesDescribe",
+      "{}",
+      ""
+    )
+  })
+
+  it("settles through standard Promises and releases a call after a synchronous proxy failure", async () => {
+    mocks.postCall.mockImplementationOnce(() => {
+      throw new Error("synchronous proxy failure")
+    })
+    const bridge = createHarmonyHostBridge()
+    await expect(bridge.capabilities.describe()).rejects.toThrow("synchronous proxy failure")
+
+    mocks.capabilitiesDescribe.mockResolvedValue(JSON.stringify({ capabilities: [] }))
+    await expect(bridge.capabilities.describe()).resolves.toEqual({ capabilities: [] })
+  })
+
+  it("enforces the pending-call limit without blocking later settlement", async () => {
+    mocks.capabilitiesDescribe.mockResolvedValue(JSON.stringify({ capabilities: [] }))
+    const bridge = createHarmonyHostBridge()
+    const calls = Array.from({ length: 256 }, () => bridge.capabilities.describe())
+
+    await expect(bridge.capabilities.describe()).rejects.toThrow(
+      "Too many pending HarmonyOS native calls"
+    )
+    expect(mocks.postCall).toHaveBeenCalledTimes(256)
+    await expect(Promise.all(calls)).resolves.toHaveLength(256)
+  })
+
+  it("clears an unanswered call after the fallback timeout", async () => {
+    vi.useFakeTimers()
+    mocks.getAppInfo.mockReturnValueOnce(new Promise<string>(() => {}))
+    const bridge = createHarmonyHostBridge()
+    const pending = bridge.app!.getInfo()
+    const rejection = expect(pending).rejects.toThrow("HarmonyOS native call timed out: getAppInfo")
+
+    await vi.advanceTimersByTimeAsync(120_000)
+    await rejection
+    mocks.getAppInfo.mockResolvedValueOnce(JSON.stringify({ name: "Orahako" }))
+    await expect(bridge.app!.getInfo()).resolves.toEqual({ name: "Orahako" })
+  })
+
   it("serializes capability operations and decodes JSON results", async () => {
     const lease = { token: "lease", id: "native.files", version: 1, dependencies: [] }
     mocks.getSupportedAbis.mockResolvedValue(JSON.stringify({ supportedAbis: ["arm64-v8a"] }))
@@ -299,9 +356,12 @@ describe("HTTP", () => {
     ).resolves.toMatchObject({ data: { ready: true } })
   })
 
-  it("rejects an in-flight request on abort and observes late native rejection", async () => {
-    const native = Promise.withResolvers<string>()
-    mocks.httpRequest.mockReturnValue(native.promise)
+  it("rejects an in-flight request on abort, cancels RCP, and observes late native rejection", async () => {
+    let rejectNative!: (reason: Error) => void
+    const native = new Promise<string>((_resolve, reject) => {
+      rejectNative = reject
+    })
+    mocks.httpRequest.mockReturnValue(native)
     const controller = new AbortController()
     const pending = createHarmonyHostBridge().http!.request({
       method: "DELETE",
@@ -312,7 +372,10 @@ describe("HTTP", () => {
     controller.abort()
 
     await expect(pending).rejects.toMatchObject({ name: "AbortError" })
-    native.reject(new Error("late native failure"))
+    const httpCall = mocks.postCall.mock.calls.find((call) => call[1] === "httpRequest")
+    expect(httpCall).toBeDefined()
+    await vi.waitFor(() => expect(mocks.httpCancel).toHaveBeenCalledWith(httpCall![0]))
+    rejectNative(new Error("late native failure"))
     await Promise.resolve()
   })
 

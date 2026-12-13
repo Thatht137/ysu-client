@@ -14,6 +14,15 @@ const DEFAULT_TIMEOUT_MS = 30_000
 const DEFAULT_ACCEPT = "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8"
 const DEFAULT_ACCEPT_LANGUAGE = "zh-CN,zh;q=0.9,en;q=0.8"
 const MEDIA_URL_PREFIX = "https://localhost/__orahako_media__/"
+const MAX_PENDING_CALLS = 256
+const NATIVE_CALL_TIMEOUT_MS = 120_000
+const BRIDGE_TOKEN_PLACEHOLDER = ["__ORAHAKO_HARMONY", "BRIDGE_TOKEN__"].join("_")
+const injectedBridgeToken = "__ORAHAKO_HARMONY_BRIDGE_TOKEN__"
+const isTestEnvironment =
+  typeof process !== "undefined" &&
+  (process.env.NODE_ENV === "test" || process.env.VITEST === "true")
+const HARMONY_BRIDGE_TOKEN =
+  injectedBridgeToken === BRIDGE_TOKEN_PLACEHOLDER && isTestEnvironment ? "" : injectedBridgeToken
 
 type HarmonyFormDataEntry =
   | { readonly type: "string"; readonly key: string; readonly value: string }
@@ -46,12 +55,18 @@ interface HarmonyHttpResponse {
 }
 
 interface HarmonyRawBridge {
-  postCall(callId: number, method: string, payloadJson: string): void
+  postCall(callId: number, method: string, payloadJson: string, token: string): void
 }
 
 interface PendingCall {
   readonly resolve: (value: string) => void
   readonly reject: (reason: Error) => void
+  readonly timeout: ReturnType<typeof setTimeout>
+}
+
+interface RawCall {
+  readonly callId: number
+  readonly promise: Promise<string>
 }
 
 let nextCallId = 0
@@ -61,6 +76,7 @@ function resolveCall(callId: number, ok: boolean, payload: string): void {
   const pending = pendingCalls.get(callId)
   if (!pending) return
   pendingCalls.delete(callId)
+  clearTimeout(pending.timeout)
   if (ok) {
     pending.resolve(payload)
   } else {
@@ -69,18 +85,51 @@ function resolveCall(callId: number, ok: boolean, payload: string): void {
 }
 Reflect.set(globalThis, "__ORAHAKO_HARMONY_RESOLVE__", resolveCall)
 
-function invokeRaw(method: string, payloadJson = "{}"): Promise<string> {
+function rejectPendingCall(callId: number, error: Error): void {
+  const pending = pendingCalls.get(callId)
+  if (!pending) return
+  pendingCalls.delete(callId)
+  clearTimeout(pending.timeout)
+  pending.reject(error)
+}
+
+function startRawCall(method: string, payloadJson = "{}"): RawCall {
+  if (pendingCalls.size >= MAX_PENDING_CALLS) {
+    return {
+      callId: 0,
+      promise: Promise.reject(
+        new Error(`Too many pending HarmonyOS native calls (maximum ${MAX_PENDING_CALLS})`)
+      ),
+    }
+  }
   const raw = getRawBridge()
   const callId = ++nextCallId
-  return new Promise<string>((resolve, reject) => {
-    pendingCalls.set(callId, { resolve, reject })
+  const promise = new Promise<string>((resolve, reject) => {
+    const timeout = setTimeout(() => {
+      rejectPendingCall(callId, new Error(`HarmonyOS native call timed out: ${method}`))
+    }, NATIVE_CALL_TIMEOUT_MS)
+    pendingCalls.set(callId, { resolve, reject, timeout })
     try {
-      raw.postCall(callId, method, payloadJson)
+      raw.postCall(callId, method, payloadJson, HARMONY_BRIDGE_TOKEN)
     } catch (error) {
-      pendingCalls.delete(callId)
-      reject(error instanceof Error ? error : new Error(String(error)))
+      rejectPendingCall(callId, error instanceof Error ? error : new Error(String(error)))
     }
   })
+  return { callId, promise }
+}
+
+function invokeRaw(method: string, payloadJson = "{}"): Promise<string> {
+  return startRawCall(method, payloadJson).promise
+}
+
+function createAbortError(): DOMException {
+  return new DOMException("The operation was aborted.", "AbortError")
+}
+
+function abortHttpCall(callId: number): void {
+  if (callId <= 0 || !pendingCalls.has(callId)) return
+  rejectPendingCall(callId, createAbortError())
+  void invokeRaw("httpCancel", JSON.stringify({ callId })).catch(() => {})
 }
 
 interface HarmonyEventMap {
@@ -154,28 +203,47 @@ async function serializeFormData(form: FormData): Promise<HarmonyFormDataEntry[]
   return entries
 }
 
-/** Rejects immediately on abort while safely observing the uncancellable native call. */
-function raceWithAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+/** Rejects on abort, notifies the native transport, and observes late native settlement. */
+function raceWithAbort<T>(
+  promise: Promise<T>,
+  signal?: AbortSignal,
+  onAbort?: () => void
+): Promise<T> {
   if (!signal) return promise
-  if (signal.aborted) {
-    return Promise.reject(new DOMException("The operation was aborted.", "AbortError"))
-  }
-  const { promise: raced, resolve, reject } = Promise.withResolvers<T>()
-  const onAbort = (): void => {
-    reject(new DOMException("The operation was aborted.", "AbortError"))
-  }
-  signal.addEventListener("abort", onAbort, { once: true })
-  promise.then(
-    (value) => {
-      signal.removeEventListener("abort", onAbort)
-      resolve(value)
-    },
-    (error: unknown) => {
-      signal.removeEventListener("abort", onAbort)
-      reject(error)
+  return new Promise<T>((resolve, reject) => {
+    let settled = false
+    const cleanup = (): void => signal.removeEventListener("abort", handleAbort)
+    const handleAbort = (): void => {
+      if (settled) return
+      settled = true
+      cleanup()
+      try {
+        onAbort?.()
+      } catch {
+        // Abort must still reject with AbortError if native cancellation fails.
+      }
+      reject(createAbortError())
     }
-  )
-  return raced
+    if (signal.aborted) {
+      handleAbort()
+      return
+    }
+    signal.addEventListener("abort", handleAbort, { once: true })
+    promise.then(
+      (value) => {
+        if (settled) return
+        settled = true
+        cleanup()
+        resolve(value)
+      },
+      (error: unknown) => {
+        if (settled) return
+        settled = true
+        cleanup()
+        reject(error)
+      }
+    )
+  })
 }
 
 function decodeResponseData(response: HarmonyHttpResponse, request: HarmonyHttpRequest): unknown {
@@ -237,8 +305,9 @@ async function request(req: NativeHostHttpRequest): Promise<NativeHostHttpRespon
     throw new DOMException("The operation was aborted.", "AbortError")
   }
 
+  const nativeCall = startRawCall("httpRequest", JSON.stringify(nativeRequest))
   const response = await raceWithAbort(
-    invokeRaw("httpRequest", JSON.stringify(nativeRequest)).then((raw) => {
+    nativeCall.promise.then((raw) => {
       const parsed = parseJson<HarmonyHttpResponse>(raw)
       const normalizedHeaders: Record<string, string> = {}
       for (const [key, rawValue] of Object.entries(parsed.headers ?? {})) {
@@ -254,7 +323,8 @@ async function request(req: NativeHostHttpRequest): Promise<NativeHostHttpRespon
       }
       return { ...parsed, headers: normalizedHeaders }
     }),
-    req.signal
+    req.signal,
+    () => abortHttpCall(nativeCall.callId)
   )
   return {
     status: response.status,
