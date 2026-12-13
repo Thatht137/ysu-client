@@ -98,6 +98,10 @@ class MiniNode {
     this.attributes.delete(name)
   }
 
+  getBoundingClientRect() {
+    return { top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0, x: 0, y: 0, toJSON() {} }
+  }
+
   addEventListener(type: string, fn: (event: unknown) => void): void {
     const set = this.listeners.get(type) ?? new Set()
     set.add(fn)
@@ -218,6 +222,9 @@ function mountMiniDom() {
       return node
     },
   })
+
+  docElement.ownerDocument = docObj
+  body.ownerDocument = docObj
 
   ;(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true
   ;(globalThis as Record<string, unknown>).window = fakeWin

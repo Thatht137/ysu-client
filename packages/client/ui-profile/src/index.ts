@@ -114,7 +114,20 @@ export const uiProfilePlugin = definePlugin<
     })
     void media.syncToken(store.source.getSnapshot().avatarToken)
 
+    let debugRefreshVersion = 0
+    const debugRefreshListeners = new Set<() => void>()
+    const debugRefreshSource = {
+      getSnapshot: () => debugRefreshVersion,
+      subscribe: (listener: () => void) => {
+        debugRefreshListeners.add(listener)
+        return () => {
+          debugRefreshListeners.delete(listener)
+        }
+      },
+    }
+
     ctx.effect(() => () => {
+      debugRefreshListeners.clear()
       unsubscribeStore()
       media.dispose()
       store.dispose()
@@ -311,9 +324,18 @@ export const uiProfilePlugin = definePlugin<
         parent: "about",
         dictionary: profileDictionary,
         children: debugPageChildren,
+        pullRefresh: {
+          onRefresh: async () => {
+            debugRefreshVersion += 1
+            for (const listener of debugRefreshListeners) {
+              listener()
+            }
+          },
+        },
         inject: () => ({
           hooks: {
             location: ctx.router.current,
+            refreshVersion: debugRefreshSource,
           },
           collectDiagnostics: (): RuntimeDiagnosticsSnapshot => {
             const screen =
@@ -325,12 +347,16 @@ export const uiProfilePlugin = definePlugin<
             const userAgent = typeof navigator !== "undefined" ? navigator.userAgent : "N/A"
             return {
               isNative: ctx.native.isNative,
+              platform: ctx.native.platform,
               screen,
               viewport,
               userAgent,
               nativeCapabilities: ctx.native.capabilities.list(),
             }
           },
+          getDeviceInfo: () => ctx.native.getDeviceInfo(),
+          invokeCapability: (id: string, method: string, payload?: Record<string, unknown>) =>
+            ctx.native.capabilities.invoke(id, method, payload),
         }),
       },
       DebugPage
