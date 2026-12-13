@@ -19,6 +19,12 @@ import {
   DEBUG_TAP_THRESHOLD,
   DEBUG_TAP_WINDOW_MS,
 } from "./pages/about-page"
+import {
+  AcknowledgmentsPage,
+  type OssNoticePackage,
+  type OssNoticeText,
+  type OssNoticesDocument,
+} from "./pages/acknowledgments-page"
 import { AvatarPage } from "./pages/avatar-page"
 import { DebugPage, debugPageChildren, type RuntimeDiagnosticsSnapshot } from "./pages/debug-page"
 import { MePage, mePageChildren, type ProfileNavGroup } from "./pages/me-page"
@@ -39,6 +45,48 @@ export {
 export type { PluginProfileService } from "./contract"
 
 export const PROFILE_PLUGIN_ID = "orahako.profile"
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null
+}
+
+function isOssNoticeText(value: unknown): value is OssNoticeText {
+  return isRecord(value) && typeof value.name === "string" && typeof value.text === "string"
+}
+
+function isOssNoticePackage(value: unknown): value is OssNoticePackage {
+  return (
+    isRecord(value) &&
+    typeof value.name === "string" &&
+    typeof value.version === "string" &&
+    typeof value.license === "string" &&
+    (value.url === undefined || typeof value.url === "string") &&
+    (value.author === undefined || typeof value.author === "string") &&
+    Array.isArray(value.texts) &&
+    value.texts.every(isOssNoticeText)
+  )
+}
+
+function isOssNoticesDocument(value: unknown): value is OssNoticesDocument {
+  return (
+    isRecord(value) &&
+    typeof value.generatedAt === "string" &&
+    Array.isArray(value.packages) &&
+    value.packages.every(isOssNoticePackage)
+  )
+}
+
+async function loadOssNotices(): Promise<OssNoticesDocument | null> {
+  const basePath = (process.env.NEXT_PUBLIC_APP_BASE_PATH ?? "").replace(/\/+$/, "")
+  const response = await fetch(`${basePath}/generated/oss-notices.json`, {
+    headers: { Accept: "application/json" },
+  })
+  if (response.status === 404) return null
+  if (!response.ok) throw new Error(`Open source notices request failed (${response.status})`)
+  const document: unknown = await response.json()
+  if (!isOssNoticesDocument(document)) throw new Error("Invalid open source notices data")
+  return document
+}
 
 export interface ProfilePluginConfig {
   readonly appName?: string
@@ -306,12 +354,29 @@ export const uiProfilePlugin = definePlugin<
           license,
           copyright,
           ...(config.iconUrl !== undefined ? { iconUrl: config.iconUrl } : {}),
+          navigateToAcknowledgments: () => {
+            ctx.router.push({ route: "acknowledgments" })
+          },
           navigateToDebug: () => {
             ctx.router.push({ route: "debug" })
           },
         }),
       },
       AboutPage
+    )
+
+    ctx.ui.registerPage(
+      {
+        id: "acknowledgments",
+        route: "acknowledgments",
+        title: "开源鸣谢",
+        titleKey: "acknowledgments.title",
+        requiresProvider: false,
+        parent: "about",
+        dictionary: profileDictionary,
+        inject: () => ({ loadNotices: loadOssNotices }),
+      },
+      AcknowledgmentsPage
     )
 
     ctx.ui.registerPage(

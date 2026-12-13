@@ -18,6 +18,7 @@
 # production
 /build
 /dist
+/public/generated/oss-notices.json
 /packages/*/dist/
 /packages/*/*/dist/
 /packages/*/*.zip

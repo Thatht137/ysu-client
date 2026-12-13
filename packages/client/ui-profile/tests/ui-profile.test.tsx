@@ -4,15 +4,17 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { PluginHost } from "@orahako/kernel"
 import {
+  createObservableSource,
   definePlugin,
   PLUGIN_API_VERSION,
   validatePluginManifest,
   type CompositionSource,
+  type NativeHostDeviceInfo,
 } from "@orahako/sdk"
 import { i18nRegistryPlugin } from "@orahako/runtime-i18n"
 import { nativeRuntimePlugin } from "@orahako/runtime-native"
 import { navigationRuntimePlugin, PluginRouter, routerRuntimePlugin } from "@orahako/runtime-router"
-import { OrahakoApp, slotRegistryPlugin } from "@orahako/runtime-slots"
+import { createObservableHook, OrahakoApp, slotRegistryPlugin } from "@orahako/runtime-slots"
 import { storageRuntimePlugin } from "@orahako/runtime-storage"
 import { uiRegistryPlugin } from "@orahako/runtime-ui"
 import {
@@ -20,9 +22,16 @@ import {
   DEBUG_TAP_THRESHOLD,
   manifest,
   PROFILE_PLUGIN_ID,
+  profileDictionary,
   profileStore,
   uiProfilePlugin,
 } from "../src"
+import {
+  AcknowledgmentsPage,
+  type AcknowledgmentsPageProps,
+  type OssNoticesDocument,
+} from "../src/pages/acknowledgments-page"
+import { DebugPage, type DebugPageProps } from "../src/pages/debug-page"
 
 class MiniNode {
   readonly nodeType: number
@@ -265,7 +274,152 @@ function DummyIcon() {
   return null
 }
 
+function createProfileTranslator(locale: "en" | "zh" = "en"): AcknowledgmentsPageProps["t"] {
+  const translate = (key: string, params?: Record<string, string | number>) => {
+    let value: unknown = profileDictionary[locale]
+    for (const segment of key.split(".")) {
+      value =
+        typeof value === "object" && value !== null
+          ? (value as Record<string, unknown>)[segment]
+          : undefined
+    }
+    if (typeof value !== "string") throw new Error(`Missing test translation: ${key}`)
+    return value.replace(/\{(\w+)\}/g, (match, name: string) =>
+      params?.[name] === undefined ? match : String(params[name])
+    )
+  }
+  return translate as AcknowledgmentsPageProps["t"]
+}
+
+function acknowledgmentsProps(
+  loadNotices: AcknowledgmentsPageProps["loadNotices"]
+): AcknowledgmentsPageProps {
+  return {
+    locale: "en",
+    t: createProfileTranslator(),
+    loadNotices,
+    renderSlotChain: (() => null) as AcknowledgmentsPageProps["renderSlotChain"],
+  }
+}
+
+function reactProps(node: MiniNode): Record<string, unknown> {
+  const key = Object.keys(node).find((candidate) => candidate.startsWith("__reactProps$"))
+  if (!key) throw new Error(`React props not found on ${node.nodeName}`)
+  return (node as unknown as Record<string, Record<string, unknown>>)[key]!
+}
+
+async function changeInput(node: MiniNode, value: string): Promise<void> {
+  const onChange = reactProps(node).onChange as
+    ((event: { target: { value: string } }) => void) | undefined
+  await act(async () => {
+    onChange?.({ target: { value } })
+  })
+}
+
+const noticesFixture: OssNoticesDocument = {
+  generatedAt: "2026-01-02T03:04:05.000Z",
+  packages: [
+    {
+      name: "orahako",
+      version: "1.2.3",
+      license: "GPL-3.0",
+      texts: [{ name: "LICENSE", text: "ORAHAKO_FULL_LICENSE_TEXT" }],
+    },
+    {
+      name: "alpha",
+      version: "1.0.0",
+      license: "MIT",
+      author: "Alpha Team",
+      url: "https://example.com/alpha",
+      texts: [{ name: "LICENSE", text: "ALPHA_FULL_LICENSE_TEXT" }],
+    },
+    {
+      name: "beta",
+      version: "2.0.0",
+      license: "Apache-2.0",
+      texts: [
+        { name: "LICENSE", text: "BETA_FULL_LICENSE_TEXT" },
+        { name: "NOTICE", text: "BETA_NOTICE_TEXT" },
+      ],
+    },
+  ],
+}
+
+function createDebugPageProps(deviceInfo: NativeHostDeviceInfo): DebugPageProps {
+  const location = {
+    pathname: "/",
+    search: "?page=debug",
+    href: "/?page=debug",
+    params: {},
+  }
+  const labels = profileDictionary.zh.debug
+  return {
+    locale: "zh",
+    t: ((key: string) => {
+      return labels[key.slice("debug.".length) as keyof typeof labels] ?? key
+    }) as DebugPageProps["t"],
+    renderSlot: () => null,
+    useLocation: createObservableHook(createObservableSource(location)),
+    useRefreshVersion: createObservableHook(createObservableSource(0)),
+    collectDiagnostics: () => ({
+      isNative: true,
+      platform: "android",
+      screen: "1080x2400",
+      viewport: "412x915",
+      userAgent: "Orahako Test",
+      nativeCapabilities: [],
+    }),
+    getDeviceInfo: async () => deviceInfo,
+  }
+}
+
 describe("@orahako/ui-profile", () => {
+  it("renders native web engine and device diagnostics when available", async () => {
+    const dom = mountMiniDom()
+    activeUnmount = dom.unmount
+    await dom.render(
+      <DebugPage
+        {...createDebugPageProps({
+          manufacturer: "Huawei",
+          model: "Mate",
+          osVersion: "5.0.0",
+          webEngine: "ArkWeb M132 (Evergreen)",
+          sdkApiVersion: 20,
+          androidSDKVersion: 35,
+          deviceType: "phone",
+          abiList: "arm64-v8a armeabi-v7a",
+        })}
+      />
+    )
+
+    expect(dom.container.textContent).toContain("Web 引擎")
+    expect(dom.container.textContent).toContain("ArkWeb M132 (Evergreen)")
+    expect(dom.container.textContent).toContain("系统 API Level")
+    expect(dom.container.textContent).toContain("20")
+    expect(dom.container.textContent).not.toContain("系统 API Level35")
+    expect(dom.container.textContent).toContain("设备类型")
+    expect(dom.container.textContent).toContain("phone")
+    expect(dom.container.textContent).toContain("ABI 架构")
+    expect(dom.container.textContent).toContain("arm64-v8a armeabi-v7a")
+
+    activeUnmount = undefined
+    await dom.unmount()
+  })
+
+  it("uses the legacy Android SDK field and hides unavailable diagnostics", async () => {
+    const dom = mountMiniDom()
+    activeUnmount = dom.unmount
+    await dom.render(<DebugPage {...createDebugPageProps({ androidSDKVersion: 35 })} />)
+
+    expect(dom.container.textContent).toContain("系统 API Level")
+    expect(dom.container.textContent).toContain("35")
+    expect(dom.container.textContent).not.toContain("Web 引擎")
+    expect(dom.container.textContent).not.toContain("设备类型")
+    expect(dom.container.textContent).not.toContain("ABI 架构")
+
+    activeUnmount = undefined
+    await dom.unmount()
+  })
   it("validates API v1 manifest, avatar media controller, and profile store", async () => {
     const validated = validatePluginManifest(manifest)
     expect(validated.id).toBe(PROFILE_PLUGIN_ID)
@@ -300,7 +454,7 @@ describe("@orahako/ui-profile", () => {
     media.dispose()
   })
 
-  it("registers me/avatar/about/debug pages, slots, sidebar footer, and navigates to debug on 7-tap version trigger", async () => {
+  it("registers me/avatar/about/acknowledgments/debug pages, slots, sidebar footer, and navigates to debug on 7-tap version trigger", async () => {
     const dom = mountMiniDom()
     activeUnmount = dom.unmount
 
@@ -438,6 +592,24 @@ describe("@orahako/ui-profile", () => {
     expect(dom.container.textContent).toContain("ABOUT_EXTRA_ROW")
     expect(dom.container.textContent).toContain("Youwenqwq/orahako")
 
+    const acknowledgmentsEntry = dom.container.findByAttr("data-about-acknowledgments")
+    expect(acknowledgmentsEntry).toBeDefined()
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: false,
+      status: 404,
+    } as Response)
+    await act(async () => {
+      acknowledgmentsEntry!.click()
+    })
+    expect(router.current.getSnapshot().href).toBe("/?plugin=orahako.profile&page=acknowledgments")
+    expect(dom.container.findByAttr("data-oss-missing")).toBeDefined()
+    expect(dom.container.textContent).toContain("尚未生成开源许可信息")
+    fetchSpy.mockRestore()
+
+    await act(async () => {
+      router.push({ route: "about" })
+    })
+
     const versionBtn = dom.container.findByAttr("data-about-version-trigger")
     expect(versionBtn).toBeDefined()
 
@@ -462,5 +634,85 @@ describe("@orahako/ui-profile", () => {
     activeUnmount = undefined
     await dom.unmount()
     host.dispose()
+  })
+
+  it("renders notices, filters by package or license, and expands complete license texts", async () => {
+    const dom = mountMiniDom()
+    activeUnmount = dom.unmount
+    const loadNotices = vi.fn().mockResolvedValue(noticesFixture)
+
+    await dom.render(<AcknowledgmentsPage {...acknowledgmentsProps(loadNotices)} />)
+
+    expect(loadNotices).toHaveBeenCalledTimes(1)
+    expect(dom.container.textContent).toContain("3 open source projects")
+    expect(dom.container.textContent).toContain("alpha")
+    expect(dom.container.textContent).toContain("beta")
+
+    const firstPackage = dom.container.findByAttr("data-oss-package")
+    expect(firstPackage).toBeDefined()
+    await act(async () => {
+      firstPackage!.click()
+    })
+    expect(dom.container.textContent).toContain("ORAHAKO_FULL_LICENSE_TEXT")
+
+    const search = dom.container.findByAttr("data-oss-search")
+    expect(search).toBeDefined()
+    await changeInput(search!, "alpha")
+    expect(dom.container.textContent).toContain("alpha")
+    expect(dom.container.textContent).not.toContain("beta")
+    expect(dom.container.textContent).toContain("Showing 1 of 3 open source projects")
+
+    await changeInput(search!, "apache")
+    expect(dom.container.textContent).toContain("beta")
+    expect(dom.container.textContent).not.toContain("alpha")
+    const betaPackage = dom.container.findByAttr("data-oss-package")
+    await act(async () => {
+      betaPackage!.click()
+    })
+    expect(dom.container.textContent).toContain("BETA_FULL_LICENSE_TEXT")
+    expect(dom.container.textContent).toContain("BETA_NOTICE_TEXT")
+
+    await changeInput(search!, "does-not-exist")
+    expect(dom.container.findByAttr("data-oss-empty-search")).toBeDefined()
+    expect(dom.container.textContent).toContain("No matching projects")
+  })
+
+  it("shows a friendly state when notices have not been generated", async () => {
+    const dom = mountMiniDom()
+    activeUnmount = dom.unmount
+
+    await dom.render(
+      <AcknowledgmentsPage {...acknowledgmentsProps(vi.fn().mockResolvedValue(null))} />
+    )
+
+    expect(dom.container.findByAttr("data-oss-missing")).toBeDefined()
+    expect(dom.container.textContent).toContain("Open source notices have not been generated")
+    expect(dom.container.textContent).toContain("pnpm run generate:oss-notices")
+  })
+
+  it("shows load failure and empty-data states", async () => {
+    const failingDom = mountMiniDom()
+    activeUnmount = failingDom.unmount
+    await failingDom.render(
+      <AcknowledgmentsPage
+        {...acknowledgmentsProps(vi.fn().mockRejectedValue(new Error("broken JSON")))}
+      />
+    )
+    expect(failingDom.container.findByAttr("data-oss-error")).toBeDefined()
+    expect(failingDom.container.textContent).toContain("Unable to read open source notices")
+    await failingDom.unmount()
+    activeUnmount = undefined
+
+    const emptyDom = mountMiniDom()
+    activeUnmount = emptyDom.unmount
+    await emptyDom.render(
+      <AcknowledgmentsPage
+        {...acknowledgmentsProps(
+          vi.fn().mockResolvedValue({ generatedAt: noticesFixture.generatedAt, packages: [] })
+        )}
+      />
+    )
+    expect(emptyDom.container.findByAttr("data-oss-empty")).toBeDefined()
+    expect(emptyDom.container.textContent).toContain("No open source projects")
   })
 })

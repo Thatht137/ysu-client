@@ -1,6 +1,6 @@
 import { useCallback, useRef } from "react"
-import { Code, ExternalLink, Sparkles } from "lucide-react"
-import { GroupedList, GroupedListIcon } from "@orahako/ui-primitives"
+import { Code, ExternalLink, ScrollText, Sparkles } from "lucide-react"
+import { GroupedList, GroupedListIcon, GroupedListItem } from "@orahako/ui-primitives"
 import type { DerivedComponentProps, PluginLocale, SlotComponent } from "@orahako/sdk"
 import "../slots-declare"
 import type { ProfileDictionary } from "../dictionary"
@@ -21,6 +21,7 @@ export interface AboutPageInject {
   readonly license: string
   readonly copyright: string
   readonly iconUrl?: string
+  readonly navigateToAcknowledgments: () => void
   readonly navigateToDebug: () => void
   readonly now?: () => number
 }
@@ -34,7 +35,7 @@ export type AboutPageProps = DerivedComponentProps<
 >
 
 export const AboutPage: SlotComponent<AboutPageProps> = (props) => {
-  const { locale, renderSlot } = props
+  const { locale, renderSlot, t } = props
   const tapTimesRef = useRef<number[]>([])
   const readNow = props.now ?? Date.now
 
@@ -105,6 +106,14 @@ export const AboutPage: SlotComponent<AboutPageProps> = (props) => {
                 <ExternalLink className="size-4 shrink-0 text-muted-foreground/60" />
               </a>
             )}
+
+            <GroupedListItem
+              data-about-acknowledgments=""
+              icon={<ScrollText className="size-4" />}
+              title={t("acknowledgments.title")}
+              chevron
+              onClick={props.navigateToAcknowledgments}
+            />
 
             {extraNode !== null && extraNode}
           </GroupedList>
