@@ -83,7 +83,7 @@ function isCacheable(request, response) {
   }
   // EdgeOne answers anti-bot JS challenges with 200 text/html served
   // "Return Directly" (no origin fetch). Caching one poisons the cache:
-  // documents white-screen and scripts fail to parse. Real EdgeOne Pages
+  // documents white-screen and scripts fail to parse. Real EdgeOne Makers
   // responses always carry Cache Hit / Cache Miss instead.
   if (response.headers.get("eo-cache-status") === "Return Directly") {
     return false;

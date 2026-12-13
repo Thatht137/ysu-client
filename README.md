@@ -34,7 +34,7 @@ API v1 将通用契约与内核、运行时服务、教务能力、客户端 UI�
 
 ### Web / PWA
 
-酸橙盒 Web 端为纯静态导出产物，可自行托管到任意静态站点服务（GitHub Pages、Cloudflare Pages、EdgeOne Pages、Nginx 等），并在浏览器菜单中选择“添加到主屏幕”作为 PWA 使用：
+酸橙盒 Web 端为纯静态导出产物，可自行托管到任意静态站点服务（GitHub Pages、Cloudflare Pages、EdgeOne Makers、Nginx 等），并在浏览器菜单中选择“添加到主屏幕”作为 PWA 使用：
 
 ```sh
 pnpm install

@@ -14,7 +14,7 @@ cp -r dist/. website/public/app/
 
 echo ""
 echo "========================================"
-echo "Deploying website to EdgeOne Pages..."
+echo "Deploying website to EdgeOne Makers..."
 echo "========================================"
 rm -rf .edgeone
 export PAGES_SOURCE=skills

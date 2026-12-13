@@ -16,7 +16,7 @@
 
 ## 项目概览
 
-酸橙盒（Orahako）使用 Next.js 16（静态导出 `output: "export"`、`distDir: "dist"`、`trailingSlash: true`），通过平台无关的 `NativeHostBridge`（`globalThis.__ORAHAKO_NATIVE_HOST__`）同时支持 Web PWA（EdgeOne Pages，`APP_BASE_PATH=/app`）、Android（Capacitor 9 WebView，支持 OTA）与 HarmonyOS NEXT（ArkWeb + RCP 原生壳）。默认应用按 `platform → academic → ysu` 组合纯数据 Bundle，不含教务运行时的非教务组合也能启动。
+酸橙盒（Orahako）使用 Next.js 16（静态导出 `output: "export"`、`distDir: "dist"`、`trailingSlash: true`），通过平台无关的 `NativeHostBridge`（`globalThis.__ORAHAKO_NATIVE_HOST__`）同时支持 Web PWA（EdgeOne Makers，原 EdgeOne Pages，`APP_BASE_PATH=/app`）、Android（Capacitor 9 WebView，支持 OTA）与 HarmonyOS NEXT（ArkWeb + RCP 原生壳）。默认应用按 `platform → academic → ysu` 组合纯数据 Bundle，不含教务运行时的非教务组合也能启动。
 
 - **技术栈**：Next.js 16、React 19、Tailwind CSS v4、shadcn/ui、Zustand、自研插件微内核（`@orahako/sdk` + `@orahako/kernel`）、pnpm workspace。
 - **格式**：Prettier 无分号、双引号、100 列、Tailwind 类排序；格式化改动与功能改动分开提交，提交前必须通过 `pnpm run format:check`。
@@ -39,7 +39,7 @@ pnpm run build:android-bridge                # 打包 Android Capacitor Host Bri
 pnpm run sync:harmony                        # 打包 HarmonyOS Host Bridge 并同步 dist/
 cd android && ./gradlew verifyNativeComposition testDebugUnitTest
 cd harmony && hvigorw assembleHap --no-daemon
-scripts/deploy-website.sh                    # 构建 APP_BASE_PATH=/app 并部署 EdgeOne Pages
+scripts/deploy-website.sh                    # 构建 APP_BASE_PATH=/app 并部署 EdgeOne Makers
 ```
 
 ## 架构与 API 硬约束
