@@ -89,7 +89,9 @@ internal object BackgroundTaskStore {
     private const val ENCRYPTED_PREFIX = "enc:v1:"
     private const val KEY_ALIAS_PREFIX = "orahako_bg_task_"
 
-    private val cipher: SecureStorageCipher by lazy { AndroidSecureStorageCipher() }
+    private val defaultCipher: SecureStorageCipher by lazy { AndroidSecureStorageCipher() }
+    internal var cipherOverride: SecureStorageCipher? = null
+    private val cipher: SecureStorageCipher get() = cipherOverride ?: defaultCipher
 
     private fun taskKey(key: BackgroundTaskKey) = "$TASK_PREFIX${key.storageKey}"
     private fun taskAlias(storageKey: String) = "$KEY_ALIAS_PREFIX$storageKey"
@@ -112,11 +114,8 @@ internal object BackgroundTaskStore {
         loadAll(store).filter { it.pluginId == pluginId }
 
     fun save(store: NativeStateStore, task: BackgroundTaskRecord) {
-        val rawJson = task.toJson().toString()
-        val stored = runCatching {
-            ENCRYPTED_PREFIX + cipher.encrypt(taskAlias(task.key.storageKey), rawJson)
-        }.getOrElse { rawJson }
-        store.putString(taskKey(task.key), stored)
+        val encrypted = ENCRYPTED_PREFIX + cipher.encrypt(taskAlias(task.key.storageKey), task.toJson().toString())
+        store.putString(taskKey(task.key), encrypted)
     }
 
     fun remove(store: NativeStateStore, key: BackgroundTaskKey) {
@@ -127,7 +126,7 @@ internal object BackgroundTaskStore {
     }
 
     private fun decryptTaskValue(storageKey: String, raw: String): String {
-        if (!raw.startsWith(ENCRYPTED_PREFIX)) return raw
+        if (!raw.startsWith(ENCRYPTED_PREFIX)) return ""
         val encrypted = raw.removePrefix(ENCRYPTED_PREFIX)
         return runCatching { cipher.decrypt(taskAlias(storageKey), encrypted) }.getOrNull().orEmpty()
     }

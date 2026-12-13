@@ -234,7 +234,7 @@ export class OtaCapability implements NativeCapability {
     return new OtaSnapshot(this.state.activeId, this.state.activeVersion, false)
   }
 
-  private promoteNext(): void {
+  private applyNextPromotion(): void {
     this.state.previousId = this.state.activeId
     this.state.previousVersion = this.state.activeVersion
     this.state.activeId = this.state.nextId
@@ -242,18 +242,16 @@ export class OtaCapability implements NativeCapability {
     this.state.nextId = ''
     this.state.nextVersion = ''
     this.state.awaitingReady = true
+  }
+
+  private promoteNext(): void {
+    this.applyNextPromotion()
     this.saveState()
     this.armWatchdog()
   }
 
   private async promoteNextAsync(): Promise<void> {
-    this.state.previousId = this.state.activeId
-    this.state.previousVersion = this.state.activeVersion
-    this.state.activeId = this.state.nextId
-    this.state.activeVersion = this.state.nextVersion
-    this.state.nextId = ''
-    this.state.nextVersion = ''
-    this.state.awaitingReady = true
+    this.applyNextPromotion()
     await this.saveStateAsync()
     this.armWatchdog()
   }

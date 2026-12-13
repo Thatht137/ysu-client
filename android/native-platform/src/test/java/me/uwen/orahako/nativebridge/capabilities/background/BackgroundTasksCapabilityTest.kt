@@ -6,13 +6,42 @@ import me.uwen.orahako.nativebridge.NativeCapabilityHost
 import me.uwen.orahako.nativebridge.NativeCapabilityRegistry
 import me.uwen.orahako.nativebridge.NativeInvokeResult
 import me.uwen.orahako.nativebridge.NativeStateStore
+import me.uwen.orahako.nativebridge.capabilities.SecureStorageCipher
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
+import org.junit.Before
 import org.junit.Test
 
 class BackgroundTasksCapabilityTest {
+
+    private class FakeCipher : SecureStorageCipher {
+        private val activeAliases = HashSet<String>()
+        override fun encrypt(alias: String, value: String): String {
+            activeAliases.add(alias)
+            return "cipher:$alias:$value"
+        }
+        override fun decrypt(alias: String, encrypted: String): String? {
+            if (!activeAliases.contains(alias)) return null
+            val prefix = "cipher:$alias:"
+            return if (encrypted.startsWith(prefix)) encrypted.removePrefix(prefix) else null
+        }
+        override fun delete(alias: String) {
+            activeAliases.remove(alias)
+        }
+    }
+
+    @Before
+    fun setUpCipher() {
+        BackgroundTaskStore.cipherOverride = FakeCipher()
+    }
+
+    @After
+    fun tearDownCipher() {
+        BackgroundTaskStore.cipherOverride = null
+    }
 
     private class UnusedHost : NativeCapabilityHost {
         override val context: Context get() = error("unused in unit test")

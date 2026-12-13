@@ -80,20 +80,12 @@ public class MainActivity extends BridgeActivity {
                 origins.add(configuredLocal);
             }
         }
-        String localOrigin = originOf(bridge == null ? null : bridge.getLocalUrl());
-        if (localOrigin != null) {
-            origins.add(localOrigin);
-        }
         if (origins.isEmpty()) {
             origins.add("https://localhost");
         }
         String configuredServer = originOf(config.getServerUrl());
         if (configuredServer != null) {
             origins.add(configuredServer);
-        }
-        String serverOrigin = originOf(bridge == null ? null : bridge.getServerUrl());
-        if (serverOrigin != null) {
-            origins.add(serverOrigin);
         }
         return origins;
     }

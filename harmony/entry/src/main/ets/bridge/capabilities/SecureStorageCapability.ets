@@ -62,11 +62,9 @@ export class SecureStorageCapability implements NativeCapability {
         }
         if (method === 'keys') return new KeysResult(Array.from(this.values.keys()))
 
-        const normalized = method === 'get' ? 'getItem' : method === 'set' ? 'setItem' :
-          method === 'remove' ? 'removeItem' : method
         const key = requiredString(payload, 'key')
-        if (normalized === 'getItem') return new SecureValueResult(this.values.get(key) ?? null)
-        if (normalized === 'setItem') {
+        if (method === 'getItem') return new SecureValueResult(this.values.get(key) ?? null)
+        if (method === 'setItem') {
           const rawValue = payload['value']
           if (typeof rawValue !== 'string') throw new Error('value must be a string')
           const next = new Map(this.values)
@@ -74,7 +72,7 @@ export class SecureStorageCapability implements NativeCapability {
           await this.persist(next)
           return new EmptyResult()
         }
-        if (normalized === 'removeItem') {
+        if (method === 'removeItem') {
           const next = new Map(this.values)
           next.delete(key)
           await this.persist(next)
@@ -114,23 +112,13 @@ export class SecureStorageCapability implements NativeCapability {
     const ciphertext = encrypted.subarray(1 + NONCE_SIZE)
     const plaintext = await this.decrypt(ciphertext, nonce)
     const parsed = JSON.parse(utf8Decoder.decodeToString(plaintext)) as Object
+    if (!Array.isArray(parsed)) throw new Error('Secure storage vault is invalid')
     const restored: Map<string, string> = new Map()
-    if (Array.isArray(parsed)) {
-      for (const entry of parsed as Array<Array<Object>>) {
-        if (!Array.isArray(entry) || entry.length !== 2 || typeof entry[0] !== 'string' || typeof entry[1] !== 'string') {
-          throw new Error('Secure storage vault contains an invalid entry')
-        }
-        restored.set(entry[0], entry[1])
+    for (const entry of parsed as Array<Array<Object>>) {
+      if (!Array.isArray(entry) || entry.length !== 2 || typeof entry[0] !== 'string' || typeof entry[1] !== 'string') {
+        throw new Error('Secure storage vault contains an invalid entry')
       }
-    } else if (parsed !== null && typeof parsed === 'object') {
-      const record = parsed as Record<string, Object>
-      for (const key of Object.keys(record)) {
-        const value = record[key]
-        if (typeof value !== 'string') throw new Error('Secure storage vault contains a non-string value')
-        restored.set(key, value)
-      }
-    } else {
-      throw new Error('Secure storage vault is invalid')
+      restored.set(entry[0], entry[1])
     }
     this.values = restored
     this.loaded = true
