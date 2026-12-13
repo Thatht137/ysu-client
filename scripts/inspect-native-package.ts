@@ -41,6 +41,7 @@ const ANDROID_IGNORED_BASENAMES = new Set([
   "icon-maskable-192.png",
   "icon-maskable-512.png",
 ])
+const CAPACITOR_GENERATED_WEB_FILES = new Set(["cordova.js", "cordova_plugins.js"])
 const textDecoder = new TextDecoder()
 
 function fail(issues: string[]): never {
@@ -128,6 +129,7 @@ function compareWebFiles(
     if (!packaged.has(name)) issues.push(`Missing Web file: ${name}`)
   }
   for (const name of [...packaged.keys()].sort()) {
+    if (format === "apk" && CAPACITOR_GENERATED_WEB_FILES.has(name)) continue
     if (!expected.has(name)) issues.push(`Unexpected Web file: ${name}`)
   }
   for (const [name, expectedContents] of expected) {

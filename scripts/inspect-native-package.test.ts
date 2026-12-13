@@ -223,6 +223,31 @@ describe("native package inspection", () => {
     expect(() => inspectFixture(fixture, { distDir })).toThrow("Unexpected Web file: stale.js")
   })
 
+  it("allows Capacitor-generated cordova shim files in APKs but rejects them in HAPs", () => {
+    const apkFixture = makeFixture("apk", {
+      ...apkFiles(),
+      "assets/public/cordova.js": "// capacitor shim",
+      "assets/public/cordova_plugins.js": "// capacitor shim",
+    })
+    const apkDistDir = writeDist(apkFixture.root, {
+      "index.html": "<h1>current</h1>",
+      "_next/static/chunks/main.js": "console.log('apk')",
+    })
+    expect(() => inspectFixture(apkFixture, { distDir: apkDistDir })).not.toThrow()
+
+    const hapFixture = makeFixture("hap", {
+      ...hapFiles(),
+      "resources/rawfile/web/cordova.js": "// unexpected",
+    })
+    const hapDistDir = writeDist(hapFixture.root, {
+      "index.html": "<h1>current</h1>",
+      "_next/static/chunks/main.js": "console.log('hap')",
+    })
+    expect(() => inspectFixture(hapFixture, { distDir: hapDistDir })).toThrow(
+      "Unexpected Web file: cordova.js"
+    )
+  })
+
   it("rejects Web files missing from the package", () => {
     const fixture = makeFixture("hap")
     const distDir = writeDist(fixture.root, {
