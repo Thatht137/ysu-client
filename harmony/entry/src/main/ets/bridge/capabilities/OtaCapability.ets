@@ -48,7 +48,7 @@ class DownloadProgress {
 }
 
 class OtaCapabilityEvent {
-  readonly capability: string = 'native.ota'
+  readonly capabilityId: string = 'native.ota'
   readonly event: string
   readonly data: DownloadProgress
 
@@ -182,7 +182,7 @@ export class OtaCapability implements NativeCapability {
     }
   }
 
-  private setNext(payload: Record<string, Object>): OtaSnapshot {
+  private async setNext(payload: Record<string, Object>): Promise<OtaSnapshot> {
     const id = requiredString(payload, 'id')
     const version = this.state.stagedBundles.get(id)
     if (version === undefined || !this.bundleExists(id)) {
@@ -190,40 +190,40 @@ export class OtaCapability implements NativeCapability {
     }
     this.state.nextId = id
     this.state.nextVersion = version
-    this.saveState()
+    await this.saveStateAsync()
     return new OtaSnapshot(id, version, false)
   }
 
-  private reload(): ReloadResult {
+  private async reload(): Promise<ReloadResult> {
     this.cancelWatchdog()
     if (this.state.nextId.length > 0 && this.bundleExists(this.state.nextId)) {
-      this.promoteNext()
+      await this.promoteNextAsync()
     }
     NativeState.webBundleDir = this.activeDir()
     NativeState.reloadWebView()
     return new ReloadResult()
   }
 
-  private notifyAppReady(): OtaSnapshot {
+  private async notifyAppReady(): Promise<OtaSnapshot> {
     this.cancelWatchdog()
     if (this.state.awaitingReady) {
       this.pruneBundles()
       this.state.awaitingReady = false
       this.state.previousId = ''
       this.state.previousVersion = 'builtin'
-      this.saveState()
+      await this.saveStateAsync()
     }
     return this.current()
   }
 
-  private reset(): OtaSnapshot {
+  private async reset(): Promise<OtaSnapshot> {
     this.cancelWatchdog()
     this.removePath(this.bundlesDir)
     this.removePath(this.stagingDir)
     const versionCode = this.state.installedVersionCode
     this.state = new OtaState()
     this.state.installedVersionCode = versionCode
-    this.saveState()
+    await this.saveStateAsync()
     NativeState.webBundleDir = null
     NativeState.reloadWebView()
     return this.current()
@@ -243,6 +243,18 @@ export class OtaCapability implements NativeCapability {
     this.state.nextVersion = ''
     this.state.awaitingReady = true
     this.saveState()
+    this.armWatchdog()
+  }
+
+  private async promoteNextAsync(): Promise<void> {
+    this.state.previousId = this.state.activeId
+    this.state.previousVersion = this.state.activeVersion
+    this.state.activeId = this.state.nextId
+    this.state.activeVersion = this.state.nextVersion
+    this.state.nextId = ''
+    this.state.nextVersion = ''
+    this.state.awaitingReady = true
+    await this.saveStateAsync()
     this.armWatchdog()
   }
 
@@ -391,25 +403,42 @@ export class OtaCapability implements NativeCapability {
     return state
   }
 
+  private stageStateToPreferences(): void {
+    this.store.putSync('installed_version_code', this.state.installedVersionCode)
+    this.store.putSync('active_id', this.state.activeId)
+    this.store.putSync('active_version', this.state.activeVersion)
+    this.store.putSync('previous_id', this.state.previousId)
+    this.store.putSync('previous_version', this.state.previousVersion)
+    this.store.putSync('next_id', this.state.nextId)
+    this.store.putSync('next_version', this.state.nextVersion)
+    this.store.putSync('awaiting_ready', this.state.awaitingReady)
+    const stagedBundles: Record<string, string> = {}
+    for (const entry of this.state.stagedBundles) stagedBundles[entry[0]] = entry[1]
+    this.store.putSync('staged_bundles', JSON.stringify(stagedBundles))
+  }
+
   private saveState(): void {
     try {
-      this.store.putSync('installed_version_code', this.state.installedVersionCode)
-      this.store.putSync('active_id', this.state.activeId)
-      this.store.putSync('active_version', this.state.activeVersion)
-      this.store.putSync('previous_id', this.state.previousId)
-      this.store.putSync('previous_version', this.state.previousVersion)
-      this.store.putSync('next_id', this.state.nextId)
-      this.store.putSync('next_version', this.state.nextVersion)
-      this.store.putSync('awaiting_ready', this.state.awaitingReady)
-      const stagedBundles: Record<string, string> = {}
-      for (const entry of this.state.stagedBundles) stagedBundles[entry[0]] = entry[1]
-      this.store.putSync('staged_bundles', JSON.stringify(stagedBundles))
+      this.stageStateToPreferences()
       if (deviceInfo.sdkApiVersion >= 14) {
         this.store.flushSync()
       } else {
         this.store.flush().catch((error: Error) => {
           console.error(`Unable to flush OTA preferences: ${error.message}`)
         })
+      }
+    } catch (error) {
+      throw new Error(`Unable to persist OTA state: ${String(error)}`)
+    }
+  }
+
+  private async saveStateAsync(): Promise<void> {
+    try {
+      this.stageStateToPreferences()
+      if (deviceInfo.sdkApiVersion >= 14) {
+        this.store.flushSync()
+      } else {
+        await this.store.flush()
       }
     } catch (error) {
       throw new Error(`Unable to persist OTA state: ${String(error)}`)

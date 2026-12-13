@@ -86,28 +86,50 @@ export class HttpHandler {
   async request(callId: number, requestJson: string): Promise<string> {
     const request = JSON.parse(requestJson) as HostHttpRequest
     const method = request.method.toUpperCase()
+    const hasFormData = Boolean(request.formData && request.formData.length > 0)
     const headers: rcp.RequestHeaders = {}
     Object.keys(request.headers).forEach((key) => {
+      if (hasFormData && key.toLowerCase() === 'content-type') return
       headers[key] = request.headers[key]
     })
 
     let content: rcp.RequestContent | undefined = undefined
     if (request.formData && request.formData.length > 0) {
-      const fields: rcp.MultipartFormFields = {}
+      const boundary = `----OrahakoBoundary${Date.now().toString(36)}${Math.floor(Math.random() * 1e9).toString(36)}`
+      const parts: Array<Uint8Array> = []
+      const encoder = new util.TextEncoder()
+      let totalLength = 0
       for (const entry of request.formData) {
+        const safeKey = entry.key.replace(/[\r\n"]/g, '_')
         if (entry.type === 'base64File') {
-          const bytes = base64.decodeSync(entry.value)
-          const formFile: rcp.FormFieldFileValue = {
-            contentType: entry.contentType ?? 'application/octet-stream',
-            remoteFileName: entry.fileName ?? 'file',
-            contentOrPath: { content: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) },
-          }
-          fields[entry.key] = formFile
+          const safeFileName = (entry.fileName ?? 'file').replace(/[\r\n"]/g, '_')
+          const contentType = (entry.contentType ?? 'application/octet-stream').replace(/[\r\n]/g, '')
+          const headerBytes = encoder.encodeInto(
+            `--${boundary}\r\nContent-Disposition: form-data; name="${safeKey}"; filename="${safeFileName}"\r\nContent-Type: ${contentType}\r\n\r\n`
+          )
+          const fileBytes = base64.decodeSync(entry.value)
+          const crlfBytes = encoder.encodeInto('\r\n')
+          parts.push(headerBytes, fileBytes, crlfBytes)
+          totalLength += headerBytes.byteLength + fileBytes.byteLength + crlfBytes.byteLength
         } else {
-          fields[entry.key] = entry.value
+          const partBytes = encoder.encodeInto(
+            `--${boundary}\r\nContent-Disposition: form-data; name="${safeKey}"\r\n\r\n${entry.value}\r\n`
+          )
+          parts.push(partBytes)
+          totalLength += partBytes.byteLength
         }
       }
-      content = new rcp.MultipartForm(fields)
+      const closingBytes = encoder.encodeInto(`--${boundary}--\r\n`)
+      parts.push(closingBytes)
+      totalLength += closingBytes.byteLength
+      const combined = new Uint8Array(totalLength)
+      let offset = 0
+      for (const part of parts) {
+        combined.set(part, offset)
+        offset += part.byteLength
+      }
+      headers['content-type'] = `multipart/form-data; boundary=${boundary}`
+      content = combined.buffer
     } else if (request.body !== undefined && method !== 'GET' && method !== 'HEAD') {
       content = request.body
     } else if (method === 'POST' || method === 'PUT' || method === 'PATCH') {
@@ -161,7 +183,10 @@ export class HttpHandler {
         }
       })
 
-      const binary = request.responseType === 'arraybuffer' || request.responseType === 'blob'
+      const binary =
+        request.responseType === 'arraybuffer' ||
+        request.responseType === 'blob' ||
+        request.responseType === 'base64'
       let data: string | Object = ''
       let isBase64 = false
       let bytes: Uint8Array | null = null
@@ -183,16 +208,7 @@ export class HttpHandler {
           data = base64.encodeToStringSync(bytes)
           isBase64 = true
         } else {
-          const text = utf8Decoder.decodeToString(bytes)
-          if (request.responseType === 'json') {
-            try {
-              data = JSON.parse(text) as Object
-            } catch {
-              data = text
-            }
-          } else {
-            data = text
-          }
+          data = utf8Decoder.decodeToString(bytes)
         }
       }
 

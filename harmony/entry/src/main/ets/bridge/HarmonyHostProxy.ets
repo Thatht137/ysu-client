@@ -105,18 +105,19 @@ export class HarmonyHostProxy {
   }
 
   postCall(callId: number, method: string, payloadJson: string, token: string): void {
+    const generation = NativeState.documentGeneration
     try {
       this.assertCallAllowed(token)
     } catch (error) {
-      NativeState.resolveCall(callId, false, String(error))
+      NativeState.resolveCall(callId, false, String(error), generation)
       return
     }
     this.executeCall(callId, method, payloadJson)
       .then((result) => {
-        NativeState.resolveCall(callId, true, result)
+        NativeState.resolveCall(callId, true, result, generation)
       })
       .catch((error: Error) => {
-        NativeState.resolveCall(callId, false, error?.message ?? String(error))
+        NativeState.resolveCall(callId, false, error?.message ?? String(error), generation)
       })
   }
 
@@ -292,7 +293,8 @@ export class HarmonyHostProxy {
         return '{}'
       }
       if (action === 'getUri') {
-        return JSON.stringify(new MediaUriResult(`https://localhost/__orahako_media__/${relativePath}?t=${Date.now()}`))
+        const encodedPath = relativePath.split('/').map((segment) => encodeURIComponent(segment)).join('/')
+        return JSON.stringify(new MediaUriResult(`https://localhost/__orahako_media__/${encodedPath}?t=${Date.now()}`))
       }
       throw new Error(`Unsupported media filesystem action: ${action}`)
     } catch (error) {

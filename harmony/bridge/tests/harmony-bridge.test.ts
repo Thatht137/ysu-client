@@ -314,12 +314,10 @@ describe("HTTP", () => {
     })
     expect(response.status).toBe(201)
     expect(response.headers).toEqual({ "x-upload": "ok", "set-cookie": "a=1, b=2" })
-    expect(new Uint8Array(response.data as ArrayBuffer)).toEqual(
-      new Uint8Array([0x89, 0x50, 0x4e, 0x47])
-    )
+    expect(response.data).toBe("iVBORw==")
   })
 
-  it("decodes Blob and JSON responses and omits GET bodies", async () => {
+  it("preserves Base64 binary payloads, parses JSON strings once, and omits GET bodies", async () => {
     mocks.httpRequest
       .mockResolvedValueOnce(
         JSON.stringify({
@@ -330,6 +328,7 @@ describe("HTTP", () => {
         })
       )
       .mockResolvedValueOnce(JSON.stringify({ status: 200, headers: {}, data: '{"ready":true}' }))
+      .mockResolvedValueOnce(JSON.stringify({ status: 200, headers: {}, data: '"foo"' }))
     const http = createHarmonyHostBridge().http!
 
     const blobResponse = await http.request({
@@ -339,11 +338,7 @@ describe("HTTP", () => {
       body: "must-not-be-sent",
       responseType: "blob",
     })
-    expect(blobResponse.data).toBeInstanceOf(Blob)
-    expect((blobResponse.data as Blob).type).toBe("image/png")
-    expect(new Uint8Array(await (blobResponse.data as Blob).arrayBuffer())).toEqual(
-      new Uint8Array([0x89, 0x50, 0x4e, 0x47])
-    )
+    expect(blobResponse.data).toBe("iVBORw==")
     expect(JSON.parse(mocks.httpRequest.mock.calls[0][0])).not.toHaveProperty("body")
 
     await expect(
@@ -354,6 +349,15 @@ describe("HTTP", () => {
         responseType: "json",
       })
     ).resolves.toMatchObject({ data: { ready: true } })
+
+    await expect(
+      http.request({
+        method: "GET",
+        url: "https://example.edu/json-string",
+        headers: {},
+        responseType: "json",
+      })
+    ).resolves.toMatchObject({ data: "foo" })
   })
 
   it("rejects an in-flight request on abort, cancels RCP, and observes late native rejection", async () => {

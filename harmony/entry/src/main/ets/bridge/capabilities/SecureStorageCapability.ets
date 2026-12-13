@@ -67,8 +67,10 @@ export class SecureStorageCapability implements NativeCapability {
         const key = requiredString(payload, 'key')
         if (normalized === 'getItem') return new SecureValueResult(this.values.get(key) ?? null)
         if (normalized === 'setItem') {
+          const rawValue = payload['value']
+          if (typeof rawValue !== 'string') throw new Error('value must be a string')
           const next = new Map(this.values)
-          next.set(key, requiredString(payload, 'value'))
+          next.set(key, rawValue)
           await this.persist(next)
           return new EmptyResult()
         }
@@ -111,22 +113,35 @@ export class SecureStorageCapability implements NativeCapability {
     const nonce = encrypted.subarray(1, 1 + NONCE_SIZE)
     const ciphertext = encrypted.subarray(1 + NONCE_SIZE)
     const plaintext = await this.decrypt(ciphertext, nonce)
-    const parsed = JSON.parse(utf8Decoder.decodeToString(plaintext)) as Record<string, Object>
-    if (parsed === null || Array.isArray(parsed)) throw new Error('Secure storage vault is invalid')
+    const parsed = JSON.parse(utf8Decoder.decodeToString(plaintext)) as Object
     const restored: Map<string, string> = new Map()
-    for (const key of Object.keys(parsed)) {
-      const value = parsed[key]
-      if (typeof value !== 'string') throw new Error('Secure storage vault contains a non-string value')
-      restored.set(key, value)
+    if (Array.isArray(parsed)) {
+      for (const entry of parsed as Array<Array<Object>>) {
+        if (!Array.isArray(entry) || entry.length !== 2 || typeof entry[0] !== 'string' || typeof entry[1] !== 'string') {
+          throw new Error('Secure storage vault contains an invalid entry')
+        }
+        restored.set(entry[0], entry[1])
+      }
+    } else if (parsed !== null && typeof parsed === 'object') {
+      const record = parsed as Record<string, Object>
+      for (const key of Object.keys(record)) {
+        const value = record[key]
+        if (typeof value !== 'string') throw new Error('Secure storage vault contains a non-string value')
+        restored.set(key, value)
+      }
+    } else {
+      throw new Error('Secure storage vault is invalid')
     }
     this.values = restored
     this.loaded = true
   }
 
   private async persist(next: Map<string, string>): Promise<void> {
-    const serialized: Record<string, string> = {}
-    for (const key of next.keys()) serialized[key] = next.get(key) ?? ''
-    const plaintext = utf8Encoder.encodeInto(JSON.stringify(serialized))
+    const entries: Array<Array<string>> = []
+    next.forEach((value, key) => {
+      entries.push([key, value])
+    })
+    const plaintext = utf8Encoder.encodeInto(JSON.stringify(entries))
     const nonce = cryptoFramework.createRandom().generateRandomSync(NONCE_SIZE).data
     const ciphertext = await this.encrypt(plaintext, nonce)
     const encrypted = new Uint8Array(1 + NONCE_SIZE + ciphertext.length)

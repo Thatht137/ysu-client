@@ -69,7 +69,7 @@ interface RawCall {
   readonly promise: Promise<string>
 }
 
-let nextCallId = 0
+let nextCallId = (Date.now() % 1_000_000) * 100_000 + Math.floor(Math.random() * 90_000) + 10_000
 const pendingCalls = new Map<number, PendingCall>()
 
 function resolveCall(callId: number, ok: boolean, payload: string): void {
@@ -173,13 +173,6 @@ function bytesToBase64(bytes: Uint8Array): string {
   return btoa(binary)
 }
 
-function base64ToBytes(value: string): Uint8Array<ArrayBuffer> {
-  const binary = atob(value)
-  const bytes = new Uint8Array(binary.length)
-  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index)
-  return bytes
-}
-
 async function serializeFormData(form: FormData): Promise<HarmonyFormDataEntry[]> {
   const entries: HarmonyFormDataEntry[] = []
   for (const [key, value] of form.entries()) {
@@ -248,19 +241,14 @@ function raceWithAbort<T>(
 
 function decodeResponseData(response: HarmonyHttpResponse, request: HarmonyHttpRequest): unknown {
   if (response.isBase64 && typeof response.data === "string") {
-    const bytes = base64ToBytes(response.data)
-    if (request.responseType === "blob") {
-      const contentType = Object.entries(response.headers ?? {}).find(
-        ([key]) => key.toLowerCase() === "content-type"
-      )?.[1]
-      return new Blob([bytes], {
-        type: typeof contentType === "string" ? contentType : "application/octet-stream",
-      })
-    }
-    return bytes.buffer
+    return response.data
   }
   if (request.responseType === "json" && typeof response.data === "string") {
-    return JSON.parse(response.data) as unknown
+    try {
+      return JSON.parse(response.data) as unknown
+    } catch {
+      return response.data
+    }
   }
   return response.data
 }

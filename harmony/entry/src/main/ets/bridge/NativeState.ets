@@ -42,6 +42,7 @@ export class NativeState {
   static launchUrl: string = ''
   static safeArea: SafeAreaInsets = { top: 0, right: 0, bottom: 0, left: 0 }
   static capabilityLifecycle: NativeCapabilityLifecycle | null = null
+  static documentGeneration: number = 0
 
   static dispatch(eventName: string, payload: Object): void {
     const controller = NativeState.controller
@@ -55,7 +56,15 @@ export class NativeState {
     }
   }
 
-  static resolveCall(callId: number, ok: boolean, payload: string): void {
+  static resolveCall(
+    callId: number,
+    ok: boolean,
+    payload: string,
+    expectedGeneration?: number,
+  ): void {
+    if (expectedGeneration !== undefined && expectedGeneration !== NativeState.documentGeneration) {
+      return
+    }
     const controller = NativeState.controller
     if (!controller) return
     const script = `globalThis.__ORAHAKO_HARMONY_RESOLVE__?.(${callId}, ${ok ? 'true' : 'false'}, ${JSON.stringify(payload)})`
@@ -67,6 +76,7 @@ export class NativeState {
   }
 
   static reloadWebView(): void {
+    NativeState.documentGeneration += 1
     try {
       NativeState.controller?.loadUrl('https://localhost/')
     } catch {

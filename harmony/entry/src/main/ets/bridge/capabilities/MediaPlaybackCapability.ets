@@ -56,7 +56,7 @@ class MediaPlaybackAction {
 }
 
 class CapabilityEvent {
-  readonly capability: string = CAPABILITY_ID
+  readonly capabilityId: string = CAPABILITY_ID
   readonly event: string
   readonly data: Object
 
@@ -311,11 +311,12 @@ export class MediaPlaybackCapability implements NativeCapability {
   private setPlaybackRate(payload: Record<string, Object>): MediaPlaybackSnapshot {
     const playbackRate = this.positiveNumber(payload['playbackRate'], 'playbackRate')
     if (playbackRate === undefined) throw new Error('playbackRate is required')
-    this.snapshot.playbackRate = playbackRate
+    const resolvedRate = this.effectivePlaybackRate(playbackRate)
+    this.snapshot.playbackRate = resolvedRate
     const player = this.player
     if (player !== null && this.canSetSpeed()) {
       try {
-        player.setSpeed(this.playbackSpeed(playbackRate))
+        player.setSpeed(this.playbackSpeed(resolvedRate))
       } catch (error) {
         throw new Error(String(error))
       }
@@ -751,6 +752,17 @@ export class MediaPlaybackCapability implements NativeCapability {
 
   private canSetVolume(): boolean {
     return this.canSetSpeed()
+  }
+
+  private effectivePlaybackRate(rate: number): number {
+    if (rate <= 0.375) return 0.25
+    if (rate < 0.625) return 0.5
+    if (rate < 0.875) return 0.75
+    if (rate < 1.125) return 1.0
+    if (rate < 1.375) return 1.25
+    if (rate < 1.625) return 1.5
+    if (rate < 1.875) return 1.75
+    return 2.0
   }
 
   private playbackSpeed(rate: number): media.PlaybackSpeed {
