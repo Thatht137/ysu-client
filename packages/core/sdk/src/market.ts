@@ -10,7 +10,7 @@ import {
 } from "./manifest"
 import type { HostPlatform } from "./host-bridge"
 
-export type PluginPlatform = HostPlatform
+export type PluginPlatform = HostPlatform | "native" | "*"
 export type MarketplacePluginTrust = "verified" | "unreviewed"
 
 export interface MarketplacePluginWithdrawn {
@@ -267,6 +267,15 @@ export function isAppVersionCompatible(appVersion: string, minAppVersion: string
   return semver.gte(appBase, parsedMin)
 }
 
+export function isReleasePlatformCompatible(
+  platforms: readonly PluginPlatform[] | undefined,
+  platform: PluginPlatform
+): boolean {
+  if (!platforms || platforms.length === 0 || platforms.includes("*")) return true
+  if (platforms.includes(platform)) return true
+  return platform !== "web" && platforms.includes("native")
+}
+
 export function listCompatibleReleases(
   plugin: MarketplacePlugin,
   appVersion: string,
@@ -275,7 +284,7 @@ export function listCompatibleReleases(
 ): MarketplaceRelease[] {
   return plugin.versions
     .filter((release) => release.apiVersion === PLUGIN_API_VERSION)
-    .filter((release) => release.platforms.includes(platform))
+    .filter((release) => isReleasePlatformCompatible(release.platforms, platform))
     .filter((release) =>
       (release.nativeCapabilities ?? []).every((capability) =>
         nativeCapabilities.includes(capability)

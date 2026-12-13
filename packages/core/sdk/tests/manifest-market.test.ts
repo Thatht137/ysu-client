@@ -4,6 +4,7 @@ import {
   findAvailableUpdates,
   findReleaseManifestMismatches,
   isAppVersionCompatible,
+  isReleasePlatformCompatible,
   loadPluginMarket,
   loadPluginMarketStats,
   pickPluginReleaseMetadata,
@@ -361,6 +362,24 @@ describe("marketplace index validation & v1 release selection", () => {
       "widgets.generic@1",
     ])
     expect(canaryMatch?.version).toBe("2.1.0")
+  })
+
+  it("matches native, wildcard, and omitted release platforms across multi-platform hosts", () => {
+    expect(isReleasePlatformCompatible(undefined, "harmony")).toBe(true)
+    expect(isReleasePlatformCompatible([], "web")).toBe(true)
+    expect(isReleasePlatformCompatible(["*"], "harmony")).toBe(true)
+    expect(isReleasePlatformCompatible(["*"], "web")).toBe(true)
+
+    expect(isReleasePlatformCompatible(["native"], "android")).toBe(true)
+    expect(isReleasePlatformCompatible(["native"], "harmony")).toBe(true)
+    expect(isReleasePlatformCompatible(["native"], "desktop")).toBe(true)
+    expect(isReleasePlatformCompatible(["native"], "web")).toBe(false)
+
+    expect(isReleasePlatformCompatible(["web", "native"], "web")).toBe(true)
+    expect(isReleasePlatformCompatible(["web", "native"], "harmony")).toBe(true)
+
+    expect(isReleasePlatformCompatible(["android"], "android")).toBe(true)
+    expect(isReleasePlatformCompatible(["android"], "harmony")).toBe(false)
   })
 
   it("uses the default market API with Raw fallback while preserving third-party URL behavior", async () => {

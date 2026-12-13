@@ -905,12 +905,11 @@ export class PluginHost {
       if (!manifest) {
         const plugin = index.plugins.find((entry) => entry.id === id)
         if (!plugin) throw new Error(`Plugin not found in market: ${id}`)
-        release = selectCompatibleRelease(
-          plugin,
-          this.appVersion,
-          platform,
-          this.composition.nativeCapabilities ?? []
-        )
+        const bundleCapabilities =
+          getNativeHostBridge().strictCapabilityProfile === false
+            ? this.availableNativeCapabilities()
+            : (this.composition.nativeCapabilities ?? [])
+        release = selectCompatibleRelease(plugin, this.appVersion, platform, bundleCapabilities)
         if (!release) {
           throw new Error(
             `No compatible release for plugin ${id} (app ${this.appVersion}, platform ${platform})`
