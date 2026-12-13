@@ -44,6 +44,11 @@ export const viewport: Viewport = {
   viewportFit: "cover",
 }
 
+// Conditional ES2024 Promise.withResolvers polyfill for legacy WebViews (Chrome < 119).
+// Tracked for removal in https://github.com/Youwenqwq/orahako/issues/51.
+const PROMISE_WITH_RESOLVERS_POLYFILL =
+  'if(typeof Promise.withResolvers!=="function"){Object.defineProperty(Promise,"withResolvers",{configurable:true,writable:true,value:function withResolvers(){var resolve,reject,promise=new this(function(res,rej){resolve=res;reject=rej});return{promise:promise,resolve:resolve,reject:reject}}})}'
+
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -55,6 +60,9 @@ export default function RootLayout({
       suppressHydrationWarning
       className={`font-sans antialiased ${fontMono.variable} ${geist.variable}`}
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: PROMISE_WITH_RESOLVERS_POLYFILL }} />
+      </head>
       <body>{children}</body>
     </html>
   )
