@@ -54,7 +54,7 @@ export const settingsDictionary = defineDictionary({
     onlineServicesCloudHostingTitle: "日程托管便利",
     onlineServicesCloudHostingDesc: "用于日历订阅（WebCal）与临时日程分享链接",
     onlineServicesBoundarySummary:
-      "内置在线服务仅作为可选的轻量便利，所有服务均不接触或上传教务账号密码。关闭后应用核心功能仍可正常本地运行。",
+      "内置在线服务均为可选，不接触教务凭据，关闭后核心功能仍可本地运行。",
     onlineServicesManifestMarketTitle: "插件市场",
     onlineServicesManifestMarketHost: "orahako.welain.com",
     onlineServicesManifestMarketDesc: "仅拉取公开的插件列表与安装包，不上传个人数据。",
@@ -64,11 +64,10 @@ export const settingsDictionary = defineDictionary({
     onlineServicesManifestScheduleTitle: "日历订阅与在线分享",
     onlineServicesManifestScheduleHost: "orahako.welain.com",
     onlineServicesManifestScheduleDesc:
-      "默认不发送；仅在你主动开启或生成链接时上传对应日程文本（不含教务凭据），订阅最长保留 180 天、分享最长 7 天，可随时清除。",
+      "默认关闭；仅在开启时上传日程文本（不含教务凭据），订阅保留 180 天、分享 7 天，可随时清除。",
     onlineServicesManifestAnalyticsTitle: "匿名使用统计",
     onlineServicesManifestAnalyticsHost: "api.welain.com",
-    onlineServicesManifestAnalyticsDesc:
-      "仅在开启时上报应用版本与系统环境等匿名信息，不包含学号、姓名或课表内容。",
+    onlineServicesManifestAnalyticsDesc: "仅上报应用版本与系统环境等匿名信息，不含个人或课表数据。",
   },
   en: {
     title: "Settings",
@@ -125,7 +124,7 @@ export const settingsDictionary = defineDictionary({
     onlineServicesCloudHostingDesc:
       "Powers WebCal subscriptions and temporary schedule share links",
     onlineServicesBoundarySummary:
-      "Built-in online services are optional lightweight conveniences. None of them ever receive your school credentials, and core features work locally when turned off.",
+      "All online services are optional and never receive your school credentials. Core features work locally when turned off.",
     onlineServicesManifestMarketTitle: "Plugin Marketplace",
     onlineServicesManifestMarketHost: "orahako.welain.com",
     onlineServicesManifestMarketDesc:
@@ -137,11 +136,11 @@ export const settingsDictionary = defineDictionary({
     onlineServicesManifestScheduleTitle: "WebCal & Schedule Sharing",
     onlineServicesManifestScheduleHost: "orahako.welain.com",
     onlineServicesManifestScheduleDesc:
-      "Off by default; uploads calendar text only when you explicitly enable a feed or create a link (never school credentials). Kept up to 180 days (WebCal) or 7 days (share), revocable anytime.",
+      "Off by default. Uploads calendar text only when enabled (never credentials). Kept up to 180d (WebCal) or 7d (share); revocable anytime.",
     onlineServicesManifestAnalyticsTitle: "Anonymous Analytics",
     onlineServicesManifestAnalyticsHost: "api.welain.com",
     onlineServicesManifestAnalyticsDesc:
-      "When enabled, sends only anonymous app version and platform metadata — never student IDs, names, or schedule data.",
+      "Sends anonymous app version and platform info only — no personal or schedule data.",
   },
 })
 

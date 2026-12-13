@@ -24,12 +24,11 @@ export const networkActivityDictionary = defineDictionary({
       density: "显示模式",
       densityDescription: "选择顶栏中网络活动信息的密度。",
       showRequestLabel: "简洁模式显示请求名称",
-      showRequestLabelDescription:
-        "关闭后仅保留加载转圈，不再显示当前请求名称与并发数（任务进度仍会显示）。",
+      showRequestLabelDescription: "关闭后仅保留加载转圈，隐藏请求名称与计数。",
       showTiming: "简洁模式显示计时",
-      showTimingDescription: "在简洁模式下显示当前加载条目的实时耗时；详细和调试模式始终显示计时。",
+      showTimingDescription: "在简洁模式下显示当前请求的实时耗时。",
       showCompletionCheck: "简洁模式显示完成对勾",
-      showCompletionCheckDescription: "在简洁模式下请求正常完成后，短暂显示打勾动画。",
+      showCompletionCheckDescription: "请求完成后短暂显示打勾动画。",
       showMascots: "显示嘿咻",
       showMascotsDescription: "嘿咻！",
       longMascotsOff: "不那么长嘿咻",
@@ -77,14 +76,11 @@ export const networkActivityDictionary = defineDictionary({
       density: "Display mode",
       densityDescription: "Choose the density of network activity information in the top bar.",
       showRequestLabel: "Show request name in compact mode",
-      showRequestLabelDescription:
-        "When off, keep only the spinner and hide the active request name and count (task progress still appears).",
+      showRequestLabelDescription: "Hide request names and counts, keeping only the spinner.",
       showTiming: "Show timing in compact mode",
-      showTimingDescription:
-        "Show the live duration of the current item in compact mode. Detailed and debug modes always show timing.",
+      showTimingDescription: "Show live request duration in compact mode.",
       showCompletionCheck: "Show completion checkmark in compact mode",
-      showCompletionCheckDescription:
-        "Briefly display a checkmark animation after requests succeed in compact mode.",
+      showCompletionCheckDescription: "Briefly show a checkmark when requests finish.",
       showMascots: "Show Heixiu",
       showMascotsDescription: "Heixiu!",
       longMascotsOff: "Not-so-long Heixiu",

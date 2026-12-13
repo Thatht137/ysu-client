@@ -8,6 +8,7 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  CloudUpload,
   Copy,
   Download,
   ExternalLink,
@@ -1937,10 +1938,7 @@ export const SchedulePage: SlotComponent<SchedulePageProps> = (props) => {
                 </div>
                 {settings.calendarSyncEnabled && (
                   <div className="flex items-center justify-between gap-3 px-4 py-3">
-                    <span className="flex items-center gap-2 text-sm">
-                      <Calendar className="size-4 text-muted-foreground" />
-                      {t("settings.calendarSyncIncludeExams")}
-                    </span>
+                    <span className="text-sm">{t("settings.calendarSyncIncludeExams")}</span>
                     <Switch
                       checked={settings.calendarSyncIncludeExams}
                       onCheckedChange={(checked) => props.setCalendarSyncIncludeExams?.(checked)}
@@ -2074,10 +2072,7 @@ export const SchedulePage: SlotComponent<SchedulePageProps> = (props) => {
 
               <GroupedList inset="edge">
                 <div className="flex items-center justify-between gap-3 px-4 py-3">
-                  <span className="flex items-center gap-2 text-sm">
-                    <Calendar className="size-4 text-muted-foreground" />
-                    {t("settings.calendarSyncIncludeExams")}
-                  </span>
+                  <span className="text-sm">{t("settings.calendarSyncIncludeExams")}</span>
                   <Switch
                     checked={settings.webcalIncludeExams}
                     onCheckedChange={(checked) => props.setWebcalIncludeExams?.(checked)}
@@ -2106,27 +2101,29 @@ export const SchedulePage: SlotComponent<SchedulePageProps> = (props) => {
 
               {webcalSchemeUrl ? (
                 <div className="flex flex-col gap-2.5">
-                  <div className="rounded-xl bg-muted/60 px-3 py-2 font-mono text-[11px] break-all text-muted-foreground">
-                    {webcalSchemeUrl}
-                  </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    <Button asChild size="sm">
-                      <a href={webcalSchemeUrl}>
-                        <ExternalLink className="mr-1.5 size-3.5" />
-                        {t("schedule.webcalOpenApp")}
-                      </a>
-                    </Button>
+                  <div className="flex items-center gap-2 rounded-xl bg-muted/60 py-1.5 pr-1.5 pl-3">
+                    <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground">
+                      {webcalSchemeUrl}
+                    </span>
                     <Button
                       type="button"
-                      size="sm"
-                      variant="outline"
+                      size="icon-sm"
+                      variant="ghost"
+                      className="shrink-0"
+                      aria-label={t("schedule.webcalCopyLink")}
+                      title={t("schedule.webcalCopyLink")}
                       onClick={() => void handleCopyWebcalUrl()}
                     >
-                      <Copy className="mr-1.5 size-3.5" />
-                      {t("schedule.webcalCopyLink")}
+                      <Copy className="size-3.5" />
                     </Button>
                   </div>
-                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <Button asChild size="sm" className="w-full">
+                    <a href={webcalSchemeUrl}>
+                      <ExternalLink className="mr-1.5 size-3.5" />
+                      {t("schedule.webcalOpenApp")}
+                    </a>
+                  </Button>
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
                     <span className="text-xs text-muted-foreground">
                       {webcalSyncStatus.syncing
                         ? t("settings.calendarSyncSyncing")
@@ -2138,27 +2135,27 @@ export const SchedulePage: SlotComponent<SchedulePageProps> = (props) => {
                               })
                             : ""}
                     </span>
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-1">
                       <Button
                         type="button"
                         size="sm"
-                        variant="outline"
+                        variant="ghost"
+                        className="h-7 px-2 text-xs text-muted-foreground"
                         disabled={!cloudHostingEnabled || webcalPending || webcalSyncStatus.syncing}
                         onClick={() => void handlePublishWebcal(false)}
                       >
-                        <RefreshCw
-                          className={cn(
-                            "mr-1 size-3.5",
-                            (webcalAction === "update" || webcalSyncStatus.syncing) &&
-                              "animate-spin"
-                          )}
-                        />
+                        {webcalAction === "update" || webcalSyncStatus.syncing ? (
+                          <Loader2 className="mr-1 size-3.5 animate-spin" />
+                        ) : (
+                          <CloudUpload className="mr-1 size-3.5" />
+                        )}
                         {t("schedule.webcalUpdateNow")}
                       </Button>
                       <Button
                         type="button"
                         size="sm"
                         variant="ghost"
+                        className="h-7 px-2 text-xs text-muted-foreground"
                         disabled={!cloudHostingEnabled || webcalPending}
                         onClick={() => void handlePublishWebcal(true)}
                       >
