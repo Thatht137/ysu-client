@@ -42,6 +42,8 @@ export const HapticsSettingsSection: SlotComponent<HapticsSettingsProps> = (prop
     }
   }, [getCapabilities])
 
+  if (supported === false) return null
+
   return (
     <div className="flex items-center gap-3 py-3">
       <GroupedListIcon>

@@ -212,7 +212,10 @@ class HapticsCapability implements NativeCapability {
   async invoke(method: string, payload: Record<string, Object>): Promise<Object> {
     try {
       if (method === 'getCapabilities') {
-        return new HapticsSupportResult(deviceInfo.sdkApiVersion >= 19 && vibrator.getVibratorInfoSync().length > 0)
+        if (deviceInfo.sdkApiVersion >= 19) {
+          return new HapticsSupportResult(vibrator.getVibratorInfoSync().length > 0)
+        }
+        return new HapticsSupportResult(await vibrator.isSupportEffect('haptic.clock.timer'))
       }
       if (method !== 'perform') throw new Error(`Unsupported native.haptics method: ${method}`)
       const effect = requiredString(payload, 'effect')
