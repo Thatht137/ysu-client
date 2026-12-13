@@ -749,26 +749,25 @@ export const ClassReminderSettings: SlotComponent<ClassReminderSettingsProps> = 
                 </div>
               )}
 
-              <div className="flex items-center gap-3 px-4 py-3">
-                <GroupedListIcon>
-                  <Radio className="size-4" />
-                </GroupedListIcon>
-                <label
-                  htmlFor="class-live-update"
-                  className={cn(
-                    "min-w-0 flex-1 text-[15px] md:text-sm",
-                    !liveUpdateSupported && "text-muted-foreground"
-                  )}
-                >
-                  {t("settings.classLiveUpdateEnabled")}
-                </label>
-                <Switch
-                  id="class-live-update"
-                  checked={liveUpdateSupported && classLiveUpdateEnabled}
-                  disabled={!liveUpdateSupported || liveUpdatePermissionPending}
-                  onCheckedChange={(enabled) => void handleLiveUpdateToggle(enabled)}
-                />
-              </div>
+              {liveUpdateSupported && (
+                <div className="flex items-center gap-3 px-4 py-3">
+                  <GroupedListIcon>
+                    <Radio className="size-4" />
+                  </GroupedListIcon>
+                  <label
+                    htmlFor="class-live-update"
+                    className="min-w-0 flex-1 text-[15px] md:text-sm"
+                  >
+                    {t("settings.classLiveUpdateEnabled")}
+                  </label>
+                  <Switch
+                    id="class-live-update"
+                    checked={classLiveUpdateEnabled}
+                    disabled={liveUpdatePermissionPending}
+                    onCheckedChange={(enabled) => void handleLiveUpdateToggle(enabled)}
+                  />
+                </div>
+              )}
 
               <div className="flex items-center gap-3 px-4 py-3">
                 <GroupedListIcon>

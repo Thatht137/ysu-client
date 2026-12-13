@@ -57,6 +57,7 @@ export interface NotificationSettingsInject {
     readonly slotsSnapshot: ObservableSource<PluginSlotRegistrySnapshot>
   }
   readonly isNative: () => boolean
+  readonly hasBackgroundTasks?: () => boolean
   readonly onForeground: (listener: () => void) => () => void
   readonly checkBatteryOptimization: () => Promise<boolean | null>
   readonly requestBatteryOptimizationExemption: () => Promise<boolean>
@@ -93,7 +94,13 @@ export const NotificationSettingsPanel: SlotComponent<NotificationSettingsPanelP
 
   const native = props.isNative()
   const activeProvider = providerSnap.provider
-  const hasPollingSettings = native && hasSlice(activeProvider, "nativePolling")
+  const hasBackgroundTasks = props.hasBackgroundTasks ? props.hasBackgroundTasks() : true
+  const hasPollingSettings =
+    native && hasBackgroundTasks && hasSlice(activeProvider, "nativePolling")
+  const showExactAlarm = Boolean(props.requestExactAlarmPermission && exactAlarmGranted !== null)
+  const showBattery = batteryIgnored !== null
+  const showAutoStart = hasPollingSettings
+  const showPermissionsSection = native && (showExactAlarm || showBattery || showAutoStart)
 
   const hasAppReminders = slotsSnapshot.contributions.some(
     (entry) => entry.slot === "settings.notifications.appReminders"
@@ -202,10 +209,10 @@ export const NotificationSettingsPanel: SlotComponent<NotificationSettingsPanelP
   return (
     <>
       <div data-notification-settings="" className="flex flex-col gap-5">
-        {native && (
+        {showPermissionsSection && (
           <SettingsSection title={t("permissions.sectionTitle")}>
             <GroupedList inset="icon">
-              {props.requestExactAlarmPermission && (
+              {showExactAlarm && (
                 <button
                   type="button"
                   onClick={() => {
@@ -239,52 +246,58 @@ export const NotificationSettingsPanel: SlotComponent<NotificationSettingsPanelP
                 </button>
               )}
 
-              <button
-                type="button"
-                onClick={() => {
-                  void props.requestBatteryOptimizationExemption().then((ignored) => {
-                    setBatteryIgnored(ignored)
-                  })
-                }}
-                className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors active:bg-muted/60"
-              >
-                <GroupedListIcon>
-                  <Battery className="size-4" />
-                </GroupedListIcon>
-                <div className="flex min-w-0 flex-1 flex-col">
-                  <span className="text-[15px] md:text-sm">{t("permissions.batteryTitle")}</span>
-                  <span className="text-xs text-muted-foreground">
-                    {t("permissions.batteryDesc")}
-                  </span>
-                </div>
-                {batteryIgnored !== null && (
-                  <span
-                    className={`shrink-0 text-xs ${batteryIgnored ? "text-green-600" : "text-orange-500"}`}
-                  >
-                    {batteryIgnored
-                      ? t("permissions.batteryIgnored")
-                      : t("permissions.batteryNotIgnored")}
-                  </span>
-                )}
-                <ChevronRight className="size-4 shrink-0 text-muted-foreground/70" />
-              </button>
+              {showBattery && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    void props.requestBatteryOptimizationExemption().then((ignored) => {
+                      setBatteryIgnored(ignored)
+                    })
+                  }}
+                  className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors active:bg-muted/60"
+                >
+                  <GroupedListIcon>
+                    <Battery className="size-4" />
+                  </GroupedListIcon>
+                  <div className="flex min-w-0 flex-1 flex-col">
+                    <span className="text-[15px] md:text-sm">{t("permissions.batteryTitle")}</span>
+                    <span className="text-xs text-muted-foreground">
+                      {t("permissions.batteryDesc")}
+                    </span>
+                  </div>
+                  {batteryIgnored !== null && (
+                    <span
+                      className={`shrink-0 text-xs ${batteryIgnored ? "text-green-600" : "text-orange-500"}`}
+                    >
+                      {batteryIgnored
+                        ? t("permissions.batteryIgnored")
+                        : t("permissions.batteryNotIgnored")}
+                    </span>
+                  )}
+                  <ChevronRight className="size-4 shrink-0 text-muted-foreground/70" />
+                </button>
+              )}
 
-              <button
-                type="button"
-                onClick={() => setAutoStartDialogOpen(true)}
-                className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors active:bg-muted/60"
-              >
-                <GroupedListIcon>
-                  <ShieldCheck className="size-4" />
-                </GroupedListIcon>
-                <div className="flex min-w-0 flex-1 flex-col">
-                  <span className="text-[15px] md:text-sm">{t("permissions.autoStartTitle")}</span>
-                  <span className="text-xs text-muted-foreground">
-                    {t("permissions.autoStartDesc")}
-                  </span>
-                </div>
-                <ChevronRight className="size-4 shrink-0 text-muted-foreground/70" />
-              </button>
+              {showAutoStart && (
+                <button
+                  type="button"
+                  onClick={() => setAutoStartDialogOpen(true)}
+                  className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors active:bg-muted/60"
+                >
+                  <GroupedListIcon>
+                    <ShieldCheck className="size-4" />
+                  </GroupedListIcon>
+                  <div className="flex min-w-0 flex-1 flex-col">
+                    <span className="text-[15px] md:text-sm">
+                      {t("permissions.autoStartTitle")}
+                    </span>
+                    <span className="text-xs text-muted-foreground">
+                      {t("permissions.autoStartDesc")}
+                    </span>
+                  </div>
+                  <ChevronRight className="size-4 shrink-0 text-muted-foreground/70" />
+                </button>
+              )}
             </GroupedList>
           </SettingsSection>
         )}
