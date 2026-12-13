@@ -610,12 +610,27 @@ export const PluginsPage: SlotComponent<PluginsPageProps> = (props) => {
           Boolean(selectCompatibleRelease(plugin, appVersion, platform, nativeCapabilities)))
     ) ?? []
 
+  const availableLocalIds = new Set(rows.map((row) => row.id))
+  const marketById = new Map((market?.index.plugins ?? []).map((plugin) => [plugin.id, plugin]))
+
   const recommendedBundles =
-    market?.index.bundles?.filter(
-      (bundle) =>
-        bundle.schoolId === "*" ||
-        (environment.scopeId !== null && bundle.schoolId === environment.scopeId)
-    ) ?? []
+    market?.index.bundles?.filter((bundle) => {
+      if (
+        bundle.schoolId !== "*" &&
+        (environment.scopeId === null || bundle.schoolId !== environment.scopeId)
+      ) {
+        return false
+      }
+      return bundle.pluginIds.every((id) => {
+        if (availableLocalIds.has(id)) return true
+        const marketPlugin = marketById.get(id)
+        return Boolean(
+          marketPlugin &&
+          !marketPlugin.withdrawn &&
+          selectCompatibleRelease(marketPlugin, appVersion, platform, nativeCapabilities)
+        )
+      })
+    }) ?? []
 
   const lastCheckText =
     lastUpdateCheck > 0
