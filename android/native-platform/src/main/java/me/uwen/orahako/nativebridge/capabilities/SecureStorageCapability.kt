@@ -197,7 +197,7 @@ private class AndroidSecureStoragePreferences(
     }
 }
 
-private class AndroidSecureStorageCipher : SecureStorageCipher {
+internal class AndroidSecureStorageCipher : SecureStorageCipher {
     private val keyStore: KeyStore by lazy {
         KeyStore.getInstance(ANDROID_KEY_STORE).apply { load(null) }
     }

@@ -10,6 +10,7 @@ import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
 
 import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.CapConfig;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -70,8 +71,26 @@ public class MainActivity extends BridgeActivity {
 
     private Set<String> getHostBridgeAllowedOrigins() {
         Set<String> origins = new LinkedHashSet<>();
+        CapConfig config = CapConfig.loadDefault(this);
+        String scheme = config.getAndroidScheme();
+        String hostname = config.getHostname();
+        if (scheme != null && !scheme.isEmpty() && hostname != null && !hostname.isEmpty()) {
+            String configuredLocal = originOf(scheme + "://" + hostname);
+            if (configuredLocal != null) {
+                origins.add(configuredLocal);
+            }
+        }
         String localOrigin = originOf(bridge == null ? null : bridge.getLocalUrl());
-        origins.add(localOrigin != null ? localOrigin : "https://localhost");
+        if (localOrigin != null) {
+            origins.add(localOrigin);
+        }
+        if (origins.isEmpty()) {
+            origins.add("https://localhost");
+        }
+        String configuredServer = originOf(config.getServerUrl());
+        if (configuredServer != null) {
+            origins.add(configuredServer);
+        }
         String serverOrigin = originOf(bridge == null ? null : bridge.getServerUrl());
         if (serverOrigin != null) {
             origins.add(serverOrigin);

@@ -480,7 +480,8 @@ class AndroidBackgroundHostBridge(
         val manager = appContext.getSystemService(NotificationManager::class.java) ?: return false
         val created = manager.getNotificationChannel(id) == null
         val importance = when (spec.optString("importance", "default").lowercase()) {
-            "none", "min" -> NotificationManager.IMPORTANCE_MIN
+            "none" -> NotificationManager.IMPORTANCE_NONE
+            "min" -> NotificationManager.IMPORTANCE_MIN
             "low" -> NotificationManager.IMPORTANCE_LOW
             "high" -> NotificationManager.IMPORTANCE_HIGH
             "max" -> NotificationManager.IMPORTANCE_MAX

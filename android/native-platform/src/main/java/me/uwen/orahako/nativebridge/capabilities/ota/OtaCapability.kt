@@ -104,9 +104,7 @@ class OtaCapability(
             }
         }
 
-        override fun release() {
-            cancelReadyWatchdog()
-        }
+        override fun release() = Unit
     }
 
     private fun download(payload: Map<String, Any?>, result: NativeInvokeResult) {

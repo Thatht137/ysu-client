@@ -433,7 +433,8 @@ internal fun parseChannelSpec(raw: Map<*, *>): NotificationChannelSpec? {
 private fun importanceOf(value: Any?): Int = when (value) {
     is Number -> value.toInt()
     is String -> when (value.lowercase()) {
-        "min", "none" -> NotificationManager.IMPORTANCE_MIN
+        "none" -> NotificationManager.IMPORTANCE_NONE
+        "min" -> NotificationManager.IMPORTANCE_MIN
         "low" -> NotificationManager.IMPORTANCE_LOW
         "high" -> NotificationManager.IMPORTANCE_HIGH
         "max" -> NotificationManager.IMPORTANCE_MAX

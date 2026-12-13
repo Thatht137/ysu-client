@@ -2,6 +2,8 @@ package me.uwen.orahako.nativebridge.capabilities.background
 
 import android.content.Context
 import me.uwen.orahako.nativebridge.NativeStateStore
+import me.uwen.orahako.nativebridge.capabilities.AndroidSecureStorageCipher
+import me.uwen.orahako.nativebridge.capabilities.SecureStorageCipher
 import org.json.JSONObject
 import java.io.File
 
@@ -84,31 +86,50 @@ internal object BackgroundTaskStore {
     private const val TASK_PREFIX = "task:"
     private const val DIAG_PREFIX = "diag:"
     private const val EXEC_PREFIX = "exec:"
+    private const val ENCRYPTED_PREFIX = "enc:v1:"
+    private const val KEY_ALIAS_PREFIX = "orahako_bg_task_"
+
+    private val cipher: SecureStorageCipher by lazy { AndroidSecureStorageCipher() }
 
     private fun taskKey(key: BackgroundTaskKey) = "$TASK_PREFIX${key.storageKey}"
+    private fun taskAlias(storageKey: String) = "$KEY_ALIAS_PREFIX$storageKey"
     private fun diagKey(key: BackgroundTaskKey) = "$DIAG_PREFIX${key.storageKey}"
     private fun execKey(key: BackgroundTaskKey) = "$EXEC_PREFIX${key.storageKey}"
 
     fun load(store: NativeStateStore, key: BackgroundTaskKey): BackgroundTaskRecord? =
-        parse(store.getString(taskKey(key), ""))
+        parse(decryptTaskValue(key.storageKey, store.getString(taskKey(key), "")))
 
     fun loadAll(store: NativeStateStore): List<BackgroundTaskRecord> =
         store.keys()
             .filter { it.startsWith(TASK_PREFIX) }
             .sorted()
-            .mapNotNull { parse(store.getString(it, "")) }
+            .mapNotNull { fullKey ->
+                val storageKey = fullKey.removePrefix(TASK_PREFIX)
+                parse(decryptTaskValue(storageKey, store.getString(fullKey, "")))
+            }
 
     fun loadByPlugin(store: NativeStateStore, pluginId: String): List<BackgroundTaskRecord> =
         loadAll(store).filter { it.pluginId == pluginId }
 
     fun save(store: NativeStateStore, task: BackgroundTaskRecord) {
-        store.putString(taskKey(task.key), task.toJson().toString())
+        val rawJson = task.toJson().toString()
+        val stored = runCatching {
+            ENCRYPTED_PREFIX + cipher.encrypt(taskAlias(task.key.storageKey), rawJson)
+        }.getOrElse { rawJson }
+        store.putString(taskKey(task.key), stored)
     }
 
     fun remove(store: NativeStateStore, key: BackgroundTaskKey) {
         store.remove(taskKey(key))
         store.remove(diagKey(key))
         store.remove(execKey(key))
+        runCatching { cipher.delete(taskAlias(key.storageKey)) }
+    }
+
+    private fun decryptTaskValue(storageKey: String, raw: String): String {
+        if (!raw.startsWith(ENCRYPTED_PREFIX)) return raw
+        val encrypted = raw.removePrefix(ENCRYPTED_PREFIX)
+        return runCatching { cipher.decrypt(taskAlias(storageKey), encrypted) }.getOrNull().orEmpty()
     }
 
     fun saveDiagnostics(store: NativeStateStore, key: BackgroundTaskKey, diagnosticsJson: String) {
