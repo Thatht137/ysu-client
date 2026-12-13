@@ -196,6 +196,21 @@ function parseChannelEntry(body) {
     entry.minApkVersionCode = entry.apkVersionCode;
   }
 
+  if (body.minHarmonyVersionCode !== undefined && body.minHarmonyVersionCode !== null) {
+    if (!isPositiveInt(body.minHarmonyVersionCode)) {
+      return { error: 'minHarmonyVersionCode must be a positive integer' };
+    }
+    entry.minHarmonyVersionCode = body.minHarmonyVersionCode;
+  }
+
+  if (body.releaseUrl !== undefined && body.releaseUrl !== null) {
+    const releaseUrl = typeof body.releaseUrl === 'string' ? body.releaseUrl.trim() : '';
+    if (!isHttpsUrl(releaseUrl)) {
+      return { error: 'releaseUrl must be a valid https URL' };
+    }
+    entry.releaseUrl = releaseUrl;
+  }
+
   if (body.body !== undefined && body.body !== null) {
     if (typeof body.body !== 'string') {
       return { error: 'body must be a string' };

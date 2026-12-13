@@ -251,6 +251,8 @@ describe("@orahako/ui-updater", () => {
       apkUpdateAvailable: false,
       apkDownloadUrl: "",
       apkChecksum: "",
+      shellUpdateRequired: false,
+      releaseUrl: "",
     })
 
     await service.downloadAndApply(mirrored)
@@ -363,6 +365,8 @@ describe("@orahako/ui-updater", () => {
       apkUpdateAvailable: false,
       apkDownloadUrl: "",
       apkChecksum: "",
+      shellUpdateRequired: false,
+      releaseUrl: "",
     })
 
     // Canary channel sees canary > beta > stable
@@ -400,6 +404,8 @@ describe("@orahako/ui-updater", () => {
       apkUpdateAvailable: false,
       apkDownloadUrl: "",
       apkChecksum: "",
+      shellUpdateRequired: false,
+      releaseUrl: "",
     })
 
     // Beta Web OTA requires minApkVersionCode 110 > installed build 100 -> falls back to APK update
@@ -435,6 +441,8 @@ describe("@orahako/ui-updater", () => {
       apkUpdateAvailable: true,
       apkDownloadUrl: "https://downloads.example.test/app-1.1.0.apk",
       apkChecksum: APK_SHA,
+      shellUpdateRequired: false,
+      releaseUrl: "",
     })
   })
 
@@ -560,6 +568,95 @@ describe("@orahako/ui-updater", () => {
       apkUpdateAvailable: true,
       apkDownloadUrl: "https://downloads.example.test/next-arm64-v8a.apk",
       apkChecksum: "d".repeat(64),
+      shellUpdateRequired: false,
+      releaseUrl: "",
+    })
+  })
+
+  it("gates Web OTA on HarmonyOS when minHarmonyVersionCode exceeds installed build", async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal("fetch", fetchMock)
+
+    const service = new ConfiguredUpdateService({
+      manifestUrl: "https://orahako.example.test/api/version",
+      currentVersion: "1.0.0",
+      native: {
+        isNative: true,
+        platform: "harmony",
+        capabilities: {} as PluginNativeService["capabilities"],
+      },
+    })
+
+    // Installed build is 100 (from mockNativeBridge); minHarmonyVersionCode 100 allows Web OTA
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({
+        webVersion: "1.1.0",
+        webDownloadUrl: "https://downloads.example.test/dist-1.1.0.zip",
+        webChecksum: WEB_SHA,
+        minHarmonyVersionCode: 100,
+        releaseUrl: "https://github.com/Youwenqwq/orahako/releases/tag/v1.1.0",
+        body: "Harmony OTA allowed",
+      })
+    )
+    await expect(service.checkForUpdate()).resolves.toEqual({
+      available: true,
+      version: "1.1.0",
+      downloadUrl: "https://downloads.example.test/dist-1.1.0.zip",
+      webChecksum: WEB_SHA,
+      body: "Harmony OTA allowed",
+      apkUpdateAvailable: false,
+      apkDownloadUrl: "",
+      apkChecksum: "",
+      shellUpdateRequired: false,
+      releaseUrl: "https://github.com/Youwenqwq/orahako/releases/tag/v1.1.0",
+    })
+
+    // minHarmonyVersionCode 101 > installed build 100 -> blocks Web OTA and requests shell reinstall
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({
+        webVersion: "1.2.0",
+        webDownloadUrl: "https://downloads.example.test/dist-1.2.0.zip",
+        webChecksum: WEB_SHA,
+        minHarmonyVersionCode: 101,
+        releaseUrl: "https://github.com/Youwenqwq/orahako/releases/tag/v1.2.0",
+        body: "Harmony shell upgrade required",
+      })
+    )
+    await expect(service.checkForUpdate()).resolves.toEqual({
+      available: false,
+      version: "1.2.0",
+      downloadUrl: "https://downloads.example.test/dist-1.2.0.zip",
+      webChecksum: WEB_SHA,
+      body: "Harmony shell upgrade required",
+      apkUpdateAvailable: false,
+      apkDownloadUrl: "",
+      apkChecksum: "",
+      shellUpdateRequired: true,
+      releaseUrl: "https://github.com/Youwenqwq/orahako/releases/tag/v1.2.0",
+    })
+
+    // Already on latest Web version (1.0.0), but shell build is behind minHarmonyVersionCode 101
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({
+        webVersion: "1.0.0",
+        webDownloadUrl: "https://downloads.example.test/dist-1.0.0.zip",
+        webChecksum: WEB_SHA,
+        minHarmonyVersionCode: 101,
+        releaseUrl: "https://github.com/Youwenqwq/orahako/releases/tag/v1.0.0",
+        body: "Harmony shell refresh",
+      })
+    )
+    await expect(service.checkForUpdate()).resolves.toEqual({
+      available: false,
+      version: "1.0.0",
+      downloadUrl: "https://downloads.example.test/dist-1.0.0.zip",
+      webChecksum: WEB_SHA,
+      body: "Harmony shell refresh",
+      apkUpdateAvailable: false,
+      apkDownloadUrl: "",
+      apkChecksum: "",
+      shellUpdateRequired: true,
+      releaseUrl: "https://github.com/Youwenqwq/orahako/releases/tag/v1.0.0",
     })
   })
 
@@ -660,6 +757,8 @@ describe("@orahako/ui-updater", () => {
         apkUpdateAvailable: false,
         apkDownloadUrl: "",
         apkChecksum: "",
+        shellUpdateRequired: false,
+        releaseUrl: "",
       })
       expect(invokeSpy).toHaveBeenCalledWith("native.ota", "download", {
         url: "https://downloads.example.test/dist.zip",

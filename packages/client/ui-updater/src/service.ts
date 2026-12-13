@@ -33,6 +33,8 @@ export const EMPTY_UPDATE: UpdateInfo = {
   apkUpdateAvailable: false,
   apkDownloadUrl: "",
   apkChecksum: "",
+  shellUpdateRequired: false,
+  releaseUrl: "",
 }
 
 export interface ConfiguredUpdateOptions {
@@ -106,6 +108,10 @@ function toTopLevelEntry(data: UpdateManifest): UpdateManifestEntry {
     ...(data.apkChecksum !== undefined ? { apkChecksum: data.apkChecksum } : {}),
     ...(data.apkVariants !== undefined ? { apkVariants: data.apkVariants } : {}),
     ...(data.minApkVersionCode !== undefined ? { minApkVersionCode: data.minApkVersionCode } : {}),
+    ...(data.minHarmonyVersionCode !== undefined
+      ? { minHarmonyVersionCode: data.minHarmonyVersionCode }
+      : {}),
+    ...(data.releaseUrl !== undefined ? { releaseUrl: data.releaseUrl } : {}),
     ...(data.body !== undefined ? { body: data.body } : {}),
   }
 }
@@ -300,6 +306,8 @@ export class ConfiguredUpdateService implements PluginUpdateService {
       let apkUpdateAvailable = false
       let apkDownloadUrl = ""
       let apkChecksum = ""
+      let shellUpdateRequired = false
+      let releaseUrl = displayCandidate.releaseUrl?.trim() ?? ""
       const downloadUrl = displayCandidate.webDownloadUrl
         ? this.withMirror(mirror, displayCandidate.webDownloadUrl)
         : ""
@@ -322,6 +330,23 @@ export class ConfiguredUpdateService implements PluginUpdateService {
             ? this.withMirror(mirror, apkCandidate.apkDownloadUrl)
             : ""
           apkChecksum = apkCandidate.apkChecksum ?? ""
+          releaseUrl = apkCandidate.releaseUrl?.trim() ?? releaseUrl
+          available = false
+        }
+      } else if (this.isHarmonyUpdatePlatform()) {
+        const installedBuild = await this.getInstalledBuild()
+        const requiredHarmonyCode = webUpdateCandidate
+          ? (webUpdateCandidate.minHarmonyVersionCode ?? 0)
+          : Infinity
+        const harmonyCandidate =
+          installedBuild < requiredHarmonyCode
+            ? this.getHarmonyShellUpdateCandidate(candidates, installedBuild)
+            : undefined
+        if (harmonyCandidate) {
+          version = harmonyCandidate.webVersion
+          body = harmonyCandidate.body ?? ""
+          shellUpdateRequired = true
+          releaseUrl = harmonyCandidate.releaseUrl?.trim() ?? ""
           available = false
         }
       }
@@ -335,6 +360,8 @@ export class ConfiguredUpdateService implements PluginUpdateService {
         apkUpdateAvailable,
         apkDownloadUrl,
         apkChecksum,
+        shellUpdateRequired,
+        releaseUrl,
       }
     } catch (error) {
       if (automatic) return EMPTY_UPDATE
@@ -448,6 +475,12 @@ export class ConfiguredUpdateService implements PluginUpdateService {
     return platform === undefined || platform === "android"
   }
 
+  private isHarmonyUpdatePlatform(): boolean {
+    if (!this.isNativePlatform()) return false
+    const platform = this.native?.platform ?? (this.native ? undefined : getHostPlatform())
+    return platform === "harmony"
+  }
+
   private withMirror(prefix: string, url: string): string {
     if (!prefix || !this.isMirrorable(url)) return url
     return `${prefix}${url}`
@@ -492,6 +525,24 @@ export class ConfiguredUpdateService implements PluginUpdateService {
         ]
       })
       .sort((a, b) => (a.apkVersionCode ?? 0) - (b.apkVersionCode ?? 0))
+    return sorted[sorted.length - 1]
+  }
+
+  private getHarmonyShellUpdateCandidate(
+    candidates: readonly UpdateCandidate[],
+    installedBuild: number
+  ): UpdateCandidate | undefined {
+    const sorted = candidates
+      .filter(
+        (candidate) =>
+          typeof candidate.minHarmonyVersionCode === "number" &&
+          Number.isInteger(candidate.minHarmonyVersionCode) &&
+          candidate.minHarmonyVersionCode > installedBuild
+      )
+      .sort((a, b) => {
+        const codeDiff = (a.minHarmonyVersionCode ?? 0) - (b.minHarmonyVersionCode ?? 0)
+        return codeDiff !== 0 ? codeDiff : compare(a.normalizedVersion, b.normalizedVersion)
+      })
     return sorted[sorted.length - 1]
   }
 

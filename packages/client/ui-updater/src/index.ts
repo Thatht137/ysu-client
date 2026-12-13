@@ -100,7 +100,7 @@ export const updaterPlugin = definePlugin<
     providerIndependent: true,
     entry: "index.js",
     inject: ["slots", "i18n", "storage", "native"],
-    description: "Android APK/OTA 更新、Web PWA Service Worker 更新与连接镜像控制",
+    description: "原生壳/OTA 更新、Web PWA Service Worker 更新与连接镜像控制",
   },
   inject: ["slots", "i18n", "storage", "native"] as const,
   optionalInject: ["packageRuntime"] as const,
@@ -199,7 +199,7 @@ export const updaterPlugin = definePlugin<
           })
           .then((info) => {
             if (disposed) return
-            if (info.available || info.apkUpdateAvailable) {
+            if (info.available || info.apkUpdateAvailable || info.shellUpdateRequired) {
               runtimeStore.actions.presentUpdate(info)
             }
           })

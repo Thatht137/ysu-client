@@ -31,6 +31,7 @@ jobs:
       apk_version_code: ${{ steps.versions.outputs.apk_version_code }}
       apk_armv7_version_code: ${{ steps.versions.outputs.apk_armv7_version_code }}
       apk_arm64_version_code: ${{ steps.versions.outputs.apk_arm64_version_code }}
+      harmony_version_code: ${{ steps.versions.outputs.harmony_version_code }}
       web_checksum: ${{ steps.checksums.outputs.web_checksum }}
       apk_checksum: ${{ steps.checksums.outputs.apk_checksum }}
       apk_armv7_checksum: ${{ steps.checksums.outputs.apk_armv7_checksum }}
@@ -99,6 +100,21 @@ jobs:
           NODE
           )
           read -r APK_VERSION_NAME APK_VERSION_CODE APK_ARMV7_VERSION_CODE APK_ARM64_VERSION_CODE < <(cd android && ./gradlew -q :app:printReleaseVersion)
+          HARMONY_VERSION_CODE=$(node - <<'NODE'
+          const fs = require('fs');
+          const raw = fs.readFileSync('harmony/AppScope/app.json5', 'utf8');
+          const normalized = raw
+            .replace(/\/\*[\s\S]*?\*\//g, '')
+            .replace(/^\s*\/\/.*$/gm, '')
+            .replace(/,\s*([}\]])/g, '$1');
+          const code = JSON.parse(normalized)?.app?.versionCode;
+          if (!Number.isInteger(code) || code <= 0) {
+            console.error(`Invalid Harmony versionCode in harmony/AppScope/app.json5: ${code}`);
+            process.exit(1);
+          }
+          process.stdout.write(String(code));
+          NODE
+          )
           {
             echo "VERSION=$VERSION"
             echo "CHANNEL=$CHANNEL"
@@ -106,6 +122,7 @@ jobs:
             echo "APK_VERSION_CODE=$APK_VERSION_CODE"
             echo "APK_ARMV7_VERSION_CODE=$APK_ARMV7_VERSION_CODE"
             echo "APK_ARM64_VERSION_CODE=$APK_ARM64_VERSION_CODE"
+            echo "HARMONY_VERSION_CODE=$HARMONY_VERSION_CODE"
           } >> "$GITHUB_ENV"
           {
             echo "version=$VERSION"
@@ -114,8 +131,9 @@ jobs:
             echo "apk_version_code=$APK_VERSION_CODE"
             echo "apk_armv7_version_code=$APK_ARMV7_VERSION_CODE"
             echo "apk_arm64_version_code=$APK_ARM64_VERSION_CODE"
+            echo "harmony_version_code=$HARMONY_VERSION_CODE"
           } >> "$GITHUB_OUTPUT"
-          echo "Web version: $VERSION ($CHANNEL) / Android: $APK_VERSION_NAME (universal=$APK_VERSION_CODE, armv7=$APK_ARMV7_VERSION_CODE, arm64=$APK_ARM64_VERSION_CODE)"
+          echo "Web version: $VERSION ($CHANNEL) / Android: $APK_VERSION_NAME (universal=$APK_VERSION_CODE, armv7=$APK_ARMV7_VERSION_CODE, arm64=$APK_ARM64_VERSION_CODE) / Harmony: $HARMONY_VERSION_CODE"
 
       - name: Decode keystore
         env:
@@ -249,6 +267,7 @@ jobs:
       APK_VERSION_CODE: ${{ needs.build.outputs.apk_version_code }}
       APK_ARMV7_VERSION_CODE: ${{ needs.build.outputs.apk_armv7_version_code }}
       APK_ARM64_VERSION_CODE: ${{ needs.build.outputs.apk_arm64_version_code }}
+      HARMONY_VERSION_CODE: ${{ needs.build.outputs.harmony_version_code }}
       WEB_CHECKSUM: ${{ needs.build.outputs.web_checksum }}
       APK_CHECKSUM: ${{ needs.build.outputs.apk_checksum }}
       APK_ARMV7_CHECKSUM: ${{ needs.build.outputs.apk_armv7_checksum }}
@@ -276,6 +295,7 @@ jobs:
           APK_URL="${RELEASE_BASE_URL}/app-release-${VERSION}-universal.apk"
           APK_ARMV7_URL="${RELEASE_BASE_URL}/app-release-${VERSION}-armeabi-v7a.apk"
           APK_ARM64_URL="${RELEASE_BASE_URL}/app-release-${VERSION}-arm64-v8a.apk"
+          RELEASE_PAGE_URL="https://github.com/${REPO}/releases/tag/${TAG}"
 
           jq -n \
             --arg channel "$CHANNEL" \
@@ -288,10 +308,12 @@ jobs:
             --arg apkArmv7Checksum "$APK_ARMV7_CHECKSUM" \
             --arg apkArm64DownloadUrl "$APK_ARM64_URL" \
             --arg apkArm64Checksum "$APK_ARM64_CHECKSUM" \
+            --arg releaseUrl "$RELEASE_PAGE_URL" \
             --arg body "$BODY" \
             --argjson apkVersionCode "$APK_VERSION_CODE" \
             --argjson apkArmv7VersionCode "$APK_ARMV7_VERSION_CODE" \
             --argjson apkArm64VersionCode "$APK_ARM64_VERSION_CODE" \
+            --argjson minHarmonyVersionCode "$HARMONY_VERSION_CODE" \
             '{
               channel: $channel,
               webVersion: $webVersion,
@@ -299,6 +321,8 @@ jobs:
               webChecksum: $webChecksum,
               apkVersionCode: $apkVersionCode,
               minApkVersionCode: $apkVersionCode,
+              minHarmonyVersionCode: $minHarmonyVersionCode,
+              releaseUrl: $releaseUrl,
               apkDownloadUrl: $apkDownloadUrl,
               apkChecksum: $apkChecksum,
               apkVariants: {

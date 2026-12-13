@@ -47,7 +47,7 @@
 
 ## 发布步骤
 
-1. 按需更新独立管理的版本号：Web 版本修改 `package.json`；只有 Android 壳自身发生变化时，才修改 `android/app/build.gradle` 的 `versionName` / `versionCode`。双方版本互不联动，发布 Web 或 OTA 不要机械递增 Android 壳版本。无论双方是否有更新，Release Actions 都按当前 tag 全量构建 Web 与 APK 产物。
+1. 按需更新独立管理的版本号：Web 版本修改 `package.json`；只有 Android 壳自身发生变化时，才修改 `android/app/build.gradle` 的 `versionName` / `versionCode`；只有鸿蒙原生壳自身发生变化时，才修改 `harmony/AppScope/app.json5` 的 `versionName` / `versionCode`。三方版本互不联动，发布 Web 或 OTA 不要机械递增原生壳版本。无论各方是否有更新，Release Actions 都会按当前 tag 全量构建 Web 与 APK 产物，并自动读取 `harmony/AppScope/app.json5` 的 `versionCode` 同步为 `/api/version` 的 `minHarmonyVersionCode`。
 2. 运行 `pnpm run typecheck`。
 3. 运行 `./scripts/release.sh`：预检（stable 必须来自 `main`、工作区干净、提交已推送、tag 不存在）→ 创建草稿 → 编辑 notes → 发布。
 4. 用 `gh run watch` 等待 `.github/workflows/release.yml` 完成。
@@ -62,7 +62,7 @@
 
 ## HarmonyOS NEXT 测试包分发（本地构建）
 
-- **版本号**：鸿蒙壳版本号独立维护于 `harmony/AppScope/app.json5`（`versionCode` / `versionName`），仅在鸿蒙原生壳发生变更时递增；Web 与插件更新可通过内置的 `native.ota@1` 直接热更新，无需重签重装。
+- **版本号与升级门控**：鸿蒙壳版本号独立维护于 `harmony/AppScope/app.json5`（`versionCode` / `versionName`，建议按单调递增的整数或 `major*1000000 + minor*10000 + patch*100` 编码），仅在鸿蒙原生壳发生变更时递增；`release.yml` 会自动将该 `versionCode` 同步为 `/api/version` 的 `minHarmonyVersionCode` 与 `releaseUrl`。未改壳时，Web 与插件更新可通过内置的 `native.ota@1` 直接热更新；一旦递增了鸿蒙壳 `versionCode`，旧壳检查更新时会自动拦截 OTA 并引导用户前往对应 GitHub Release 页自签或重新构建安装。
 - **构建与上传**：本机装有 DevEco Studio / `hvigorw` 与 `gh` 时，执行：
   ```bash
   scripts/release-harmony.sh           # 仅在本地产出 app-harmony-<version>-unsigned.hap 并打印 SHA-256

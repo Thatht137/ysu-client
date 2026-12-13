@@ -92,6 +92,8 @@ describe("EdgeOne /api/version Edge Function", () => {
           webDownloadUrl: "https://github.com/Youwenqwq/orahako/releases/download/v0.16.0/dist.zip",
           webChecksum: WEB_SHA,
           apkVersionCode: 10600990,
+          minHarmonyVersionCode: 1000000,
+          releaseUrl: "https://github.com/Youwenqwq/orahako/releases/tag/v0.16.0",
           apkDownloadUrl:
             "https://github.com/Youwenqwq/orahako/releases/download/v0.16.0/app-release-0.16.0-universal.apk",
           apkChecksum: APK_SHA,
@@ -158,6 +160,8 @@ describe("EdgeOne /api/version Edge Function", () => {
       webChecksum: WEB_SHA,
       apkVersionCode: 10600990,
       minApkVersionCode: 10600990,
+      minHarmonyVersionCode: 1000000,
+      releaseUrl: "https://github.com/Youwenqwq/orahako/releases/tag/v0.16.0",
       apkDownloadUrl:
         "https://github.com/Youwenqwq/orahako/releases/download/v0.16.0/app-release-0.16.0-universal.apk",
       apkChecksum: APK_SHA,
@@ -170,6 +174,8 @@ describe("EdgeOne /api/version Edge Function", () => {
           webChecksum: WEB_SHA,
           apkVersionCode: 10600990,
           minApkVersionCode: 10600990,
+          minHarmonyVersionCode: 1000000,
+          releaseUrl: "https://github.com/Youwenqwq/orahako/releases/tag/v0.16.0",
           apkDownloadUrl:
             "https://github.com/Youwenqwq/orahako/releases/download/v0.16.0/app-release-0.16.0-universal.apk",
           apkChecksum: APK_SHA,
@@ -288,6 +294,8 @@ describe("EdgeOne /api/version Edge Function", () => {
           webDownloadUrl: "https://downloads.example.test/dist.zip",
           webChecksum: WEB_SHA,
           apkVersionCode: 10600990,
+          minHarmonyVersionCode: 1000000,
+          releaseUrl: "https://github.com/Youwenqwq/orahako/releases/tag/v0.16.0",
           apkDownloadUrl: "https://downloads.example.test/app-universal.apk",
           apkChecksum: APK_SHA,
           apkVariants: {
@@ -313,6 +321,8 @@ describe("EdgeOne /api/version Edge Function", () => {
           webDownloadUrl: "https://downloads.example.test/dist.zip",
           webChecksum: WEB_SHA,
           apkVersionCode: 10600990,
+          minHarmonyVersionCode: 1000000,
+          releaseUrl: "https://github.com/Youwenqwq/orahako/releases/tag/v0.16.0",
           apkDownloadUrl: "https://downloads.example.test/app-universal.apk",
           apkChecksum: APK_SHA,
           apkVariants: {
@@ -327,6 +337,45 @@ describe("EdgeOne /api/version Edge Function", () => {
       env,
     })
     expect(incompleteVariant.status).toBe(400)
+
+    const invalidHarmonyCode = await putVersion({
+      request: new Request("https://orahako.welain.com/api/version", {
+        method: "PUT",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${releaseToken}`,
+        },
+        body: JSON.stringify({
+          channel: "beta",
+          webVersion: "0.17.0-beta.1",
+          webDownloadUrl: "https://downloads.example.test/dist.zip",
+          webChecksum: WEB_SHA,
+          minHarmonyVersionCode: 0,
+        }),
+      }),
+      env,
+    })
+    expect(invalidHarmonyCode.status).toBe(400)
+
+    const invalidReleaseUrl = await putVersion({
+      request: new Request("https://orahako.welain.com/api/version", {
+        method: "PUT",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${releaseToken}`,
+        },
+        body: JSON.stringify({
+          channel: "beta",
+          webVersion: "0.17.0-beta.1",
+          webDownloadUrl: "https://downloads.example.test/dist.zip",
+          webChecksum: WEB_SHA,
+          minHarmonyVersionCode: 1000100,
+          releaseUrl: "http://insecure.example.test/release",
+        }),
+      }),
+      env,
+    })
+    expect(invalidReleaseUrl.status).toBe(400)
   })
 })
 

@@ -42,6 +42,9 @@ export const updaterDictionary = defineDictionary({
     apkDownload: "下载安装包",
     newVersionTitle: "发现新版本 v{version}",
     apkNewVersionTitle: "发现新版本 v{version}（需重新安装）",
+    shellUpdateNotice:
+      "当前原生壳版本过低，无法直接热更新。请前往发布页下载未签名安装包自签，或拉取源码重新构建安装。",
+    viewRelease: "前往发布页",
     install: "立即安装",
     installing: "安装中...",
     skip: "稍后提醒",
@@ -97,6 +100,9 @@ export const updaterDictionary = defineDictionary({
     apkDownload: "Download APK",
     newVersionTitle: "New version v{version} available",
     apkNewVersionTitle: "New version v{version} available (reinstall required)",
+    shellUpdateNotice:
+      "Your native shell is outdated for over-the-air updates. Visit the release page to self-sign an unsigned package or rebuild and reinstall from source.",
+    viewRelease: "View Release",
     install: "Install Now",
     installing: "Installing...",
     skip: "Remind me later",

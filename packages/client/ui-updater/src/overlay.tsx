@@ -46,9 +46,10 @@ export const UpdaterOverlay: SlotComponent<UpdaterOverlayProps> = (props) => {
   const [applyingPwa, setApplyingPwa] = useState(false)
 
   const isApk = updateInfo?.apkUpdateAvailable ?? false
-  const isWebBundle = !isApk && (updateInfo?.available ?? false)
+  const isShellUpdate = !isApk && (updateInfo?.shellUpdateRequired ?? false)
+  const isWebBundle = !isApk && !isShellUpdate && (updateInfo?.available ?? false)
   const isBusy = phase === "downloading" || phase === "installing"
-  const canShowDialog = showDialog && updateInfo !== null && (isApk || isWebBundle)
+  const canShowDialog = showDialog && updateInfo !== null && (isApk || isShellUpdate || isWebBundle)
 
   const handleClose = useCallback(() => {
     actions.setShowDialog(false)
@@ -103,9 +104,10 @@ export const UpdaterOverlay: SlotComponent<UpdaterOverlayProps> = (props) => {
     }
   }
 
-  const title = isApk
-    ? t("apkNewVersionTitle", { version: updateInfo?.version ?? "" })
-    : t("newVersionTitle", { version: updateInfo?.version ?? "" })
+  const title =
+    isApk || isShellUpdate
+      ? t("apkNewVersionTitle", { version: updateInfo?.version ?? "" })
+      : t("newVersionTitle", { version: updateInfo?.version ?? "" })
 
   const primaryLabel =
     phase === "downloaded"
@@ -176,6 +178,11 @@ export const UpdaterOverlay: SlotComponent<UpdaterOverlayProps> = (props) => {
               <p className="text-sm text-destructive">{errorMsg}</p>
             ) : (
               <div className="max-w-full min-w-0 space-y-2 overflow-x-clip text-sm wrap-anywhere">
+                {isShellUpdate && (
+                  <p className="rounded-lg bg-muted/60 px-3 py-2 text-xs leading-relaxed text-muted-foreground">
+                    {t("shellUpdateNotice")}
+                  </p>
+                )}
                 {updateInfo?.body ? (
                   <Suspense fallback={<p className="whitespace-pre-wrap">{updateInfo.body}</p>}>
                     <LazyMarkdown components={markdownComponents}>{updateInfo.body}</LazyMarkdown>
@@ -188,14 +195,38 @@ export const UpdaterOverlay: SlotComponent<UpdaterOverlayProps> = (props) => {
           </div>
 
           <DialogFooter>
-            {!isBusy && (
-              <Button variant="outline" onClick={handleClose}>
-                {phase === "downloaded" ? t("cancel") : t("skip")}
-              </Button>
+            {isShellUpdate ? (
+              updateInfo?.releaseUrl ? (
+                <>
+                  <Button variant="outline" onClick={handleClose}>
+                    {t("skip")}
+                  </Button>
+                  <Button asChild>
+                    <a
+                      href={updateInfo.releaseUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={handleClose}
+                    >
+                      {t("viewRelease")}
+                    </a>
+                  </Button>
+                </>
+              ) : (
+                <Button onClick={handleClose}>{t("ok")}</Button>
+              )
+            ) : (
+              <>
+                {!isBusy && (
+                  <Button variant="outline" onClick={handleClose}>
+                    {phase === "downloaded" ? t("cancel") : t("skip")}
+                  </Button>
+                )}
+                <Button onClick={() => void primaryAction()} disabled={isBusy}>
+                  {primaryLabel}
+                </Button>
+              </>
             )}
-            <Button onClick={() => void primaryAction()} disabled={isBusy}>
-              {primaryLabel}
-            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

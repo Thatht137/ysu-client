@@ -24,6 +24,8 @@ export interface UpdateManifestEntry {
   readonly apkChecksum?: string
   readonly apkVariants?: Partial<Record<"arm64-v8a" | "armeabi-v7a", UpdateApkVariant>>
   readonly minApkVersionCode?: number
+  readonly minHarmonyVersionCode?: number
+  readonly releaseUrl?: string
   readonly body?: string
 }
 
@@ -40,6 +42,8 @@ export interface UpdateInfo {
   readonly apkUpdateAvailable: boolean
   readonly apkDownloadUrl: string
   readonly apkChecksum: string
+  readonly shellUpdateRequired: boolean
+  readonly releaseUrl: string
 }
 
 export interface UpdateCheckOptions {

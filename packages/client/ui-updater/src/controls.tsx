@@ -164,7 +164,7 @@ export const UpdaterAboutSection: SlotComponent<UpdaterAboutSectionProps> = (pro
         mirror,
         channel,
       })
-      if (info.available || info.apkUpdateAvailable) {
+      if (info.available || info.apkUpdateAvailable || info.shellUpdateRequired) {
         blurActiveElement()
         onPresentUpdate(info)
         setCheckPhase("idle")
