@@ -5,8 +5,8 @@ import {
   createObservableSource,
   isAppVersionCompatible,
   getHostPlatform,
-  getNativeHostBridge,
   isLazyDefinedPlugin,
+  resolveCompositionNativeCapabilities,
   resolveMarketUrls,
   selectCompatibleRelease,
   validatePluginManifest,
@@ -376,7 +376,7 @@ export class PluginHost {
         marketBaseUrl: string
       ) => this.applyPluginBundle(pluginIds, index, marketBaseUrl),
       assetUrl: (pluginId: string, path: string) => this.external.get(pluginId)?.assets.get(path),
-      nativeCapabilities: () => this.composition.nativeCapabilities ?? [],
+      nativeCapabilities: () => this.effectiveNativeCapabilities(),
       installPackage: (input: Uint8Array | ArrayBuffer | Blob) => this.install(input),
       uninstall: (id: string) => this.uninstall(id),
       listInstalled: () => this.packages.list(),
@@ -492,8 +492,9 @@ export class PluginHost {
     if (expectedSha256) await verifyPackageHash(input, expectedSha256)
     const bytes = await packageInputBytes(input)
     const manifest = parsePluginPackage(bytes).manifest
+    const availableCapabilities = this.effectiveNativeCapabilities()
     const missingNativeCapabilities = (manifest.nativeCapabilities ?? []).filter(
-      (capability) => !(this.composition.nativeCapabilities ?? []).includes(capability)
+      (capability) => !availableCapabilities.includes(capability)
     )
     if (missingNativeCapabilities.length > 0) {
       throw new Error(
@@ -868,12 +869,24 @@ export class PluginHost {
     return native.capabilities.list().map((capability) => `${capability.id}@${capability.version}`)
   }
 
+  private expectedNativeCapabilities(): readonly string[] {
+    return resolveCompositionNativeCapabilities(
+      this.composition.nativeCapabilities,
+      getHostPlatform()
+    )
+  }
+
+  private effectiveNativeCapabilities(): readonly string[] {
+    const native = this.runtime.context.get("native") as PluginNativeService | undefined
+    if (native?.isNative) return this.availableNativeCapabilities()
+    return this.expectedNativeCapabilities()
+  }
+
   private validateNativeCapabilityProfile(): void {
     const native = this.runtime.context.get("native") as PluginNativeService | undefined
     if (!native?.isNative) return
-    if (getNativeHostBridge().strictCapabilityProfile === false) return
     const available = new Set(this.availableNativeCapabilities())
-    const missing = (this.composition.nativeCapabilities ?? []).filter(
+    const missing = this.expectedNativeCapabilities().filter(
       (capability) => !available.has(capability)
     )
     if (missing.length > 0) {
@@ -905,10 +918,7 @@ export class PluginHost {
       if (!manifest) {
         const plugin = index.plugins.find((entry) => entry.id === id)
         if (!plugin) throw new Error(`Plugin not found in market: ${id}`)
-        const bundleCapabilities =
-          getNativeHostBridge().strictCapabilityProfile === false
-            ? this.availableNativeCapabilities()
-            : (this.composition.nativeCapabilities ?? [])
+        const bundleCapabilities = this.effectiveNativeCapabilities()
         release = selectCompatibleRelease(plugin, this.appVersion, platform, bundleCapabilities)
         if (!release) {
           throw new Error(
@@ -952,7 +962,7 @@ export class PluginHost {
             plugin,
             this.appVersion,
             platform,
-            this.composition.nativeCapabilities ?? []
+            this.effectiveNativeCapabilities()
           )?.provides?.includes(service)
         )
         if (!marketProvider) throw new Error(`No provider for required service ${service}: ${id}`)

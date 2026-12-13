@@ -1,15 +1,20 @@
 import { defineBundle } from "@orahako/sdk"
 
+const ACADEMIC_NATIVE_CAPABILITIES = [
+  "reminders.classes@1",
+  "calendar.sync@1",
+  "widgets.schedule@1",
+  "widgets.exam@1",
+  "native.geolocation@1",
+] as const
+
 export const academicBundle = defineBundle({
   id: "orahako.bundle.academic",
   defaults: { landing: "overview" },
-  nativeCapabilities: [
-    "reminders.classes@1",
-    "calendar.sync@1",
-    "widgets.schedule@1",
-    "widgets.exam@1",
-    "native.geolocation@1",
-  ],
+  nativeCapabilities: {
+    android: [...ACADEMIC_NATIVE_CAPABILITIES],
+    harmony: [...ACADEMIC_NATIVE_CAPABILITIES],
+  },
   plugins: [
     { id: "orahako.runtime.provider-registry", protected: true },
     { id: "orahako.runtime.session", protected: true },

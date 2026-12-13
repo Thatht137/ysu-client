@@ -1,20 +1,24 @@
 import { defineBundle } from "@orahako/sdk"
 
+const SHARED_PLATFORM_NATIVE_CAPABILITIES = [
+  "native.files@1",
+  "native.ota@1",
+  "native.webview@1",
+  "native.haptics@1",
+  "native.motion@1",
+  "native.media-playback@1",
+  "native.secure-storage@1",
+  "notifications.core@1",
+  "widgets.generic@1",
+] as const
+
 export const platformBundle = defineBundle({
   id: "orahako.bundle.platform",
   defaults: { shell: "orahako.shell:default" },
-  nativeCapabilities: [
-    "native.files@1",
-    "native.ota@1",
-    "native.webview@1",
-    "native.haptics@1",
-    "native.motion@1",
-    "native.media-playback@1",
-    "native.secure-storage@1",
-    "notifications.core@1",
-    "background.tasks@1",
-    "widgets.generic@1",
-  ],
+  nativeCapabilities: {
+    android: [...SHARED_PLATFORM_NATIVE_CAPABILITIES, "background.tasks@1"],
+    harmony: [...SHARED_PLATFORM_NATIVE_CAPABILITIES],
+  },
   plugins: [
     { id: "orahako.runtime.slots", protected: true },
     { id: "orahako.runtime.storage", protected: true },

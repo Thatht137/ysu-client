@@ -5,6 +5,7 @@ import * as SdkNamespace from "@orahako/sdk"
 import {
   definePlugin,
   PLUGIN_API_VERSION,
+  registerNativeHostBridge,
   type CompositionSource,
   type MarketplaceIndex,
   type PluginManifest,
@@ -832,6 +833,25 @@ describe("PluginHost boot, bundles, and recovery", () => {
       removeItem: (key: string) => void storage.delete(key),
     })
 
+    const createTestBridge = (platform: "android" | "harmony") => ({
+      platform,
+      isNative: true,
+      capabilities: {
+        getSupportedAbis: async () => ({ supportedAbis: [] }),
+        describe: async () => ({ capabilities: [] }),
+        acquire: async () => {
+          throw new Error("unavailable")
+        },
+        release: async () => ({ released: true }),
+        invoke: async <T>(): Promise<T> => {
+          throw new Error("unavailable")
+        },
+        addEventListener: async () => ({ remove: async () => {} }),
+      },
+    })
+
+    registerNativeHostBridge(createTestBridge("android"))
+
     const native = {
       isNative: true,
       capabilities: { list: () => [] },
@@ -843,27 +863,92 @@ describe("PluginHost boot, bundles, and recovery", () => {
         id: "test.safe-mode",
         version: 1,
         defaults: {},
-        nativeCapabilities: ["widgets.schedule@1"],
+        nativeCapabilities: { android: ["widgets.schedule@1"] },
         plugins: [],
       },
       plugins: [],
     }
 
-    const safeHost = new PluginHost(source, { platformModules: {} })
-    safeHost.runtime.context.set("native", native)
-    await safeHost.bootstrap()
-    expect(safeHost.recovery?.safeMode).toBe(true)
-    expect(safeHost.bootstrapError).toContain("not implemented")
-    expect(safeHost.runtime.context.get("pluginManager")).toBeDefined()
-    safeHost.dispose()
+    try {
+      const safeHost = new PluginHost(source, { platformModules: {} })
+      safeHost.runtime.context.set("native", native)
+      await safeHost.bootstrap()
+      expect(safeHost.recovery?.safeMode).toBe(true)
+      expect(safeHost.bootstrapError).toContain("not implemented")
+      expect(safeHost.runtime.context.get("pluginManager")).toBeDefined()
+      safeHost.dispose()
 
-    vi.unstubAllGlobals()
-    const normalHost = new PluginHost(source, { platformModules: {} })
-    normalHost.runtime.context.set("native", native)
-    await expect(normalHost.bootstrap()).rejects.toThrow(
-      "Composition native capabilities are not implemented"
-    )
-    normalHost.dispose()
+      vi.unstubAllGlobals()
+      const normalHost = new PluginHost(source, { platformModules: {} })
+      normalHost.runtime.context.set("native", native)
+      await expect(normalHost.bootstrap()).rejects.toThrow(
+        "Composition native capabilities are not implemented"
+      )
+      normalHost.dispose()
+    } finally {
+      registerNativeHostBridge(null)
+    }
+  })
+
+  it("validates native capabilities against the active host platform profile", async () => {
+    registerNativeHostBridge({
+      platform: "harmony",
+      isNative: true,
+      capabilities: {
+        getSupportedAbis: async () => ({ supportedAbis: [] }),
+        describe: async () => ({ capabilities: [] }),
+        acquire: async () => {
+          throw new Error("unavailable")
+        },
+        release: async () => ({ released: true }),
+        invoke: async <T>(): Promise<T> => {
+          throw new Error("unavailable")
+        },
+        addEventListener: async () => ({ remove: async () => {} }),
+      },
+    })
+
+    const source: CompositionSource = {
+      appVersion: "0.17.0",
+      appBuild: "harmony-profile-test",
+      composition: {
+        id: "test.harmony-profile",
+        version: 1,
+        defaults: {},
+        nativeCapabilities: {
+          android: ["native.files@1", "background.tasks@1"],
+          harmony: ["native.files@1"],
+        },
+        plugins: [],
+      },
+      plugins: [],
+    }
+
+    try {
+      const harmonyOkHost = new PluginHost(source, {
+        platformModules: {},
+        packages: new PluginPackageStore({ backend: createMemoryPackageBackend() }),
+      })
+      harmonyOkHost.runtime.context.set("native", {
+        isNative: true,
+        capabilities: { list: () => [{ id: "native.files", version: 1 }] },
+      } as unknown as PluginNativeService)
+      await harmonyOkHost.bootstrap()
+      expect(harmonyOkHost.bootstrapError).toBeUndefined()
+      harmonyOkHost.dispose()
+
+      const harmonyMissingHost = new PluginHost(source, { platformModules: {} })
+      harmonyMissingHost.runtime.context.set("native", {
+        isNative: true,
+        capabilities: { list: () => [] },
+      } as unknown as PluginNativeService)
+      await expect(harmonyMissingHost.bootstrap()).rejects.toThrow(
+        "Composition native capabilities are not implemented: native.files@1"
+      )
+      harmonyMissingHost.dispose()
+    } finally {
+      registerNativeHostBridge(null)
+    }
   })
 
   it("publishes shared preference snapshots only for shell, theme, and startup writes", () => {

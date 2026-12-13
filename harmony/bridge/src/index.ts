@@ -300,7 +300,6 @@ export function createHarmonyHostBridge(): NativeHostBridge {
     platform: "harmony",
     isNative: true,
     platformLabel: "HarmonyOS",
-    strictCapabilityProfile: false,
     capabilities: {
       getSupportedAbis: async () =>
         parseJson<{ supportedAbis: string[] }>(await invokeRaw("getSupportedAbis")),

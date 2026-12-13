@@ -387,7 +387,10 @@ describe("defineBundle, composeBundles, composeApplication", () => {
   const bundlePlatform = defineBundle({
     id: "bundle-platform",
     defaults: { shell: "orahako.shell:default" },
-    nativeCapabilities: ["native.files@1", "widgets.generic@1"],
+    nativeCapabilities: {
+      android: ["native.files@1", "widgets.generic@1", "background.tasks@1"],
+      harmony: ["native.files@1", "widgets.generic@1"],
+    },
     plugins: [
       { id: "orahako.runtime.ui", protected: true },
       { id: "orahako.runtime.session", config: { defaultSchoolId: "none" }, protected: true },
@@ -398,7 +401,10 @@ describe("defineBundle, composeBundles, composeApplication", () => {
   const bundleAcademic = defineBundle({
     id: "bundle-academic",
     defaults: { landing: "overview" },
-    nativeCapabilities: ["widgets.generic@1", "academic.polling@1"],
+    nativeCapabilities: {
+      android: ["widgets.generic@1", "academic.polling@1"],
+      harmony: ["widgets.generic@1", "academic.polling@1"],
+    },
     plugins: [{ id: "orahako.overview" }, { id: "orahako.schedule" }],
   })
 
@@ -432,11 +438,10 @@ describe("defineBundle, composeBundles, composeApplication", () => {
       landing: "schedule",
       schoolId: "ysu",
     })
-    expect(composed.nativeCapabilities).toEqual([
-      "native.files@1",
-      "widgets.generic@1",
-      "academic.polling@1",
-    ])
+    expect(composed.nativeCapabilities).toEqual({
+      android: ["native.files@1", "widgets.generic@1", "background.tasks@1", "academic.polling@1"],
+      harmony: ["native.files@1", "widgets.generic@1", "academic.polling@1"],
+    })
     expect(composed.market).toEqual({ indexUrl: "https://market.orahako.example/plugins.json" })
     expect(composed.plugins.map((p) => p.id)).toEqual([
       "orahako.runtime.ui",
