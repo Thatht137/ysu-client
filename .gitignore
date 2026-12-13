@@ -105,6 +105,9 @@ skills-lock.json
 *.jks
 /gradle.properties
 
+# HarmonyOS local signing artifacts
+harmony/.sign/
+
 # Website build artifacts
 website/node_modules/
 website/dist/
