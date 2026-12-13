@@ -274,6 +274,7 @@ const SCHEDULE_INJECT = [
 ] as const
 
 const SCHEDULE_OPTIONAL_INJECT = [
+  "http",
   "provider",
   "session",
   "query",
@@ -315,6 +316,7 @@ export const schedulePlugin = definePlugin({
       router,
       i18n,
       storage,
+      http,
       provider,
       session,
       query,
@@ -834,12 +836,40 @@ export const schedulePlugin = definePlugin({
     }
 
     const calendarFeedEndpoint = normalizeEndpoint(config.calendarFeedEndpoint)
+    const webcalFetch: typeof fetch | undefined = http
+      ? async (input: RequestInfo | URL, init?: RequestInit) => {
+          const url =
+            typeof input === "string" ? input : input instanceof URL ? input.href : input.url
+          const method = (init?.method ?? "GET").toUpperCase()
+          const headers: Record<string, string> = {}
+          if (init?.headers) {
+            for (const [key, value] of new Headers(init.headers).entries()) {
+              headers[key] = value
+            }
+          }
+          const body = typeof init?.body === "string" ? init.body : undefined
+          const response = await http.send({
+            method: method as "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "HEAD",
+            url,
+            headers,
+            body,
+            redirect: "follow",
+            transport: "direct",
+          })
+          return {
+            ok: response.status >= 200 && response.status < 300,
+            status: response.status,
+            text: () => response.text(),
+          } as Response
+        }
+      : undefined
 
     const webcalController = calendarFeedEndpoint
       ? new WebcalFeedSyncController({
           endpoint: calendarFeedEndpoint,
           settingsStore,
           isAllowed: isCloudHostingEnabled,
+          fetchImpl: webcalFetch,
           hydratedSources: [patchesStore.hydrated, customizationsStore.hydrated],
           dataSources: [
             defaultScheduleSource,

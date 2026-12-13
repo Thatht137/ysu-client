@@ -575,6 +575,7 @@ describe("@orahako/plugin-schedule export discipline & manifest", () => {
       "assets",
     ])
     expect(schedulePlugin.optionalInject).toEqual([
+      "http",
       "provider",
       "session",
       "query",
