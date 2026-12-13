@@ -35,6 +35,7 @@
 !/android/settings.gradle
 !/android/gradle.properties
 !/android/capacitor.settings.gradle
+!/android/bridge/
 !/android/app/
 /android/app/*
 !/android/app/build.gradle
@@ -47,6 +48,7 @@
 !/android/app/src/test/
 !/android/app/src/androidTest/
 /android/app/src/main/assets/public/
+/android/app/src/main/assets/orahako-host-bridge.js
 
 # Native capability modules: the auditable composition list, the generic core,
 # the bundled composition provider and the selected companions.

@@ -85,6 +85,7 @@ export default defineConfig({
     environment: "node",
     execArgv,
     include: [
+      "android/bridge/tests/**/*.test.ts",
       "app/**/*.test.ts",
       "packages/**/*.test.ts",
       "packages/*/*/tests/**/*.test.ts",

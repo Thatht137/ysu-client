@@ -132,6 +132,7 @@ dependencies {
     implementation "androidx.appcompat:appcompat:${rootProject.ext.androidxAppCompatVersion}"
     implementation "androidx.coordinatorlayout:coordinatorlayout:${rootProject.ext.androidxCoordinatorLayoutVersion}"
     implementation "androidx.core:core-splashscreen:${rootProject.ext.coreSplashScreenVersion}"
+    implementation "androidx.webkit:webkit:${rootProject.ext.androidxWebkitVersion}"
     implementation "com.google.android.material:material:${rootProject.ext.materialVersion}"
     implementation project(':capacitor-android')
     // Native capability modules. The app mounts the generic core and the
@@ -148,6 +149,19 @@ dependencies {
 }
 
 apply from: 'capacitor.build.gradle'
+
+def repositoryRoot = project.rootDir.parentFile
+def hostBridgeAsset = file('src/main/assets/orahako-host-bridge.js')
+tasks.register('buildAndroidHostBridge', Exec) {
+    group = 'build'
+    description = 'Bundles the document-start Capacitor native host bridge.'
+    workingDir repositoryRoot
+    commandLine 'pnpm', 'run', 'build:android-bridge'
+    inputs.dir(new File(repositoryRoot, 'android/bridge/src'))
+    inputs.file(new File(repositoryRoot, 'scripts/build-android-bridge.ts'))
+    inputs.file(new File(repositoryRoot, 'package.json'))
+    outputs.file(hostBridgeAsset)
+}
 
 // Deterministic build failure for a missing or empty native composition.
 // This complements the runtime provider loader, which fails loudly too.
@@ -241,7 +255,7 @@ tasks.register('verifyNativeComposition') {
 }
 
 tasks.named('preBuild').configure {
-    dependsOn tasks.named('verifyNativeComposition')
+    dependsOn tasks.named('verifyNativeComposition'), tasks.named('buildAndroidHostBridge')
 }
 
 tasks.register('printReleaseVersion') {
