@@ -47,6 +47,17 @@ describe("verifyArchitecture", () => {
     expect(violations).toHaveLength(2)
   })
 
+  it("rejects static and dynamic Capacitor imports", async () => {
+    const root = await createFixture(`
+      import { Capacitor } from "@capacitor/core"
+      export const fixture = () => import("@capacitor/app").then(() => Capacitor.isNativePlatform())
+    `)
+
+    const result = verifyArchitecture(root)
+    const violations = result.diagnostics.filter(({ rule }) => rule === "forbidden-import")
+    expect(violations).toHaveLength(2)
+  })
+
   it("detects scoped plugin context access in display TSX", async () => {
     const root = await createFixture(`
       import type { Context } from "@orahako/sdk"

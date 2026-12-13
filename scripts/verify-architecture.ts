@@ -390,7 +390,17 @@ function verifySource(
     if (reference) {
       const { literal, typeOnly } = reference
       const specifier = literal.text
-      if (specifier.startsWith("@/") || specifier === "next" || specifier.startsWith("next/")) {
+      if (specifier.startsWith("@capacitor/")) {
+        report(
+          "forbidden-import",
+          `Do not import ${JSON.stringify(specifier)}; use the SDK native host bridge instead.`,
+          literal
+        )
+      } else if (
+        specifier.startsWith("@/") ||
+        specifier === "next" ||
+        specifier.startsWith("next/")
+      ) {
         report(
           "forbidden-import",
           `Replace ${JSON.stringify(specifier)} with a v3 package or local relative import.`,
@@ -565,11 +575,27 @@ export function verifyArchitecture(root: string) {
     }
   }
 
+  sourceFiles(path.join(root, "app"), files)
+
   const program = ts.createProgram(files, { noResolve: true, noLib: true, types: [] })
   const checker = program.getTypeChecker()
   for (const source of program.getSourceFiles()) {
     const pkg = containingPackage(source.fileName, packages)
-    if (!pkg) continue
+    if (!pkg) {
+      function visitAppImport(node: ts.Node): void {
+        const reference = moduleReference(node, checker)
+        if (reference?.literal.text.startsWith("@capacitor/")) {
+          reporter(path.relative(root, source.fileName))(
+            "forbidden-import",
+            `Do not import ${JSON.stringify(reference.literal.text)}; use the SDK native host bridge instead.`,
+            reference.literal
+          )
+        }
+        ts.forEachChild(node, visitAppImport)
+      }
+      visitAppImport(source)
+      continue
+    }
     const relative = path.relative(root, source.fileName)
     verifySource(
       source,
