@@ -88,7 +88,7 @@ export function ResponsiveModalContent({
   }
   return (
     <DialogContent
-      className={className}
+      className={cn("flex max-h-[calc(100%-2rem)] flex-col overflow-hidden", className)}
       showCloseButton={showCloseButton}
       closeLabel={closeLabel}
       {...props}
@@ -112,7 +112,7 @@ export function ResponsiveModalHeader({
     )
   }
   return (
-    <DialogHeader className={className} {...props}>
+    <DialogHeader className={cn("shrink-0", className)} {...props}>
       {children}
     </DialogHeader>
   )
@@ -188,7 +188,7 @@ export function ResponsiveModalFooter({
   }
   return (
     <DialogFooter
-      className={className}
+      className={cn("shrink-0", className)}
       showCloseButton={showCloseButton}
       closeLabel={closeLabel}
       {...props}
@@ -226,7 +226,7 @@ export function ResponsiveModalBody({
   return (
     <div
       className={cn(
-        "-mx-4 [scrollbar-width:none] px-4 py-0.5 [&::-webkit-scrollbar]:hidden",
+        "-mx-4 min-h-0 flex-1 [scrollbar-width:none] overflow-y-auto px-4 py-0.5 [&::-webkit-scrollbar]:hidden",
         className
       )}
       {...props}
