@@ -1,4 +1,3 @@
-import type { PluginListenerHandle } from "@capacitor/core"
 import {
   createObservableSource,
   definePlugin,
@@ -18,6 +17,7 @@ import {
   type MediaPlaybackSessionOptions,
   type MediaPlaybackSnapshot,
   type MediaPlaybackTrackSpec,
+  type NativeBridgeListenerHandle,
   type PluginMediaPlaybackService,
   type PluginNativeService,
 } from "@orahako/sdk"
@@ -64,8 +64,8 @@ export function createMediaPlaybackService(
   let activeSession: SessionRecord | null = null
   let disposed = false
   let leaseRelease: (() => Promise<void>) | null = null
-  let actionHandle: PluginListenerHandle | null = null
-  let stateHandle: PluginListenerHandle | null = null
+  let actionHandle: NativeBridgeListenerHandle | null = null
+  let stateHandle: NativeBridgeListenerHandle | null = null
   let queue: Promise<unknown> = Promise.resolve()
 
   const isServiceAvailable = () => !disposed && hasMediaPlaybackCapability(native)

@@ -1,7 +1,7 @@
 import { Globe } from "lucide-react"
 import {
   definePlugin,
-  isCapacitor,
+  isNativeHost,
   PLUGIN_API_VERSION,
   ProxyTransportError,
   type HttpResponse,
@@ -211,8 +211,8 @@ export const edgeProxyPlugin = definePlugin({
 
     ctx.on("http/request", async (req) => {
       // Proxy configuration applies strictly to proxied Web requests.
-      // Native Capacitor builds and `transport: "direct"` bypass the proxy.
-      if (isCapacitor() || req.transport === "direct") return undefined
+      // Native host builds and `transport: "direct"` bypass the proxy.
+      if (isNativeHost() || req.transport === "direct") return undefined
       await hydrationBarrier.wait()
 
       const snapshot = storeInstance.source.getSnapshot()
@@ -237,7 +237,7 @@ export const edgeProxyPlugin = definePlugin({
     })
 
     ctx.on("http/response", async (resp, req) => {
-      if (isCapacitor() || req.transport === "direct" || !resp.proxyError) return undefined
+      if (isNativeHost() || req.transport === "direct" || !resp.proxyError) return undefined
       if (resp.status === 401 || resp.status === 403) {
         try {
           const detail = await resp.text()

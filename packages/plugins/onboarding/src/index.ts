@@ -24,6 +24,7 @@ import {
   OnboardingWizard,
   onboardingWizardChildren,
   type OnboardingSchoolChoice,
+  type OnboardingWizardInject,
 } from "./wizard"
 
 export const ONBOARDING_PLUGIN_ID = "orahako.onboarding"
@@ -310,7 +311,7 @@ export const onboardingPlugin = definePlugin({
           dictionary: onboardingDictionary,
           children: onboardingWizardChildren,
           store,
-          inject: () => ({
+          inject: (): OnboardingWizardInject => ({
             hooks: {
               storeHydrated: store.hydrated,
               session: session.state,
@@ -346,6 +347,7 @@ export const onboardingPlugin = definePlugin({
               packageRuntime.setCloudHostingEnabled?.(enabled)
             },
             isNative: () => native.isNative,
+            onForeground: (listener) => native.onForeground(listener),
             hasProvider: (schoolId: string) => providers.hasProvider(schoolId),
             canImportPlugin: () => typeof packageRuntime.installPackage === "function",
             importCustomPlugin,

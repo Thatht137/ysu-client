@@ -1,18 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-const capacitorMocks = vi.hoisted(() => ({
-  isNative: false,
+const nativeHostMocks = vi.hoisted(() => ({
   request: vi.fn(),
-}))
-
-vi.mock("@capacitor/core", () => ({
-  Capacitor: {
-    isNativePlatform: () => capacitorMocks.isNative,
-  },
-  CapacitorHttp: {
-    request: capacitorMocks.request,
-  },
-  registerPlugin: () => ({}),
 }))
 
 import { PluginHost, PluginRuntime } from "@orahako/kernel"
@@ -22,6 +11,7 @@ import {
   followRedirects,
   PLUGIN_API_VERSION,
   ProxyTransportError,
+  registerNativeHostBridge,
   type HttpMethod,
   type HttpRequest,
   type HttpResponse,
@@ -37,6 +27,26 @@ import {
   installCookies,
   SimpleCookieJar,
 } from "../src/index"
+
+function registerNativeHttpBridge(): void {
+  registerNativeHostBridge({
+    platform: "android",
+    isNative: true,
+    capabilities: {
+      getSupportedAbis: async () => ({ supportedAbis: [] }),
+      describe: async () => ({ capabilities: [] }),
+      acquire: async () => {
+        throw new Error("Not implemented")
+      },
+      release: async () => ({ released: false }),
+      invoke: async () => {
+        throw new Error("Not implemented")
+      },
+      addEventListener: async () => ({ remove: async () => {} }),
+    },
+    http: { request: nativeHostMocks.request },
+  })
+}
 
 function encodeProxySetCookie(cookies: readonly string[]): string {
   const bytes = new TextEncoder().encode(JSON.stringify(cookies))
@@ -146,11 +156,12 @@ describe("SimpleCookieJar", () => {
 
 describe("httpRuntimePlugin waterfall pipeline, proxy & native transports, and fetchWithCookieJar", () => {
   beforeEach(() => {
-    capacitorMocks.isNative = false
-    capacitorMocks.request.mockReset()
+    registerNativeHostBridge(null)
+    nativeHostMocks.request.mockReset()
   })
 
   afterEach(() => {
+    registerNativeHostBridge(null)
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
   })
@@ -689,9 +700,9 @@ describe("httpRuntimePlugin waterfall pipeline, proxy & native transports, and f
     expect(secondInit?.body).toBe('{"a":1}')
   })
 
-  it("normalizes CapacitorHttp headers to lowercase, decodes base64 arrayBuffer, and handles AbortSignal", async () => {
-    capacitorMocks.isNative = true
-    capacitorMocks.request.mockResolvedValueOnce({
+  it("normalizes native HTTP headers to lowercase, decodes base64 arrayBuffer, and handles AbortSignal", async () => {
+    registerNativeHttpBridge()
+    nativeHostMocks.request.mockResolvedValueOnce({
       status: 200,
       headers: {
         "Set-Cookie": "A=1; Path=/, B=2; Expires=Wed, 21 Oct 2099 07:28:00 GMT; Path=/",
@@ -733,9 +744,9 @@ describe("httpRuntimePlugin waterfall pipeline, proxy & native transports, and f
         responseType: "arraybuffer",
       })
 
-      expect(capacitorMocks.request).toHaveBeenCalledWith(
+      expect(nativeHostMocks.request).toHaveBeenCalledWith(
         expect.objectContaining({
-          disableRedirects: true,
+          followRedirects: false,
           responseType: "arraybuffer",
         })
       )
@@ -1169,7 +1180,7 @@ describe("httpRuntimePlugin waterfall pipeline, proxy & native transports, and f
     vi.unstubAllGlobals()
   })
 
-  it("serializes FormData bodies for CapacitorHttp formData uploads and Web proxy fetch", async () => {
+  it("passes FormData bodies to native HTTP and Web proxy fetch", async () => {
     const form = new FormData()
     form.append("key", "photos/test.png")
     form.append(
@@ -1178,8 +1189,8 @@ describe("httpRuntimePlugin waterfall pipeline, proxy & native transports, and f
       "test.png"
     )
 
-    capacitorMocks.isNative = true
-    capacitorMocks.request.mockResolvedValueOnce({
+    registerNativeHttpBridge()
+    nativeHostMocks.request.mockResolvedValueOnce({
       status: 204,
       headers: {},
       data: "",
@@ -1192,26 +1203,16 @@ describe("httpRuntimePlugin waterfall pipeline, proxy & native transports, and f
       redirect: "manual",
     })
     expect(nativeRes.status).toBe(204)
-    expect(capacitorMocks.request).toHaveBeenCalledWith(
+    expect(nativeHostMocks.request).toHaveBeenCalledWith(
       expect.objectContaining({
         method: "POST",
         url: "https://example.edu/upload",
-        dataType: "formData",
         headers: expect.objectContaining({ "Content-Type": "multipart/form-data" }),
-        data: [
-          { type: "string", key: "key", value: "photos/test.png" },
-          {
-            type: "base64File",
-            key: "file",
-            value: "iVBORw==",
-            fileName: "test.png",
-            contentType: "image/png",
-          },
-        ],
+        body: form,
       })
     )
 
-    capacitorMocks.isNative = false
+    registerNativeHostBridge(null)
     const fetchSpy = vi.fn(
       async (_input: RequestInfo | URL, _init?: RequestInit) =>
         new Response("", { status: 200, headers: { "x-proxy-status": "204" } })
@@ -1231,7 +1232,7 @@ describe("httpRuntimePlugin waterfall pipeline, proxy & native transports, and f
     vi.unstubAllGlobals()
   })
 
-  it("supports PUT, PATCH, DELETE, and HEAD across Web proxy, Capacitor, and activity recording", async () => {
+  it("supports PUT, PATCH, DELETE, and HEAD across Web proxy, native HTTP, and activity recording", async () => {
     const methods: readonly HttpMethod[] = ["PUT", "PATCH", "DELETE", "HEAD"]
     const fetchSpy = vi.fn(
       async (_input: RequestInfo | URL, _init?: RequestInit) =>
@@ -1246,7 +1247,7 @@ describe("httpRuntimePlugin waterfall pipeline, proxy & native transports, and f
       done("ok")
       expect(recorder.getSnapshot().history.at(-1)?.method).toBe(method)
 
-      capacitorMocks.isNative = false
+      registerNativeHostBridge(null)
       await executeStatelessTransport({
         method,
         url: "https://example.edu/items/1",
@@ -1263,8 +1264,8 @@ describe("httpRuntimePlugin waterfall pipeline, proxy & native transports, and f
         expect(webInit?.body).toBe(JSON.stringify({ name: "demo" }))
       }
 
-      capacitorMocks.isNative = true
-      capacitorMocks.request.mockResolvedValueOnce({
+      registerNativeHttpBridge()
+      nativeHostMocks.request.mockResolvedValueOnce({
         status: 200,
         headers: {},
         data: "",
@@ -1277,13 +1278,16 @@ describe("httpRuntimePlugin waterfall pipeline, proxy & native transports, and f
         body: JSON.stringify({ name: "demo" }),
         redirect: "manual",
       })
-      const nativeOptions = capacitorMocks.request.mock.calls.at(-1)?.[0] as Record<string, unknown>
+      const nativeOptions = nativeHostMocks.request.mock.calls.at(-1)?.[0] as Record<
+        string,
+        unknown
+      >
       expect(nativeOptions.method).toBe(method)
       expect((nativeOptions.headers as Record<string, string>).Authorization).toBe("Bearer tok")
       if (method === "HEAD") {
-        expect("data" in nativeOptions).toBe(false)
+        expect("body" in nativeOptions).toBe(false)
       } else {
-        expect(nativeOptions.data).toBe(JSON.stringify({ name: "demo" }))
+        expect(nativeOptions.body).toBe(JSON.stringify({ name: "demo" }))
       }
     }
 
@@ -1379,10 +1383,10 @@ describe("httpRuntimePlugin waterfall pipeline, proxy & native transports, and f
     ])
   })
 
-  it("rejects in-flight Capacitor requests immediately when AbortSignal fires", async () => {
-    capacitorMocks.isNative = true
+  it("rejects in-flight native requests immediately when AbortSignal fires", async () => {
+    registerNativeHttpBridge()
     let rejectNative!: (err: Error) => void
-    capacitorMocks.request.mockImplementationOnce(
+    nativeHostMocks.request.mockImplementationOnce(
       () =>
         new Promise((_resolve, reject) => {
           rejectNative = reject
@@ -1400,25 +1404,17 @@ describe("httpRuntimePlugin waterfall pipeline, proxy & native transports, and f
     controller.abort()
     await expect(pending).rejects.toMatchObject({ name: "AbortError" })
 
-    // Late rejection from CapacitorHttp after abort must not cause an unhandled rejection.
+    // Late rejection from native HTTP after abort must not cause an unhandled rejection.
     rejectNative(new Error("late native failure"))
     await Promise.resolve()
   })
 
-  it("skips invoking CapacitorHttp when AbortSignal fires during FormData serialization", async () => {
-    capacitorMocks.isNative = true
+  it("skips invoking native HTTP for FormData when AbortSignal is already aborted", async () => {
+    registerNativeHttpBridge()
     const controller = new AbortController()
-    const file = new File(["demo"], "demo.txt", { type: "text/plain" })
-    const originalArrayBuffer = file.arrayBuffer.bind(file)
-    file.arrayBuffer = async () => {
-      controller.abort()
-      return originalArrayBuffer()
-    }
     const form = new FormData()
-    form.entries = function* (): FormDataIterator<[string, FormDataEntryValue]> {
-      yield ["file", file]
-      return undefined
-    }
+    form.append("file", new File(["demo"], "demo.txt", { type: "text/plain" }))
+    controller.abort()
 
     await expect(
       executeStatelessTransport({
@@ -1430,11 +1426,11 @@ describe("httpRuntimePlugin waterfall pipeline, proxy & native transports, and f
       })
     ).rejects.toMatchObject({ name: "AbortError" })
 
-    expect(capacitorMocks.request).not.toHaveBeenCalled()
+    expect(nativeHostMocks.request).not.toHaveBeenCalled()
   })
 
-  it("bypasses /api/proxy on Web when transport is 'direct' while preserving pipelines, activity, and Capacitor native transport", async () => {
-    capacitorMocks.isNative = false
+  it("bypasses /api/proxy on Web when transport is 'direct' while preserving pipelines, activity, and native transport", async () => {
+    registerNativeHostBridge(null)
     const fetchSpy = vi.fn(
       async (_input: RequestInfo | URL, _init?: RequestInit) =>
         new Response(JSON.stringify({ ok: true }), {
@@ -1531,10 +1527,10 @@ describe("httpRuntimePlugin waterfall pipeline, proxy & native transports, and f
       expect(getInit?.body).toBeUndefined()
       expect(getInit?.redirect).toBe("manual")
 
-      // Native Capacitor builds continue to use CapacitorHttp even with transport: "direct",
+      // Native hosts continue to use native HTTP even with transport: "direct",
       // and never forward proxyHeaders.
-      capacitorMocks.isNative = true
-      capacitorMocks.request.mockResolvedValueOnce({
+      registerNativeHttpBridge()
+      nativeHostMocks.request.mockResolvedValueOnce({
         status: 200,
         headers: { "Content-Type": "application/json" },
         data: '{"ok":true}',
@@ -1548,8 +1544,8 @@ describe("httpRuntimePlugin waterfall pipeline, proxy & native transports, and f
         transport: "direct",
       })
       expect(nativeRes.status).toBe(200)
-      expect(capacitorMocks.request).toHaveBeenCalledTimes(1)
-      expect(capacitorMocks.request.mock.calls[0]?.[0]?.headers).not.toHaveProperty("X-Gate-Token")
+      expect(nativeHostMocks.request).toHaveBeenCalledTimes(1)
+      expect(nativeHostMocks.request.mock.calls[0]?.[0]?.headers).not.toHaveProperty("X-Gate-Token")
       expect(fetchSpy).toHaveBeenCalledTimes(2)
     } finally {
       runtime.dispose()
@@ -1558,7 +1554,7 @@ describe("httpRuntimePlugin waterfall pipeline, proxy & native transports, and f
   })
 
   it("distinguishes proxy-level errors from upstream responses and allows http/response recovery", async () => {
-    capacitorMocks.isNative = false
+    registerNativeHostBridge(null)
     let recover = false
     const fetchSpy = vi.fn(
       async (_input: RequestInfo | URL, _init?: RequestInit) =>

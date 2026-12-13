@@ -11,7 +11,7 @@ import {
 import type { PluginProfileService } from "@orahako/ui-profile"
 import {
   definePlugin,
-  isCapacitor,
+  isNativeHost,
   isTablet,
   PLUGIN_API_VERSION,
   type PluginConfig,
@@ -49,7 +49,7 @@ import {
 export const AUTH_UI_PLUGIN_ID = "orahako.auth-ui"
 
 const LONG_TTL_MS = 1000 * 60 * 60 * 24 * 7
-const DEFAULT_CAPACITOR_RETRY_DELAY_MS = 800
+const DEFAULT_NATIVE_RETRY_DELAY_MS = 800
 const EMPTY_AVATAR_URL_SOURCE: PluginProfileService["avatarUrl"] = {
   getSnapshot: () => null,
   subscribe: () => () => {},
@@ -57,7 +57,7 @@ const EMPTY_AVATAR_URL_SOURCE: PluginProfileService["avatarUrl"] = {
 
 export interface AuthUiPluginConfig extends PluginConfig {
   readonly defaultLanding?: string
-  readonly capacitorRetryDelayMs?: number
+  readonly nativeRetryDelayMs?: number
   readonly canRemember?: boolean
 }
 
@@ -147,7 +147,7 @@ export const authUiPlugin = definePlugin({
       type: "object",
       properties: {
         defaultLanding: { type: "string", minLength: 1 },
-        capacitorRetryDelayMs: { type: "number", minimum: 0 },
+        nativeRetryDelayMs: { type: "number", minimum: 0 },
         canRemember: { type: "boolean" },
       },
       additionalProperties: false,
@@ -185,7 +185,7 @@ export const authUiPlugin = definePlugin({
     query.registerPolicy("student-info", { ttl: LONG_TTL_MS, persist: true })
     const rateLimiter = createLoginRateLimiter(storage)
     const rememberStore = rememberedCredentialsStore.create(storage)
-    const retryDelayMs = config.capacitorRetryDelayMs ?? DEFAULT_CAPACITOR_RETRY_DELAY_MS
+    const retryDelayMs = config.nativeRetryDelayMs ?? DEFAULT_NATIVE_RETRY_DELAY_MS
 
     const applyRememberedCredential = (
       schoolId: string,
@@ -302,7 +302,7 @@ export const authUiPlugin = definePlugin({
         }
 
         let status = await auth.checkAuthStatus()
-        if (!status.authenticated && isCapacitor()) {
+        if (!status.authenticated && isNativeHost()) {
           await new Promise<void>((resolve) => {
             setTimeout(resolve, retryDelayMs)
           })
@@ -466,7 +466,7 @@ export const authUiPlugin = definePlugin({
             rememberHydrated: rememberStore.hydrated,
             loginMethods: slots.state,
           },
-          canRemember: config.canRemember ?? isCapacitor(),
+          canRemember: config.canRemember ?? isNativeHost(),
           isTablet: () =>
             typeof window !== "undefined" && Boolean(window.screen) ? isTablet() : false,
           prepareProvider,

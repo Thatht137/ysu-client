@@ -70,6 +70,7 @@ describe("ClassReminderAndWidgetController on-demand calendar sync", () => {
 
     const native: PluginNativeService = {
       isNative: true,
+      platform: "android",
       capabilities: {
         list: () => [
           {
@@ -96,6 +97,8 @@ describe("ClassReminderAndWidgetController on-demand calendar sync", () => {
           return { synced: 1, cleared: true } as T
         },
       },
+      onForeground: () => () => {},
+      getDeviceInfo: async () => undefined,
       saveImage: async () => ({ uri: "" }),
       requestNotificationPermission: async () => true,
       requestExactAlarmPermission: async () => true,

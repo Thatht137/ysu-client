@@ -458,6 +458,7 @@ export interface OnboardingWizardInject {
   readonly setUpdatesEnabled?: (enabled: boolean) => void
   readonly setCloudHostingEnabled?: (enabled: boolean) => void
   readonly isNative: () => boolean
+  readonly onForeground: (listener: () => void) => () => void
   readonly hasProvider: (schoolId: string) => boolean
   readonly canImportPlugin?: () => boolean
   readonly importCustomPlugin?: (file: Blob) => Promise<OnboardingImportPluginResult>
@@ -525,6 +526,7 @@ export const OnboardingWizard: SlotComponent<OnboardingWizardProps> = (props) =>
     checkBatteryOptimization,
     isNative,
     exitPreview,
+    onForeground,
   } = props
 
   useEffect(() => {
@@ -616,7 +618,6 @@ export const OnboardingWizard: SlotComponent<OnboardingWizardProps> = (props) =>
   useEffect(() => {
     if (!onPermissionsStep || !native) return
     let disposed = false
-    let listener: { remove(): void | Promise<void> } | undefined
 
     const refreshPermissions = (): void => {
       const checks: Array<readonly [string, (() => Promise<boolean>) | undefined]> = [
@@ -646,33 +647,14 @@ export const OnboardingWizard: SlotComponent<OnboardingWizardProps> = (props) =>
     if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
       window.addEventListener("focus", onReturnToApp)
     }
-    if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
-      document.addEventListener("visibilitychange", onReturnToApp)
-    }
-    void import("@capacitor/app")
-      .then(({ App }) =>
-        App.addListener("appStateChange", ({ isActive }) => {
-          if (isActive) refreshPermissions()
-        })
-      )
-      .then((handle) => {
-        if (disposed) {
-          void handle.remove()
-        } else {
-          listener = handle
-        }
-      })
-      .catch(() => {})
+    const removeForegroundListener = onForeground(refreshPermissions)
 
     return () => {
       disposed = true
       if (typeof window !== "undefined" && typeof window.removeEventListener === "function") {
         window.removeEventListener("focus", onReturnToApp)
       }
-      if (typeof document !== "undefined" && typeof document.removeEventListener === "function") {
-        document.removeEventListener("visibilitychange", onReturnToApp)
-      }
-      void listener?.remove()
+      removeForegroundListener()
     }
   }, [
     checkBatteryOptimization,
@@ -680,6 +662,7 @@ export const OnboardingWizard: SlotComponent<OnboardingWizardProps> = (props) =>
     checkNotificationPermission,
     native,
     onPermissionsStep,
+    onForeground,
   ])
 
   if (!hydrated) {

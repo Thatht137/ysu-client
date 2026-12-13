@@ -298,6 +298,9 @@ describe("@orahako/ui-settings", () => {
       apply(ctx) {
         ctx.set("native", {
           isNative: true,
+          platform: "android",
+          onForeground: () => () => {},
+          getDeviceInfo: async () => undefined,
           capabilities: {
             list: () => [],
             has: () => false,

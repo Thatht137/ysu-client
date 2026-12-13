@@ -3,7 +3,8 @@ import {
   type Context,
   definePlugin,
   formatRouteHref,
-  isCapacitor,
+  getNativeHostBridge,
+  isNativeHost,
   parseRouteLocation,
   PLUGIN_API_VERSION,
   PLUGIN_SERVICE_SCOPE,
@@ -126,7 +127,7 @@ interface GuardEntry {
 
 /**
  * Reactive History API router with in-memory fallback, prioritized back guards,
- * and Capacitor hardware back button integration.
+ * and native hardware back button integration.
  *
  * `registerBackGuard` evaluates active guards by descending priority, then LIFO:
  * returning `false` (or a Promise resolving to `false`) intercepts/cancels
@@ -229,14 +230,18 @@ export class PluginRouter implements PluginRouterService, ScopedPluginService<Pl
     if (options.hardwareBack !== null) {
       if (options.hardwareBack) {
         this.attachHardwareBack(options.hardwareBack)
-      } else if (isCapacitor()) {
-        void import("@capacitor/app")
-          .then(({ App }) => {
-            if (!this.disposed) {
-              this.attachHardwareBack(App)
-            }
-          })
-          .catch(() => {})
+      } else if (isNativeHost()) {
+        this.attachHardwareBack({
+          addListener: (_eventName, listener) =>
+            Promise.resolve().then(() => {
+              const app = getNativeHostBridge().app
+              if (!app) throw new Error("Native app bridge is unavailable")
+              return app.onBackButton(listener)
+            }),
+          exitApp: async () => {
+            await getNativeHostBridge().app?.exitApp()
+          },
+        })
       }
     }
   }

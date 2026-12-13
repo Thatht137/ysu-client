@@ -12,6 +12,7 @@ import type {
 import {
   bytesToBase64,
   collectCookies,
+  getNativeHostBridge,
   cookieEntryFromJSON,
   headerSingle,
   installCookies,
@@ -571,26 +572,6 @@ interface WechatQrPollRaw {
 
 const WECHAT_POLL_BASE = "https://lp.open.weixin.qq.com/connect/l/qrconnect"
 
-function resolveWebViewCookieBridge():
-  | ((options: { url: string; key: string; value: string; path: string }) => Promise<unknown>)
-  | undefined {
-  const cap: unknown = Reflect.get(globalThis, "Capacitor")
-  if (!isPlainRecord(cap)) return undefined
-  const plugins = cap.Plugins
-  if (!isPlainRecord(plugins)) return undefined
-  const cookiesPlugin = plugins.CapacitorCookies
-  if (
-    (typeof cookiesPlugin === "object" || typeof cookiesPlugin === "function") &&
-    cookiesPlugin !== null
-  ) {
-    const fn: unknown = Reflect.get(cookiesPlugin, "setCookie")
-    if (typeof fn === "function") {
-      return (opts) => Promise.resolve(fn.call(cookiesPlugin, opts))
-    }
-  }
-  return undefined
-}
-
 function pollWechatQrViaScriptTag(
   uuid: string,
   lastErrcode: number | undefined,
@@ -847,23 +828,9 @@ export function createCAS(ctx: YSUContext): CASProtocol {
     return ctx.session.fetchWithJar(casJar, { ...req, headers })
   }
 
-  async function syncJarCookiesToWebView(): Promise<void> {
+  async function clearNativeCookies(): Promise<void> {
     if (!ctx.native.isNative) return
-    const setWebViewCookie = resolveWebViewCookieBridge()
-    if (!setWebViewCookie) return
-    const casCookieDomain = ctx.urls.casCookieDomain
-    const cookies = await casJar.getAllCookies()
-    for (const c of cookies) {
-      if (!c.value) continue
-      const host = c.domain.replace(/^\./, "")
-      if (!host.includes(casCookieDomain)) continue
-      await setWebViewCookie({
-        url: `https://${host}${c.path}`,
-        key: c.name,
-        value: c.value,
-        path: c.path,
-      })
-    }
+    await getNativeHostBridge().http?.clearNativeCookies?.()
   }
 
   function isReauthLocation(url: string, baseAuthUrl: string): boolean {
@@ -1026,7 +993,7 @@ export function createCAS(ctx: YSUContext): CASProtocol {
   async function prepareLogin(): Promise<void> {
     await ensureMfaFingerprint()
     await getLoginPage()
-    await syncJarCookiesToWebView()
+    await clearNativeCookies()
   }
 
   async function classifyStep1Response(resp: HttpResponse, username: string): Promise<Step1Result> {

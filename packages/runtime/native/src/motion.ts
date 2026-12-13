@@ -1,4 +1,3 @@
-import type { PluginListenerHandle } from "@capacitor/core"
 import {
   createObservableSource,
   definePlugin,
@@ -15,6 +14,7 @@ import {
   type MotionSensorType,
   type MotionSubscribeOptions,
   type MotionSubscription,
+  type NativeBridgeListenerHandle,
   type NativeMotionCapabilities,
   type PluginMotionService,
   type PluginNativeService,
@@ -80,7 +80,7 @@ export function createMotionService(
   let disposed = false
   let visibilityAttached = false
   let leaseRelease: (() => Promise<void>) | null = null
-  let eventHandle: PluginListenerHandle | null = null
+  let eventHandle: NativeBridgeListenerHandle | null = null
   let appliedSensorsKey: string | null = null
   let appliedIntervalMs: number | null = null
   let streamStarted = false

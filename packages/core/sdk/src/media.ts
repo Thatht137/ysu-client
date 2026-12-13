@@ -88,7 +88,7 @@ function openMediaDatabase(dbName: string): Promise<IDBDatabase> {
 
 /**
  * Shared local binary media store backed by the host native filesystem adapter
- * on Capacitor, IndexedDB on Web, and an in-memory map when neither is present.
+ * in native apps, IndexedDB on Web, and an in-memory map when neither is present.
  * Manages ObjectURL lifecycles safely across concurrent reloads and disposal.
  */
 export class LocalMediaController {

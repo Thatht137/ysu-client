@@ -25,6 +25,9 @@ function createNative(options: { capability?: boolean; hasVibrator?: boolean } =
   }
   const native: PluginNativeService = {
     isNative: true,
+    platform: "android",
+    onForeground: () => () => {},
+    getDeviceInfo: async () => undefined,
     capabilities,
     saveImage: vi.fn(),
     requestNotificationPermission: vi.fn(),

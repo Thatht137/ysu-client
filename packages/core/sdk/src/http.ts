@@ -43,7 +43,7 @@ export interface HttpRequest {
   readonly headers?: Readonly<Record<string, string>>
   /**
    * Headers sent exclusively to the Web proxy endpoint (e.g., proxy auth
-   * tokens). Ignored by `transport: "direct"` and native Capacitor requests
+   * tokens). Ignored by `transport: "direct"` and native host requests
    * so proxy secrets never leak to target servers.
    */
   readonly proxyHeaders?: Readonly<Record<string, string>>
@@ -62,8 +62,8 @@ export interface HttpRequest {
   /**
    * Web transport mode. `"proxy"` (default) forwards via the host's `/api/proxy`
    * endpoint; `"direct"` invokes browser `fetch()` directly for CORS-enabled
-   * endpoints (such as user-configured servers). Native Capacitor builds always
-   * use `CapacitorHttp` directly.
+   * endpoints (such as user-configured servers). Native hosts always use their
+   * native HTTP bridge directly.
    */
   readonly transport?: HttpTransportMode
   /** Counts this request toward an open task opened via `activity.beginTask`. */

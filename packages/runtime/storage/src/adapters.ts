@@ -1,5 +1,5 @@
 import {
-  isCapacitor,
+  isNativeHost,
   NATIVE_SECURE_STORAGE_CAPABILITY,
   NativeCompanion,
   type PluginKeyValueStorage,
@@ -76,7 +76,7 @@ export interface SecureStorageAdapterOptions {
   readonly webFallback?: PluginKeyValueStorage
 }
 
-function createCapacitorSecureBackend(): PluginKeyValueStorage {
+function createNativeSecureBackend(): PluginKeyValueStorage {
   return {
     async getItem(key: string): Promise<string | null> {
       const result = await NativeCompanion.invokeCapability<{ value: string | null }>(
@@ -101,14 +101,14 @@ function createCapacitorSecureBackend(): PluginKeyValueStorage {
 }
 
 /**
- * Creates a `PluginKeyValueStorage` backed by native secure storage on Capacitor
- * native platforms and a safe `localStorage` fallback on Web.
+ * Creates a `PluginKeyValueStorage` backed by native secure storage on native
+ * platforms and a safe `localStorage` fallback on Web.
  */
 export function createSecureStorageAdapter(
   options: SecureStorageAdapterOptions = {}
 ): PluginKeyValueStorage {
-  const checkNative = options.isNative ?? isCapacitor
-  const nativeBackend = options.nativeBackend ?? createCapacitorSecureBackend()
+  const checkNative = options.isNative ?? isNativeHost
+  const nativeBackend = options.nativeBackend ?? createNativeSecureBackend()
   const webFallback = options.webFallback ?? createLocalStorageAdapter()
 
   return {

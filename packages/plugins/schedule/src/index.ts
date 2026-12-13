@@ -1261,6 +1261,7 @@ export const schedulePlugin = definePlugin({
               },
               pluginId: SCHEDULE_PLUGIN_ID,
               isNative: () => native.isNative,
+              onForeground: (listener) => native.onForeground(listener),
               isLiveUpdateSupported: () => detectLiveUpdateSupported(native.isNative),
               checkLiveUpdateSupported: () => controller.checkLiveUpdateSupported(),
               toggleClassReminder: (enabled) => controller.setClassReminderEnabled(enabled),

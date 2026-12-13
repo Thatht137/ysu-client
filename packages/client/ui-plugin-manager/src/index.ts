@@ -1,7 +1,7 @@
 import { Compass, LayoutGrid, Puzzle } from "lucide-react"
 import {
   definePlugin,
-  isCapacitor,
+  getHostPlatform,
   type MarketplaceIndex,
   type ObservableSource,
   type PluginEnvironmentSnapshot,
@@ -327,7 +327,7 @@ export const pluginManagerPlugin = definePlugin({
             markSessionInstalled: controller.markSessionInstalled,
             clearSessionInstalled: controller.clearSessionInstalled,
             isSafeMode: () => ctx.packageRuntime.safeMode?.() ?? false,
-            getPlatform: () => (isCapacitor() ? "android" : "web"),
+            getPlatform: getHostPlatform,
             registerPullRefresh: (handler) => {
               pullRefreshHandler = handler
             },
@@ -389,7 +389,7 @@ export const pluginManagerPlugin = definePlugin({
           },
           markSessionInstalled: controller.markSessionInstalled,
           clearSessionInstalled: controller.clearSessionInstalled,
-          getPlatform: () => (isCapacitor() ? "android" : "web"),
+          getPlatform: getHostPlatform,
           openPluginDetail: (id: string) => {
             ctx.router.push({ route: "plugin-detail", params: { id } })
           },

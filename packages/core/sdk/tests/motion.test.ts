@@ -27,6 +27,7 @@ function createNative(options?: {
 
   const native: PluginNativeService = {
     isNative,
+    platform: isNative ? "android" : "web",
     capabilities: {
       list: () =>
         available
@@ -57,6 +58,8 @@ function createNative(options?: {
     requestNotificationPermission: async () => true,
     requestExactAlarmPermission: async () => true,
     requestBatteryOptimizationExemption: async () => true,
+    onForeground: () => () => {},
+    getDeviceInfo: async () => undefined,
   }
 
   return { native, calls }

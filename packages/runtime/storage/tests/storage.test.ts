@@ -1,4 +1,3 @@
-import { Capacitor } from "@capacitor/core"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 const secureMocks = vi.hoisted(() => {
@@ -26,8 +25,8 @@ import {
   definePlugin,
   defineStore,
   NATIVE_SECURE_STORAGE_CAPABILITY,
-  NativeCompanion,
   PLUGIN_API_VERSION,
+  registerNativeHostBridge,
   type PluginStorageService,
 } from "@orahako/sdk"
 import {
@@ -63,6 +62,7 @@ describe("@orahako/runtime-storage", () => {
   })
 
   afterEach(() => {
+    registerNativeHostBridge(null)
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
   })
@@ -220,11 +220,33 @@ describe("@orahako/runtime-storage", () => {
     expect(await resilient.getItem("k1")).toBeNull()
   })
 
-  it("delegates secure storage to native.secure-storage@1 on Capacitor native platforms", async () => {
+  it("delegates secure storage to native.secure-storage@1 on native platforms", async () => {
     const webStorage = createMockWebStorage()
     vi.stubGlobal("localStorage", webStorage)
-    vi.spyOn(Capacitor, "isNativePlatform").mockReturnValue(true)
-    vi.spyOn(NativeCompanion, "invokeCapability").mockImplementation(secureMocks.invokeCapability)
+    registerNativeHostBridge({
+      platform: "android",
+      isNative: true,
+      capabilities: {
+        getSupportedAbis: async () => ({ supportedAbis: [] }),
+        describe: async () => ({ capabilities: [] }),
+        acquire: async () => {
+          throw new Error("Not implemented")
+        },
+        release: async () => ({ released: false }),
+        async invoke<T>(options: {
+          id: string
+          method: string
+          payload?: Record<string, unknown>
+        }): Promise<T> {
+          return (await secureMocks.invokeCapability(
+            options.id,
+            options.method,
+            options.payload
+          )) as T
+        },
+        addEventListener: async () => ({ remove: async () => {} }),
+      },
+    })
 
     const scoped = createScopedStorage("orahako.session")
     await scoped.secure.setItem("castgc", "TGT-999")

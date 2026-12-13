@@ -429,7 +429,7 @@ describe("@orahako/ui-shell unit helpers", () => {
     media.dispose()
   })
 
-  it("handles parseDeepLink, warm/cold Capacitor deep-link routing, and native.webview@1 initSafeArea + check", async () => {
+  it("handles parseDeepLink, warm/cold native deep-link routing, and native.webview@1 initSafeArea + check", async () => {
     const navigation = {
       resolve: (id: string) =>
         id === "schedule"
@@ -457,7 +457,7 @@ describe("@orahako/ui-shell unit helpers", () => {
       navigation,
       router,
       appAdapter: {
-        async addListener(_name, fn) {
+        async onUrlOpen(fn) {
           warmUrlHandler = fn
           return { remove: removeSpy }
         },
@@ -495,7 +495,10 @@ describe("@orahako/ui-shell unit helpers", () => {
     }
     const mockNative: PluginNativeService = {
       isNative: true,
+      platform: "android",
       capabilities: mockCapabilities,
+      onForeground: () => () => {},
+      getDeviceInfo: async () => undefined,
       saveImage: async () => ({ uri: "" }),
       requestNotificationPermission: async () => true,
       requestExactAlarmPermission: async () => true,

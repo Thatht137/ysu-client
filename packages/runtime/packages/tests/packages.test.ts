@@ -1,9 +1,10 @@
-import { Capacitor } from "@capacitor/core"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { PluginHost, PluginRuntime } from "@orahako/kernel"
 import {
   definePlugin,
   PLUGIN_API_VERSION,
+  registerNativeHostBridge,
+  WEB_HOST_BRIDGE,
   type CompositionPlugin,
   type MarketplaceIndex,
   type PluginAssetService,
@@ -19,6 +20,10 @@ import {
 
 const SHA_A = "a".repeat(64)
 const SHA_B = "b".repeat(64)
+
+afterEach(() => {
+  registerNativeHostBridge(null)
+})
 
 function createMockPackageRuntime(
   overrides: Partial<PluginPackageRuntime> = {}
@@ -248,7 +253,7 @@ describe("@orahako/runtime-packages", () => {
       )
 
       // Even on Android, missing native.geolocation@1 rejects cleanly
-      vi.spyOn(Capacitor, "isNativePlatform").mockReturnValue(true)
+      registerNativeHostBridge({ ...WEB_HOST_BRIDGE, isNative: true, platform: "android" })
       await expect(installer.installFromMarket("community.android-only")).rejects.toThrow(
         "No compatible release for plugin community.android-only (app 0.16.0, platform android)"
       )

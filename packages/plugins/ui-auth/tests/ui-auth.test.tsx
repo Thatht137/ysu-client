@@ -32,6 +32,8 @@ import { uiRegistryPlugin } from "@orahako/runtime-ui"
 import {
   definePlugin,
   PLUGIN_API_VERSION,
+  registerNativeHostBridge,
+  WEB_HOST_BRIDGE,
   type PluginI18nRegistryService,
   type PluginKeyValueStorage,
   type PluginRouterService,
@@ -51,19 +53,6 @@ import {
 } from "../src"
 import type { AccountActionsInject } from "../src/components"
 import type { LoginPageInject } from "../src/login-page"
-
-const capacitorFlag = vi.hoisted(() => ({ native: false }))
-
-vi.mock("@capacitor/core", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@capacitor/core")>()
-  return {
-    ...actual,
-    Capacitor: {
-      ...actual.Capacitor,
-      isNativePlatform: () => capacitorFlag.native,
-    },
-  }
-})
 
 class MiniDomNode {
   readonly nodeType: number
@@ -242,8 +231,17 @@ function getReactProps(node: MiniDomNode): Record<string, unknown> {
 }
 
 let activeUnmount: (() => Promise<void>) | undefined
+
+function registerAuthBridge(native: boolean): void {
+  registerNativeHostBridge({
+    ...WEB_HOST_BRIDGE,
+    isNative: native,
+    platform: native ? "android" : "web",
+  })
+}
+
 afterEach(async () => {
-  capacitorFlag.native = false
+  registerNativeHostBridge(null)
   vi.useRealTimers()
   if (activeUnmount) {
     const fn = activeUnmount
@@ -436,7 +434,7 @@ function setupAuthRuntime(options?: {
   }
 
   runtime.register(authUiPlugin, "builtin", {
-    capacitorRetryDelayMs: 5,
+    nativeRetryDelayMs: 5,
     canRemember: options?.canRemember ?? true,
   })
   runtime.start(AUTH_UI_PLUGIN_ID)
@@ -712,8 +710,8 @@ describe("@orahako/plugin-ui-auth startup observer, login gate & slot contributi
     env.runtime.dispose()
   })
 
-  it("retries checkAuthStatus on Capacitor and marks sessionExpired WITHOUT logging out or redirecting when expired", async () => {
-    capacitorFlag.native = true
+  it("retries checkAuthStatus in a native host and marks sessionExpired WITHOUT logging out or redirecting when expired", async () => {
+    registerAuthBridge(true)
     const checkAuthStatus = vi.fn(async () => ({ authenticated: false }))
     const env = setupAuthRuntime({
       initialHref: "/?route=settings",

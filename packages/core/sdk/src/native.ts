@@ -1,12 +1,14 @@
-import { Capacitor, registerPlugin, type PluginListenerHandle } from "@capacitor/core"
+import {
+  getNativeHostBridge,
+  registerNativeHostBridgeResetHook,
+  type HostPlatform,
+  type NativeBridgeListenerHandle,
+  type NativeCapabilityDescriptor,
+  type NativeCapabilityEvent,
+  type NativeCapabilityLease,
+  type NativeHostDeviceInfo,
+} from "./host-bridge"
 import type { ObservableSource } from "./observable"
-
-export interface NativeCapabilityDescriptor {
-  readonly id: string
-  readonly version: number
-  readonly methods: readonly string[]
-  readonly config?: Readonly<Record<string, unknown>>
-}
 
 export interface PluginNativeCapabilityService {
   list(): readonly NativeCapabilityDescriptor[]
@@ -17,11 +19,14 @@ export interface PluginNativeCapabilityService {
 
 export interface PluginNativeService {
   readonly isNative: boolean
+  readonly platform: HostPlatform
   readonly capabilities: PluginNativeCapabilityService
   saveImage(image: Blob, fileName?: string): Promise<{ uri: string }>
   requestNotificationPermission(): Promise<boolean>
   requestExactAlarmPermission(): Promise<boolean>
   requestBatteryOptimizationExemption(): Promise<boolean>
+  onForeground(listener: () => void): () => void
+  getDeviceInfo(): Promise<NativeHostDeviceInfo | undefined>
 }
 
 export type NotificationImportance = "none" | "min" | "low" | "default" | "high" | "max"
@@ -428,33 +433,11 @@ export async function performHaptic(
   return result?.performed === true
 }
 
-/** Detects whether the app runs inside a Capacitor native shell. */
-export function isCapacitor(): boolean {
-  try {
-    return Capacitor.isNativePlatform()
-  } catch {
-    return false
-  }
-}
-
 /** Tablets have a shorter screen edge >= 600 CSS pixels (covers budget tablets). */
 export function isTablet(): boolean {
   if (typeof window === "undefined") return false
   const shortEdge = Math.min(window.screen.width, window.screen.height)
   return shortEdge >= 600
-}
-
-export interface NativeCapabilityEvent {
-  readonly capabilityId: string
-  readonly event: string
-  readonly data: Record<string, unknown>
-}
-
-export interface NativeCapabilityLease {
-  readonly token: string
-  readonly id: string
-  readonly version: number
-  readonly dependencies: readonly string[]
 }
 
 export interface OrahakoNativePlugin {
@@ -470,35 +453,8 @@ export interface OrahakoNativePlugin {
   addListener(
     eventName: "capabilityEvent",
     listener: (event: NativeCapabilityEvent) => void
-  ): Promise<PluginListenerHandle>
+  ): Promise<NativeBridgeListenerHandle>
 }
-
-const WEB_UNSUPPORTED = "Native capabilities are unavailable outside the Android app"
-
-const webImplementation: OrahakoNativePlugin = {
-  async getSupportedAbis() {
-    return { supportedAbis: [] }
-  },
-  async describe() {
-    return { capabilities: [] }
-  },
-  async acquire() {
-    throw new Error(WEB_UNSUPPORTED)
-  },
-  async release() {
-    return { released: false }
-  },
-  async invoke<T>(): Promise<T> {
-    throw new Error(WEB_UNSUPPORTED)
-  },
-  async addListener(): Promise<PluginListenerHandle> {
-    return { remove: async () => {} }
-  },
-}
-
-const nativeCompanion = registerPlugin<OrahakoNativePlugin>("OrahakoNative", {
-  web: () => Promise.resolve(webImplementation),
-})
 
 export interface NativeCompanionService extends OrahakoNativePlugin {
   invokeCapability<T = Record<string, unknown>>(
@@ -510,45 +466,57 @@ export interface NativeCompanionService extends OrahakoNativePlugin {
 
 export const NativeCompanion: NativeCompanionService = {
   getSupportedAbis() {
-    return nativeCompanion.getSupportedAbis()
+    return getNativeHostBridge().capabilities.getSupportedAbis()
   },
   describe() {
-    return nativeCompanion.describe()
+    return getNativeHostBridge().capabilities.describe()
   },
   acquire(options) {
-    return nativeCompanion.acquire(options)
+    return getNativeHostBridge().capabilities.acquire(options)
   },
   release(options) {
-    return nativeCompanion.release(options)
+    return getNativeHostBridge().capabilities.release(options)
   },
   invoke<T>(options: {
     id: string
     method: string
     payload?: Record<string, unknown>
   }): Promise<T> {
-    return nativeCompanion.invoke<T>(options)
+    return getNativeHostBridge().capabilities.invoke<T>(options)
   },
-  addListener(eventName, listener) {
-    return nativeCompanion.addListener(eventName, listener)
+  addListener(_eventName, listener) {
+    return getNativeHostBridge().capabilities.addEventListener(listener)
   },
   invokeCapability<T>(id: string, method: string, payload?: Record<string, unknown>): Promise<T> {
-    return nativeCompanion.invoke<T>({ id, method, payload })
+    return getNativeHostBridge().capabilities.invoke<T>({ id, method, payload })
   },
 }
 
 let cachedDescriptors: NativeCapabilityDescriptor[] = []
 let describePromise: Promise<readonly NativeCapabilityDescriptor[]> | null = null
+let capabilityCacheGeneration = 0
+
+export function resetNativeCapabilityCache(): void {
+  capabilityCacheGeneration += 1
+  cachedDescriptors = []
+  describePromise = null
+}
+
+registerNativeHostBridgeResetHook(resetNativeCapabilityCache)
 
 /** Loads and caches the native capability list; safe to call repeatedly. */
 export function loadNativeCapabilities(): Promise<readonly NativeCapabilityDescriptor[]> {
   if (!describePromise) {
+    const generation = capabilityCacheGeneration
     describePromise = NativeCompanion.describe()
       .then(({ capabilities }) => {
-        cachedDescriptors = capabilities
-        return cachedDescriptors
+        if (generation === capabilityCacheGeneration) {
+          cachedDescriptors = capabilities
+        }
+        return capabilities
       })
       .catch((error: unknown) => {
-        describePromise = null
+        if (generation === capabilityCacheGeneration) describePromise = null
         throw error
       })
   }
@@ -609,7 +577,7 @@ export async function onNativeCapabilityEvent<T = Record<string, unknown>>(
   capabilityId: string,
   event: string,
   listener: (data: T) => void
-): Promise<PluginListenerHandle> {
+): Promise<NativeBridgeListenerHandle> {
   return NativeCompanion.addListener("capabilityEvent", (payload) => {
     if (payload.capabilityId === capabilityId && payload.event === event) {
       listener(payload.data as T)

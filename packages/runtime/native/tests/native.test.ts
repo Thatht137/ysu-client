@@ -9,38 +9,9 @@ const companionMocks = vi.hoisted(() => ({
   addListener: vi.fn(async () => ({ remove: async () => {} })),
 }))
 
-const capacitorAppMocks = vi.hoisted(() => ({
-  addListener: vi.fn(),
+const nativeAppMocks = vi.hoisted(() => ({
+  onUrlOpen: vi.fn(),
   getLaunchUrl: vi.fn(),
-}))
-
-vi.mock("@capacitor/app", () => ({
-  // Capacitor exposes plugin methods through a Proxy, including a `then`
-  // method that makes the namespace object a permanently pending thenable.
-  App: new Proxy(
-    {},
-    {
-      get: (_target, property) => {
-        if (property === "addListener") return capacitorAppMocks.addListener
-        if (property === "getLaunchUrl") return capacitorAppMocks.getLaunchUrl
-        if (property === "then") return () => {}
-        return undefined
-      },
-    }
-  ),
-}))
-
-vi.mock("@capacitor/core", () => ({
-  Capacitor: {
-    isNativePlatform: () => companionMocks.isNative,
-  },
-  registerPlugin: () => ({
-    describe: companionMocks.describe,
-    acquire: companionMocks.acquire,
-    release: companionMocks.release,
-    invoke: companionMocks.invoke,
-    addListener: companionMocks.addListener,
-  }),
 }))
 
 import { PluginRuntime } from "@orahako/kernel"
@@ -53,6 +24,7 @@ import {
   ensureNotificationChannels,
   getNotificationChannelStatus,
   openNotificationSettings,
+  registerNativeHostBridge,
   parseRouteLocation,
   PLUGIN_API_VERSION,
   postLocalNotification,
@@ -114,11 +86,36 @@ describe("@orahako/runtime-native", () => {
     companionMocks.acquire.mockReset()
     companionMocks.release.mockReset()
     companionMocks.invoke.mockReset()
-    capacitorAppMocks.addListener.mockReset()
-    capacitorAppMocks.getLaunchUrl.mockReset()
+    nativeAppMocks.onUrlOpen.mockReset()
+    nativeAppMocks.getLaunchUrl.mockReset()
+    registerNativeHostBridge({
+      get isNative() {
+        return companionMocks.isNative
+      },
+      get platform() {
+        return companionMocks.isNative ? "android" : "web"
+      },
+      capabilities: {
+        getSupportedAbis: async () => ({ supportedAbis: [] }),
+        describe: companionMocks.describe,
+        acquire: companionMocks.acquire,
+        release: companionMocks.release,
+        invoke: companionMocks.invoke,
+        addEventListener: companionMocks.addListener,
+      },
+      app: {
+        getInfo: async () => ({ name: "Test", id: "test", version: "1", build: "1" }),
+        getLaunchUrl: nativeAppMocks.getLaunchUrl,
+        onUrlOpen: nativeAppMocks.onUrlOpen,
+        onBackButton: async () => ({ remove: async () => {} }),
+        onStateChange: async () => ({ remove: async () => {} }),
+        exitApp: async () => {},
+      },
+    })
   })
 
   afterEach(() => {
+    registerNativeHostBridge(null)
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
   })
@@ -518,8 +515,8 @@ describe("@orahako/runtime-native", () => {
       navigation,
       router,
       appAdapter: {
-        async addListener(_event, listener) {
-          // Simulates Capacitor BridgeActivity onCreate -> onNewIntent retainUntilConsumed=true
+        async onUrlOpen(listener) {
+          // Simulates a native launch URL retained until the listener is attached
           listener({ url: "orahako://exams" })
           return { remove: async () => {} }
         },
@@ -550,7 +547,7 @@ describe("@orahako/runtime-native", () => {
       navigation,
       router: warmBootRouter,
       appAdapter: {
-        async addListener() {
+        async onUrlOpen() {
           return { remove: async () => {} }
         },
         async getLaunchUrl() {
@@ -578,7 +575,7 @@ describe("@orahako/runtime-native", () => {
       navigation,
       router: slowProviderRouter,
       appAdapter: {
-        async addListener() {
+        async onUrlOpen() {
           return { remove: async () => {} }
         },
         async getLaunchUrl() {
@@ -612,7 +609,7 @@ describe("@orahako/runtime-native", () => {
       navigation,
       router: authRouter,
       appAdapter: {
-        async addListener() {
+        async onUrlOpen() {
           return { remove: async () => {} }
         },
         async getLaunchUrl() {
@@ -629,7 +626,7 @@ describe("@orahako/runtime-native", () => {
     disposeAuth()
   })
 
-  it("initializes deep links when the Capacitor App plugin is a thenable Proxy", async () => {
+  it("initializes deep links from the native host app bridge", async () => {
     const current = createObservableSource<RouteLocation>(parseRouteLocation("/"))
     const router: Pick<PluginRouterService, "current" | "push"> = {
       current,
@@ -638,8 +635,8 @@ describe("@orahako/runtime-native", () => {
         current.set(parseRouteLocation(target))
       },
     }
-    capacitorAppMocks.addListener.mockResolvedValue({ remove: async () => {} })
-    capacitorAppMocks.getLaunchUrl.mockResolvedValue({ url: "orahako://exams" })
+    nativeAppMocks.onUrlOpen.mockResolvedValue({ remove: async () => {} })
+    nativeAppMocks.getLaunchUrl.mockResolvedValue({ url: "orahako://exams" })
 
     const dispose = attachDeepLinkListener({
       isNative: () => true,
@@ -657,7 +654,7 @@ describe("@orahako/runtime-native", () => {
     await vi.waitFor(() =>
       expect(current.getSnapshot().href).toBe("/?plugin=orahako.exams&page=index")
     )
-    expect(capacitorAppMocks.addListener).toHaveBeenCalledWith("appUrlOpen", expect.any(Function))
+    expect(nativeAppMocks.onUrlOpen).toHaveBeenCalledWith(expect.any(Function))
     dispose()
   })
 })

@@ -11,7 +11,6 @@
     "@orahako/sdk": "workspace:*"
   },
   "devDependencies": {
-    "@capacitor/core": "^9.1.0",
     "@orahako/kernel": "workspace:*",
     "@types/node": "^26.6.11",
     "typescript": "^6.0.3",

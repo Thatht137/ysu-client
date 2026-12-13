@@ -117,6 +117,7 @@ export const notificationsPlugin = definePlugin({
             slotsSnapshot: slots.state,
           },
           isNative: () => native.isNative,
+          onForeground: (listener) => native.onForeground(listener),
           checkBatteryOptimization: () => controller.checkBatteryOptimization(),
           requestBatteryOptimizationExemption: () => native.requestBatteryOptimizationExemption(),
           checkExactAlarmPermission: () => controller.checkExactAlarmPermission(),

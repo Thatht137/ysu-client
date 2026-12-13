@@ -1,7 +1,9 @@
 import {
   createObservableSource,
   definePlugin,
-  isCapacitor,
+  getHostPlatform,
+  getNativeHostBridge,
+  isNativeHost,
   PLUGIN_API_VERSION,
   type PluginConfig,
 } from "@orahako/sdk"
@@ -57,10 +59,10 @@ function cleanTelemetryText(value: unknown): string | undefined {
 }
 
 export async function readNativeDeviceTelemetry(): Promise<NativeDeviceTelemetry | undefined> {
-  if (!isCapacitor()) return undefined
+  if (!isNativeHost()) return undefined
   try {
-    const { Device } = await import("@capacitor/device")
-    const info = await Device.getInfo()
+    const info = await getNativeHostBridge().device?.getInfo()
+    if (!info) return undefined
     const osName =
       info.operatingSystem === "android"
         ? "Android"
@@ -105,7 +107,7 @@ export function buildLaunchAnalyticsPayload(
   return {
     app: input.appId,
     version: input.appVersion,
-    platform: isCapacitor() ? "android" : "web",
+    platform: getHostPlatform(),
     ...(device?.osName ? { osName: device.osName } : {}),
     ...(device?.osVersion ? { osVersion: device.osVersion } : {}),
     ...(device?.androidSdk !== undefined ? { androidSdk: device.androidSdk } : {}),

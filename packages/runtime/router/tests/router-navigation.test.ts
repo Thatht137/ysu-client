@@ -1,6 +1,6 @@
-import { describe, expect, it, vi } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import { PluginRuntime } from "@orahako/kernel"
-import { definePlugin, PLUGIN_API_VERSION } from "@orahako/sdk"
+import { definePlugin, PLUGIN_API_VERSION, registerNativeHostBridge } from "@orahako/sdk"
 import { uiRegistryPlugin, UI_RUNTIME_PLUGIN_ID } from "@orahako/runtime-ui"
 import {
   isPrimaryNavigationLocation,
@@ -128,6 +128,9 @@ function createFakeBrowserWindow(
 }
 
 describe("PluginRouter & routerRuntimePlugin", () => {
+  afterEach(() => {
+    registerNativeHostBridge(null)
+  })
   it("navigates in memory history (Node fallback) and parses RouteLocation", () => {
     const router = new PluginRouter({ window: null, initialHref: "/?route=overview" })
     const visited: string[] = []
@@ -587,6 +590,42 @@ describe("PluginRouter & routerRuntimePlugin", () => {
 
     router.dispose()
     expect(removeSpy).toHaveBeenCalledOnce()
+  })
+
+  it("removes a native back listener when registration resolves after dispose", async () => {
+    const registration = Promise.withResolvers<{ remove(): Promise<void> }>()
+    const onBackButton = vi.fn(() => registration.promise)
+    const removeSpy = vi.fn(async () => {})
+    registerNativeHostBridge({
+      platform: "android",
+      isNative: true,
+      capabilities: {
+        getSupportedAbis: async () => ({ supportedAbis: [] }),
+        describe: async () => ({ capabilities: [] }),
+        acquire: async () => {
+          throw new Error("Not implemented")
+        },
+        release: async () => ({ released: false }),
+        invoke: async () => {
+          throw new Error("Not implemented")
+        },
+        addEventListener: async () => ({ remove: async () => {} }),
+      },
+      app: {
+        getInfo: async () => ({ name: "Test", id: "test", version: "1", build: "1" }),
+        getLaunchUrl: async () => undefined,
+        onUrlOpen: async () => ({ remove: async () => {} }),
+        onBackButton,
+        onStateChange: async () => ({ remove: async () => {} }),
+        exitApp: async () => {},
+      },
+    })
+
+    const router = new PluginRouter({ window: null, initialHref: "/?route=home" })
+    router.dispose()
+    await vi.waitFor(() => expect(onBackButton).toHaveBeenCalledOnce())
+    registration.resolve({ remove: removeSpy })
+    await vi.waitFor(() => expect(removeSpy).toHaveBeenCalledOnce())
   })
 })
 

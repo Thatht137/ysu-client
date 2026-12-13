@@ -1,5 +1,6 @@
 import {
   definePlugin,
+  getNativeHostBridge,
   PLUGIN_API_VERSION,
   PLUGIN_SERVICE_SCOPE,
   type Context,
@@ -15,10 +16,8 @@ import {
   type SecureStorageAdapterOptions,
   type WebStorageLike,
 } from "./adapters"
-import { createCapacitorMediaFs } from "./media-fs"
 
 export {
-  createCapacitorMediaFs,
   createLocalStorageAdapter,
   createSecureStorageAdapter,
   type SecureStorageAdapterOptions,
@@ -65,7 +64,7 @@ export function createScopedStorage(
 ): PluginStorageService {
   const localBackend = adapters?.local ?? createLocalStorageAdapter()
   const secureBackend = adapters?.secure ?? createSecureStorageAdapter()
-  const mediaFs = adapters?.mediaFs ?? createCapacitorMediaFs()
+  const mediaFs = adapters?.mediaFs ?? getNativeHostBridge().mediaFs
   return {
     local: createNamespacedKeyValueStorage(pluginId, localBackend),
     secure: createNamespacedKeyValueStorage(pluginId, secureBackend),
@@ -76,12 +75,12 @@ export function createScopedStorage(
 export class NamespacedStorageService implements ScopedPluginService<PluginStorageService> {
   private readonly localBackend: PluginKeyValueStorage
   private readonly secureBackend: PluginKeyValueStorage
-  private readonly mediaFs: LocalMediaNativeFs
+  private readonly mediaFs: LocalMediaNativeFs | undefined
 
   constructor(adapters?: ScopedStorageAdapters) {
     this.localBackend = adapters?.local ?? createLocalStorageAdapter()
     this.secureBackend = adapters?.secure ?? createSecureStorageAdapter()
-    this.mediaFs = adapters?.mediaFs ?? createCapacitorMediaFs()
+    this.mediaFs = adapters?.mediaFs ?? getNativeHostBridge().mediaFs
   }
 
   [PLUGIN_SERVICE_SCOPE](_ctx: Context, manifest: PluginManifest): PluginStorageService {

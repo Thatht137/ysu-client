@@ -259,6 +259,7 @@ export function createTestContext(options: TestContextOptions = {}): TestContext
     },
     native: {
       isNative: options.isNative ?? false,
+      platform: (options.isNative ?? false) ? "android" : "web",
       capabilities: {
         list: () => [],
         has: () => false,
@@ -267,6 +268,8 @@ export function createTestContext(options: TestContextOptions = {}): TestContext
           throw new Error("native capability unavailable")
         }),
       },
+      onForeground: () => () => {},
+      getDeviceInfo: async () => undefined,
       saveImage: async () => ({ uri: "" }),
       requestNotificationPermission: async () => false,
       requestExactAlarmPermission: async () => false,

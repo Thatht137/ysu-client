@@ -1,5 +1,5 @@
 import {
-  isCapacitor,
+  isNativeHost,
   LocalMediaController,
   type LocalMediaNativeFs,
   type ObservableSource,
@@ -10,7 +10,7 @@ const ASSISTANT_KEY = "widget-assistant"
 
 /**
  * Persists the custom schedule widget assistant media via `@orahako/sdk`'s
- * shared `LocalMediaController` (native `mediaFs` on Capacitor, IndexedDB on Web).
+ * shared `LocalMediaController` (native `mediaFs` in native hosts, IndexedDB on Web).
  */
 export class AssistantMediaController {
   readonly urlSource: ObservableSource<string | null>
@@ -20,7 +20,7 @@ export class AssistantMediaController {
     this.controller = new LocalMediaController({
       dbName: DB_NAME,
       fileKey: ASSISTANT_KEY,
-      isNative: isCapacitor,
+      isNative: isNativeHost,
       nativeFs,
     })
     this.urlSource = this.controller.urlSource

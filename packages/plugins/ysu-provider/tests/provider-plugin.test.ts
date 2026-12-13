@@ -208,6 +208,7 @@ function createTestRuntimeEnvironment(options?: {
 
   const native: PluginNativeService = {
     isNative: false,
+    platform: "web",
     capabilities: {
       list: () => [],
       has: () => false,
@@ -216,6 +217,8 @@ function createTestRuntimeEnvironment(options?: {
         throw new Error("unavailable")
       },
     },
+    onForeground: () => () => {},
+    getDeviceInfo: async () => undefined,
     saveImage: async () => ({ uri: "" }),
     requestNotificationPermission: async () => false,
     requestExactAlarmPermission: async () => false,

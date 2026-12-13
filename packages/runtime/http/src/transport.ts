@@ -1,9 +1,8 @@
-import { CapacitorHttp, type HttpOptions, type HttpResponseType } from "@capacitor/core"
 import {
-  bytesToBase64,
   extractSetCookies,
   followRedirects,
-  isCapacitor,
+  getNativeHostBridge,
+  isNativeHost,
   isRequestScopedCookie,
   MAX_COOKIE_REDIRECTS,
   mergeScopedCookies,
@@ -12,6 +11,7 @@ import {
   withCookieHeader,
   type HttpRequest,
   type HttpResponse,
+  type NativeHostHttpRequest,
 } from "@orahako/sdk"
 
 export const DEFAULT_TIMEOUT_MS = 30_000
@@ -56,13 +56,12 @@ function extractHeaderCookie(headers: Readonly<Record<string, string>> | undefin
   return ""
 }
 
-function resolveCapacitorResponseType(raw: string | undefined): HttpResponseType {
+function resolveNativeResponseType(raw: string | undefined): NativeHostHttpRequest["responseType"] {
   switch (raw) {
     case "arraybuffer":
     case "blob":
     case "json":
     case "text":
-    case "document":
       return raw
     case "base64":
       return "arraybuffer"
@@ -248,42 +247,9 @@ async function directHttpSend(req: HttpRequest): Promise<HttpResponse> {
   }
 }
 
-type CapacitorFormDataEntry =
-  | { readonly type: "string"; readonly key: string; readonly value: string }
-  | {
-      readonly type: "base64File"
-      readonly key: string
-      readonly value: string
-      readonly fileName: string
-      readonly contentType: string
-    }
-
-async function serializeCapacitorFormData(form: FormData): Promise<CapacitorFormDataEntry[]> {
-  const entries: CapacitorFormDataEntry[] = []
-  for (const [key, value] of form.entries()) {
-    if (typeof value === "string") {
-      entries.push({ type: "string", key, value })
-    } else {
-      const bytes = new Uint8Array(await value.arrayBuffer())
-      const fileName =
-        "name" in value && typeof value.name === "string" && value.name.length > 0
-          ? value.name
-          : "file"
-      entries.push({
-        type: "base64File",
-        key,
-        value: bytesToBase64(bytes),
-        fileName,
-        contentType: value.type || "application/octet-stream",
-      })
-    }
-  }
-  return entries
-}
-
 /**
- * Races an in-flight native promise against an AbortSignal. CapacitorHttp does
- * not expose a native cancel handle, so the underlying call still runs to
+ * Races an in-flight native promise against an AbortSignal. Native hosts may
+ * not expose a cancel handle, so the underlying call can still run to
  * completion in the background while JS rejects immediately and suppresses any
  * late settlement errors.
  */
@@ -310,9 +276,10 @@ function raceWithAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T>
   })
 }
 
-async function capacitorHttpSend(req: HttpRequest): Promise<HttpResponse> {
-  if (typeof CapacitorHttp?.request !== "function") {
-    throw new Error("CapacitorHttp not available")
+async function nativeHttpSend(req: HttpRequest): Promise<HttpResponse> {
+  const http = getNativeHostBridge().http
+  if (!http || typeof http.request !== "function") {
+    throw new Error("Native HTTP bridge is unavailable")
   }
   if (req.signal?.aborted) {
     throw new DOMException("The operation was aborted.", "AbortError")
@@ -347,31 +314,27 @@ async function capacitorHttpSend(req: HttpRequest): Promise<HttpResponse> {
     headers["Accept-Language"] = DEFAULT_ACCEPT_LANGUAGE
   }
 
-  const options: HttpOptions = {
+  const options: NativeHostHttpRequest = {
     method: req.method,
     url: req.url,
     headers,
     connectTimeout: req.timeoutMs ?? DEFAULT_TIMEOUT_MS,
     readTimeout: req.timeoutMs ?? DEFAULT_TIMEOUT_MS,
-    disableRedirects: true,
-    responseType: resolveCapacitorResponseType(req.responseType),
-    ...(isFormData
-      ? {
-          dataType: "formData",
-          data: await serializeCapacitorFormData(requestBody as FormData),
-        }
-      : requestBody !== undefined
-        ? { data: requestBody instanceof URLSearchParams ? requestBody.toString() : requestBody }
-        : {}),
+    followRedirects: false,
+    responseType: resolveNativeResponseType(req.responseType),
+    ...(requestBody !== undefined
+      ? { body: requestBody instanceof URLSearchParams ? requestBody.toString() : requestBody }
+      : {}),
+    ...(req.signal ? { signal: req.signal } : {}),
   }
 
   if (req.signal?.aborted) {
     throw new DOMException("The operation was aborted.", "AbortError")
   }
 
-  const response = await raceWithAbort(CapacitorHttp.request(options), req.signal)
+  const response = await raceWithAbort(http.request(options), req.signal)
 
-  // CapacitorHttp preserves upstream header casing; normalize all keys to lowercase.
+  // Native hosts may preserve upstream header casing; normalize all keys to lowercase.
   const rawHeaders: Readonly<Record<string, unknown>> = response.headers ?? {}
   const normalizedHeaders: Record<string, string | string[]> = {}
   for (const [key, rawVal] of Object.entries(rawHeaders)) {
@@ -426,9 +389,9 @@ export async function executeTransportHop(
   req: HttpRequest,
   options?: TransportOptions
 ): Promise<HttpResponse> {
-  const native = (options?.isNative ?? isCapacitor)()
+  const native = (options?.isNative ?? isNativeHost)()
   if (native) {
-    return capacitorHttpSend(req)
+    return nativeHttpSend(req)
   }
   if (req.transport === "direct") {
     return directHttpSend(req)
@@ -441,7 +404,7 @@ export async function executeStatelessTransport(
   req: HttpRequest,
   options?: TransportOptions
 ): Promise<HttpResponse> {
-  const native = (options?.isNative ?? isCapacitor)()
+  const native = (options?.isNative ?? isNativeHost)()
   if (req.redirect === "manual" || (!native && req.transport === "direct")) {
     return executeTransportHop(req, options)
   }

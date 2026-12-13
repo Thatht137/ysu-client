@@ -4,7 +4,7 @@ import {
   CONTEXT_INTERNALS,
   createObservableSource,
   isAppVersionCompatible,
-  isCapacitor,
+  getHostPlatform,
   isLazyDefinedPlugin,
   resolveMarketUrls,
   selectCompatibleRelease,
@@ -887,7 +887,7 @@ export class PluginHost {
     for (const summary of await this.packages.list()) {
       installed.set(summary.manifest.id, summary.manifest)
     }
-    const platform = isCapacitor() ? "android" : "web"
+    const platform = getHostPlatform()
     const releases = new Map<string, MarketplaceRelease>()
     const ordered: string[] = []
     const visiting = new Set<string>()

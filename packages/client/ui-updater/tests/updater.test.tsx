@@ -1,17 +1,13 @@
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-const capAppMocks = vi.hoisted(() => ({
+const nativeAppMocks = vi.hoisted(() => ({
   getInfo: vi.fn(async () => ({
     build: "100",
     version: "1.0.0",
     id: "me.uwen.orahako",
     name: "Orahako",
   })),
-}))
-
-vi.mock("@capacitor/app", () => ({
-  App: capAppMocks,
 }))
 
 import { PluginRuntime } from "@orahako/kernel"
@@ -25,6 +21,8 @@ import { createScopedStorage, storageRuntimePlugin } from "@orahako/runtime-stor
 import {
   definePlugin,
   PLUGIN_API_VERSION,
+  registerNativeHostBridge,
+  WEB_HOST_BRIDGE,
   type PluginKeyValueStorage,
   type PluginNativeService,
 } from "@orahako/sdk"
@@ -64,10 +62,24 @@ const APK_SHA = "b".repeat(64)
 
 describe("@orahako/ui-updater", () => {
   beforeEach(() => {
-    capAppMocks.getInfo.mockClear()
+    nativeAppMocks.getInfo.mockClear()
+    registerNativeHostBridge({
+      ...WEB_HOST_BRIDGE,
+      isNative: true,
+      platform: "android",
+      app: {
+        getInfo: nativeAppMocks.getInfo,
+        getLaunchUrl: async () => undefined,
+        onUrlOpen: async () => ({ remove: async () => {} }),
+        onBackButton: async () => ({ remove: async () => {} }),
+        onStateChange: async () => ({ remove: async () => {} }),
+        exitApp: async () => {},
+      },
+    })
   })
 
   afterEach(() => {
+    registerNativeHostBridge(null)
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
   })
@@ -135,12 +147,15 @@ describe("@orahako/ui-updater", () => {
       apply(ctx) {
         const native: PluginNativeService = {
           isNative: true,
+          platform: "android",
           capabilities: {
             list: () => [],
             has: () => false,
             acquire: async () => async () => {},
             invoke: (async () => undefined) as PluginNativeService["capabilities"]["invoke"],
           },
+          onForeground: () => () => {},
+          getDeviceInfo: async () => undefined,
           saveImage: async () => ({ uri: "file:///image.png" }),
           requestNotificationPermission: async () => false,
           requestExactAlarmPermission: async () => false,
@@ -501,7 +516,7 @@ describe("@orahako/ui-updater", () => {
   })
 
   it("offers the next consecutive base release to an installed ABI split", async () => {
-    capAppMocks.getInfo.mockResolvedValueOnce({
+    nativeAppMocks.getInfo.mockResolvedValueOnce({
       build: "1102",
       version: "1.0.0",
       id: "me.uwen.orahako",
@@ -581,6 +596,7 @@ describe("@orahako/ui-updater", () => {
       apply(ctx) {
         const nativeService: PluginNativeService = {
           isNative: true,
+          platform: "android",
           capabilities: {
             list: () => [
               { id: "native.files", version: 1, methods: ["downloadApk", "installApk"] },
@@ -594,6 +610,8 @@ describe("@orahako/ui-updater", () => {
             acquire: async () => async () => {},
             invoke: invokeSpy as PluginNativeService["capabilities"]["invoke"],
           },
+          onForeground: () => () => {},
+          getDeviceInfo: async () => undefined,
           saveImage: async () => ({ uri: "file:///img.png" }),
           requestNotificationPermission: async () => true,
           requestExactAlarmPermission: async () => true,
@@ -769,12 +787,15 @@ describe("@orahako/ui-updater", () => {
       apply(ctx) {
         const nativeService: PluginNativeService = {
           isNative: false,
+          platform: "web",
           capabilities: {
             list: () => [],
             has: () => false,
             acquire: async () => async () => {},
             invoke: (async () => undefined) as PluginNativeService["capabilities"]["invoke"],
           },
+          onForeground: () => () => {},
+          getDeviceInfo: async () => undefined,
           saveImage: async () => ({ uri: "file:///img.png" }),
           requestNotificationPermission: async () => false,
           requestExactAlarmPermission: async () => false,

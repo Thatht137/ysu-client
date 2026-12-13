@@ -57,6 +57,7 @@ export interface NotificationSettingsInject {
     readonly slotsSnapshot: ObservableSource<PluginSlotRegistrySnapshot>
   }
   readonly isNative: () => boolean
+  readonly onForeground: (listener: () => void) => () => void
   readonly checkBatteryOptimization: () => Promise<boolean | null>
   readonly requestBatteryOptimizationExemption: () => Promise<boolean>
   readonly checkExactAlarmPermission?: () => Promise<boolean | null>
@@ -110,11 +111,10 @@ export const NotificationSettingsPanel: SlotComponent<NotificationSettingsPanelP
     .filter((item) => item.active && item.participatesInPolling)
     .map((item) => item.channel.id)
 
-  const { checkBatteryOptimization, checkExactAlarmPermission } = props
+  const { checkBatteryOptimization, checkExactAlarmPermission, onForeground } = props
   useEffect(() => {
     if (!native) return
     let disposed = false
-    let listener: { remove(): void | Promise<void> } | undefined
 
     const refreshSystemPermissions = () => {
       void checkBatteryOptimization()
@@ -140,35 +140,16 @@ export const NotificationSettingsPanel: SlotComponent<NotificationSettingsPanelP
     if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
       window.addEventListener("focus", onReturnToApp)
     }
-    if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
-      document.addEventListener("visibilitychange", onReturnToApp)
-    }
-    void import("@capacitor/app")
-      .then(({ App }) =>
-        App.addListener("appStateChange", ({ isActive }) => {
-          if (isActive) refreshSystemPermissions()
-        })
-      )
-      .then((handle) => {
-        if (disposed) {
-          void handle.remove()
-        } else {
-          listener = handle
-        }
-      })
-      .catch(() => {})
+    const removeForegroundListener = onForeground(refreshSystemPermissions)
 
     return () => {
       disposed = true
       if (typeof window !== "undefined" && typeof window.removeEventListener === "function") {
         window.removeEventListener("focus", onReturnToApp)
       }
-      if (typeof document !== "undefined" && typeof document.removeEventListener === "function") {
-        document.removeEventListener("visibilitychange", onReturnToApp)
-      }
-      void listener?.remove()
+      removeForegroundListener()
     }
-  }, [native, checkBatteryOptimization, checkExactAlarmPermission])
+  }, [native, checkBatteryOptimization, checkExactAlarmPermission, onForeground])
 
   if (!visible) {
     return (

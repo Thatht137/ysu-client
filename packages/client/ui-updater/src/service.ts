@@ -1,8 +1,8 @@
-import { App } from "@capacitor/app"
 import { clean, compare, gt, prerelease, valid } from "semver"
 import {
+  getNativeHostBridge,
   invokeNativeCapability,
-  isCapacitor,
+  isNativeHost,
   NativeCompanion,
   onNativeCapabilityEvent,
   type PluginKeyValueStorage,
@@ -432,7 +432,7 @@ export class ConfiguredUpdateService implements PluginUpdateService {
   }
 
   private isNativePlatform(): boolean {
-    return this.native ? this.native.isNative : isCapacitor()
+    return this.native ? this.native.isNative : isNativeHost()
   }
 
   private withMirror(prefix: string, url: string): string {
@@ -450,8 +450,8 @@ export class ConfiguredUpdateService implements PluginUpdateService {
   }
 
   private async getInstalledBuild(): Promise<number> {
-    const installed = await App.getInfo()
-    return Number(installed.build)
+    const installed = await getNativeHostBridge().app?.getInfo()
+    return Number(installed?.build)
   }
 
   private async getApkUpdateCandidate(

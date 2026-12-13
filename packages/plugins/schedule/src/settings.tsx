@@ -477,6 +477,7 @@ export interface ClassReminderSettingsInject {
   }
   readonly pluginId: string
   readonly isNative: () => boolean
+  readonly onForeground: (listener: () => void) => () => void
   readonly isLiveUpdateSupported: () => boolean
   readonly checkLiveUpdateSupported?: () => Promise<boolean>
   readonly toggleClassReminder: (enabled: boolean) => Promise<boolean>
@@ -507,7 +508,14 @@ function formatAlarmTimestamp(timestamp: number): string {
 }
 
 export const ClassReminderSettings: SlotComponent<ClassReminderSettingsProps> = (props) => {
-  const { t, useStore, actions, checkExactAlarmPermission, checkLiveUpdateSupported } = props
+  const {
+    t,
+    useStore,
+    actions,
+    checkExactAlarmPermission,
+    checkLiveUpdateSupported,
+    onForeground,
+  } = props
   const { setClassLiveUpdateEnabled } = actions
   const providerSnap = props.useProvider()
   const scheduledAlarms = props.useScheduledAlarms()
@@ -540,7 +548,6 @@ export const ClassReminderSettings: SlotComponent<ClassReminderSettingsProps> = 
   useEffect(() => {
     if (!visible) return
     let disposed = false
-    let listener: { remove(): void | Promise<void> } | undefined
 
     if (checkLiveUpdateSupported) {
       void checkLiveUpdateSupported()
@@ -572,35 +579,22 @@ export const ClassReminderSettings: SlotComponent<ClassReminderSettingsProps> = 
     if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
       window.addEventListener("focus", onReturnToApp)
     }
-    if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
-      document.addEventListener("visibilitychange", onReturnToApp)
-    }
-    void import("@capacitor/app")
-      .then(({ App }) =>
-        App.addListener("appStateChange", ({ isActive }) => {
-          if (isActive) refreshExactAlarm()
-        })
-      )
-      .then((handle) => {
-        if (disposed) {
-          void handle.remove()
-        } else {
-          listener = handle
-        }
-      })
-      .catch(() => {})
+    const removeForegroundListener = onForeground(refreshExactAlarm)
 
     return () => {
       disposed = true
       if (typeof window !== "undefined" && typeof window.removeEventListener === "function") {
         window.removeEventListener("focus", onReturnToApp)
       }
-      if (typeof document !== "undefined" && typeof document.removeEventListener === "function") {
-        document.removeEventListener("visibilitychange", onReturnToApp)
-      }
-      void listener?.remove()
+      removeForegroundListener()
     }
-  }, [checkExactAlarmPermission, checkLiveUpdateSupported, setClassLiveUpdateEnabled, visible])
+  }, [
+    checkExactAlarmPermission,
+    checkLiveUpdateSupported,
+    onForeground,
+    setClassLiveUpdateEnabled,
+    visible,
+  ])
 
   if (!visible) return null
 

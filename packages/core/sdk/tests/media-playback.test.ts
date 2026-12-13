@@ -12,6 +12,7 @@ import { describe, expect, it, vi } from "vitest"
 function makeNative(options: { isNative: boolean; hasCapability: boolean }): PluginNativeService {
   return {
     isNative: options.isNative,
+    platform: options.isNative ? "android" : "web",
     capabilities: {
       list: () => [],
       has: (id) => options.hasCapability && id === NATIVE_MEDIA_PLAYBACK_CAPABILITY,
@@ -22,6 +23,8 @@ function makeNative(options: { isNative: boolean; hasCapability: boolean }): Plu
     requestNotificationPermission: vi.fn(),
     requestExactAlarmPermission: vi.fn(),
     requestBatteryOptimizationExemption: vi.fn(),
+    onForeground: vi.fn(() => () => {}),
+    getDeviceInfo: vi.fn(async () => undefined),
   }
 }
 

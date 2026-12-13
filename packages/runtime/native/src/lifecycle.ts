@@ -1,5 +1,6 @@
 import {
   definePlugin,
+  getNativeHostBridge,
   isCurrentNotificationDestination,
   notificationDestination,
   parseDeepLinkRoute,
@@ -11,6 +12,7 @@ import {
   type PluginNativeService,
   type PluginNavigationService,
   type PluginRouterService,
+  type NativeHostBridge,
 } from "@orahako/sdk"
 
 export const NATIVE_LIFECYCLE_RUNTIME_PLUGIN_ID = "orahako.runtime.native-lifecycle"
@@ -22,13 +24,10 @@ export interface NativeLifecycleConfig extends PluginConfig {
   readonly deepLinkScheme?: string
 }
 
-export interface CapacitorAppUrlAdapter {
-  addListener(
-    eventName: "appUrlOpen",
-    listenerFunc: (event: { readonly url: string }) => void
-  ): Promise<{ remove(): Promise<void> }>
-  getLaunchUrl(): Promise<{ readonly url?: string } | undefined>
-}
+export type NativeAppUrlAdapter = Pick<
+  NonNullable<NativeHostBridge["app"]>,
+  "onUrlOpen" | "getLaunchUrl"
+>
 
 export function parseDeepLink(
   url: string,
@@ -45,7 +44,7 @@ export interface DeepLinkListenerOptions {
     Partial<Pick<PluginNavigationService, "state">>
   readonly router: Pick<PluginRouterService, "current" | "push"> &
     Partial<Pick<PluginRouterService, "replace" | "href">>
-  readonly appAdapter?: CapacitorAppUrlAdapter
+  readonly appAdapter?: NativeAppUrlAdapter
   readonly shouldHandleLaunchUrl?: (url: string) => boolean
   readonly onLaunchUrlHandled?: (url: string) => void
 }
@@ -155,16 +154,11 @@ export function attachDeepLinkListener(options: DeepLinkListenerOptions): () => 
     return true
   }
 
-  // Capacitor plugin proxies expose `then` as a plugin method. Resolve only a
-  // plain wrapper so Promise assimilation never calls that method and stalls.
-  const loadAdapter = options.appAdapter
-    ? Promise.resolve({ app: options.appAdapter })
-    : import("@capacitor/app").then(({ App }) => ({ app: App }))
-
-  void loadAdapter
-    .then(async ({ app }) => {
-      if (disposed) return
-      const handle = await app.addListener("appUrlOpen", ({ url }) => {
+  void Promise.resolve()
+    .then(async () => {
+      const app = options.appAdapter ?? getNativeHostBridge().app
+      if (disposed || !app) return
+      const handle = await app.onUrlOpen(({ url }) => {
         if (handleUrl(url)) {
           receivedWarmUrl = true
           options.onLaunchUrlHandled?.(url)
@@ -188,7 +182,7 @@ export function attachDeepLinkListener(options: DeepLinkListenerOptions): () => 
       }
     })
     .catch(() => {
-      // Ignore unavailable Capacitor App bridge in headless environments.
+      // Ignore unavailable native app bridges in headless environments.
     })
 
   return () => {

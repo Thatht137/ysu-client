@@ -1,7 +1,9 @@
 import {
   createWidgetService,
   definePlugin,
-  isCapacitor,
+  getHostPlatform,
+  getNativeHostBridge,
+  isNativeHost,
   loadNativeCapabilities,
   nativeCapabilities,
   PLUGIN_API_VERSION,
@@ -17,7 +19,7 @@ export {
   NATIVE_WEBVIEW_CAPABILITY,
   nativeLifecycleRuntimePlugin,
   parseDeepLink,
-  type CapacitorAppUrlAdapter,
+  type NativeAppUrlAdapter,
   type DeepLinkListenerOptions,
   type NativeLifecycleConfig,
   type NativeWebViewLifecycleOptions,
@@ -67,7 +69,7 @@ function encodeBytesToBase64(bytes: Uint8Array): string {
 }
 
 export function createNativeService(options: NativeServiceOptions = {}): PluginNativeService {
-  const checkNative = options.isNative ?? isCapacitor
+  const checkNative = options.isNative ?? isNativeHost
   const capabilities = options.capabilities ?? nativeCapabilities
   const ensureLoaded = options.loadCapabilities ?? loadNativeCapabilities
 
@@ -85,7 +87,52 @@ export function createNativeService(options: NativeServiceOptions = {}): PluginN
     get isNative(): boolean {
       return checkNative()
     },
+    get platform() {
+      return getHostPlatform()
+    },
     capabilities,
+    onForeground(listener: () => void): () => void {
+      let disposed = false
+      const notify = () => {
+        if (!disposed) listener()
+      }
+      const onVisibilityChange = () => {
+        if (document.visibilityState === "visible") notify()
+      }
+      if (typeof document !== "undefined") {
+        document.addEventListener("visibilitychange", onVisibilityChange)
+      }
+
+      let removeAppListener: (() => Promise<void>) | undefined
+      const app = getNativeHostBridge().app
+      if (app) {
+        void app
+          .onStateChange(({ isActive }) => {
+            if (isActive) notify()
+          })
+          .then(async (handle) => {
+            if (disposed) {
+              await handle.remove()
+              return
+            }
+            removeAppListener = () => handle.remove()
+          })
+          .catch(() => {})
+      }
+
+      return () => {
+        disposed = true
+        if (typeof document !== "undefined") {
+          document.removeEventListener("visibilitychange", onVisibilityChange)
+        }
+        const cleanup = removeAppListener
+        removeAppListener = undefined
+        if (cleanup) void cleanup().catch(() => {})
+      }
+    },
+    async getDeviceInfo() {
+      return getNativeHostBridge().device?.getInfo()
+    },
     async saveImage(image: Blob, fileName?: string): Promise<{ uri: string }> {
       const bytes = new Uint8Array(await image.arrayBuffer())
       return capabilities.invoke<{ uri: string }>(NATIVE_FILES_CAPABILITY, "saveImageToGallery", {
@@ -130,7 +177,7 @@ export function createNativeService(options: NativeServiceOptions = {}): PluginN
 export const nativeRuntimePlugin = definePlugin({
   manifest: {
     id: "orahako.runtime.native",
-    name: "Capacitor native capabilities",
+    name: "Native host capabilities",
     version: "1.0.0",
     apiVersion: PLUGIN_API_VERSION,
     kind: "runtime",

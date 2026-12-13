@@ -58,7 +58,7 @@ export function detectLiveUpdateSupported(isNative: boolean): boolean {
     return true
   }
   // Modern Android WebView freezes navigator.userAgent at "Android 10; K" via UA Reduction;
-  // defer exact API-level checks to the native capability / Device.getInfo().
+  // defer exact API-level checks to the native capability / native.getDeviceInfo().
   if (/Android\s+10;\s*K\b/i.test(navigator.userAgent)) {
     return true
   }
@@ -582,7 +582,7 @@ export class ClassReminderAndWidgetController {
     try {
       await this.ensureCapabilitiesLoaded()
     } catch {
-      // Fall through to Device / UA fallback.
+      // Fall through to native device information / UA fallback.
     }
     const capabilityId = REMINDERS_CLASSES_CAPABILITY.replace(/@\d+$/, "")
     const descriptor = this.native.capabilities
@@ -596,21 +596,20 @@ export class ClassReminderAndWidgetController {
         )
         return result?.supported === true
       } catch {
-        // Fall through to Device / UA fallback.
+        // Fall through to native device information / UA fallback.
       }
     }
     try {
-      const { Device } = await import("@capacitor/device")
-      const info = await Device.getInfo()
-      if (typeof info.androidSDKVersion === "number") {
+      const info = await this.native.getDeviceInfo()
+      if (typeof info?.androidSDKVersion === "number") {
         return info.androidSDKVersion >= ANDROID_LIVE_UPDATE_SDK
       }
-      const parsed = Number.parseInt(info.osVersion, 10)
+      const parsed = Number.parseInt(info?.osVersion ?? "", 10)
       if (Number.isFinite(parsed)) {
         return parsed >= 16
       }
     } catch {
-      // Ignore when @capacitor/device is unavailable.
+      // Ignore unavailable native device information.
     }
     return detectLiveUpdateSupported(this.native.isNative)
   }

@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-const capacitorMocks = vi.hoisted(() => {
+vi.hoisted(() => {
   const g = globalThis as Record<string, unknown>
   if (!g.window) {
     g.window = {}
@@ -17,17 +17,7 @@ const capacitorMocks = vi.hoisted(() => {
       createTextNode: () => ({}),
     }
   }
-  return {
-    isNative: false,
-  }
 })
-
-vi.mock("@capacitor/core", () => ({
-  Capacitor: {
-    isNativePlatform: () => capacitorMocks.isNative,
-  },
-  registerPlugin: () => ({}),
-}))
 
 const deviceMocks = vi.hoisted(() => ({
   getInfo: vi.fn(async () => ({
@@ -43,20 +33,15 @@ const deviceMocks = vi.hoisted(() => ({
   })),
 }))
 
-vi.mock("@capacitor/device", () => ({
-  Device: {
-    getInfo: deviceMocks.getInfo,
-    getId: vi.fn(async () => ({ identifier: "should-never-be-read" })),
-  },
-}))
-
 import { PluginRuntime } from "@orahako/kernel"
 import { PluginI18nRegistry } from "@orahako/runtime-i18n"
 import { ContributionOutlet, PluginSlotRegistry } from "@orahako/runtime-slots"
 import { NamespacedStorageService } from "@orahako/runtime-storage"
 import {
   PLUGIN_API_VERSION,
+  registerNativeHostBridge,
   validatePluginManifest,
+  WEB_HOST_BRIDGE,
   type PluginKeyValueStorage,
 } from "@orahako/sdk"
 import {
@@ -438,11 +423,22 @@ function mountInteractiveDom() {
 
 let activeUnmount: (() => Promise<void>) | undefined
 
+function registerAnalyticsBridge(native: boolean): void {
+  registerNativeHostBridge({
+    ...WEB_HOST_BRIDGE,
+    isNative: native,
+    platform: native ? "android" : "web",
+    device: { getInfo: deviceMocks.getInfo },
+  })
+}
+
 beforeEach(() => {
-  capacitorMocks.isNative = false
+  registerAnalyticsBridge(false)
+  deviceMocks.getInfo.mockClear()
 })
 
 afterEach(async () => {
+  registerNativeHostBridge(null)
   if (activeUnmount) {
     const fn = activeUnmount
     activeUnmount = undefined
@@ -822,8 +818,8 @@ describe("@orahako/ui-analytics", () => {
         },
       })
 
-      // Capacitor Android launch attaches non-identifying Device.getInfo() fields
-      capacitorMocks.isNative = true
+      // Native Android launch attaches non-identifying host device information fields
+      registerAnalyticsBridge(true)
       localBackend.data.set(
         `orahako-plugin:${ANALYTICS_PLUGIN_ID}:consent`,
         JSON.stringify({ version: 1, state: { consent: true, decided: true } })
@@ -848,7 +844,6 @@ describe("@orahako/ui-analytics", () => {
       expect(nativePayload).not.toHaveProperty("name")
       expect(nativePayload).not.toHaveProperty("identifier")
     } finally {
-      capacitorMocks.isNative = false
       activeUnmount = undefined
       await dom.unmount()
       runtime.dispose()

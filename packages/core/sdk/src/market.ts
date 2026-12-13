@@ -8,8 +8,9 @@ import {
   type PluginManifest,
   type PluginReleaseMetadata,
 } from "./manifest"
+import type { HostPlatform } from "./host-bridge"
 
-export type PluginPlatform = "web" | "android"
+export type PluginPlatform = HostPlatform
 export type MarketplacePluginTrust = "verified" | "unreviewed"
 
 export interface MarketplacePluginWithdrawn {
@@ -393,7 +394,7 @@ function isNonEmptyString(value: unknown): value is string {
 }
 
 function isPlatform(value: unknown): value is PluginPlatform {
-  return value === "web" || value === "android"
+  return isNonEmptyString(value)
 }
 
 function isFormFactor(value: unknown): value is PluginFormFactor {

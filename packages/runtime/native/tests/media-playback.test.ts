@@ -135,6 +135,9 @@ function createNativeMock(
   }
   const native: PluginNativeService = {
     isNative,
+    platform: isNative ? "android" : "web",
+    onForeground: () => () => {},
+    getDeviceInfo: async () => undefined,
     capabilities,
     saveImage: vi.fn(),
     requestNotificationPermission: vi.fn(),
