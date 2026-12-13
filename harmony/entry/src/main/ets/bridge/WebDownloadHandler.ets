@@ -23,7 +23,11 @@ export class WebDownloadHandler {
   }
 
   attach(controller: webview.WebviewController): void {
-    controller.setDownloadDelegate(this.delegate)
+    try {
+      controller.setDownloadDelegate(this.delegate)
+    } catch (error) {
+      throw new Error(String(error))
+    }
   }
 
   dispose(): void {
@@ -38,12 +42,17 @@ export class WebDownloadHandler {
   }
 
   private beforeDownload(item: webview.WebDownloadItem): void {
-    const fileName = safeDownloadFileName(item.getSuggestedFileName())
-    const directory = `${this.context.cacheDir}/downloads`
-    fileIo.mkdirSync(directory, true)
-    const path = `${directory}/${Date.now()}_${fileName}`
-    this.downloads.set(item.getGuid(), path)
-    item.start(path)
+    try {
+      const fileName = safeDownloadFileName(item.getSuggestedFileName())
+      const directory = `${this.context.cacheDir}/downloads`
+      fileIo.mkdirSync(directory, true)
+      const path = `${directory}/${Date.now()}_${fileName}`
+      this.downloads.set(item.getGuid(), path)
+      item.start(path)
+    } catch (error) {
+      this.removeDownload(item.getGuid())
+      hilog.error(0x0000, 'OrahakoDownload', 'Unable to start download: %{public}s', String(error))
+    }
   }
 
   private async finishDownload(item: webview.WebDownloadItem): Promise<void> {

@@ -1,3 +1,4 @@
+import { common } from '@kit.AbilityKit'
 import { webview } from '@kit.ArkWeb'
 import { window } from '@kit.ArkUI'
 import type { NativeCapabilityLifecycle } from './capabilities/NativeCapability'
@@ -34,6 +35,8 @@ export class BackButtonEvent {
 }
 
 export class NativeState {
+  static abilityContext: common.UIAbilityContext | null = null
+  static webBundleDir: string | null = null
   static controller: webview.WebviewController | null = null
   static mainWindow: window.Window | null = null
   static launchUrl: string = ''
@@ -58,6 +61,14 @@ export class NativeState {
     const script = `globalThis.__ORAHAKO_HARMONY_RESOLVE__?.(${callId}, ${ok ? 'true' : 'false'}, ${JSON.stringify(payload)})`
     try {
       controller.runJavaScript(script).catch(() => {})
+    } catch {
+      // Ignore when the WebView controller is not yet attached or already detached.
+    }
+  }
+
+  static reloadWebView(): void {
+    try {
+      NativeState.controller?.loadUrl('https://localhost/')
     } catch {
       // Ignore when the WebView controller is not yet attached or already detached.
     }

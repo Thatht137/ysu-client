@@ -1,5 +1,6 @@
 import { common } from '@kit.AbilityKit'
 import { preferences } from '@kit.ArkData'
+import { deviceInfo } from '@kit.BasicServicesKit'
 import { vibrator } from '@kit.SensorServiceKit'
 import { NativeState } from './NativeState'
 import {
@@ -14,6 +15,7 @@ import { FilesCapability } from './capabilities/FilesCapability'
 import { GeolocationCapability } from './capabilities/GeolocationCapability'
 import { MotionCapability } from './capabilities/MotionCapability'
 import { NotificationsCapability } from './capabilities/NotificationsCapability'
+import { OtaCapability } from './capabilities/OtaCapability'
 import { createWidgetCapabilities } from './capabilities/WidgetsCapabilities'
 
 class EmptyResult {}
@@ -98,25 +100,32 @@ class WebViewCapability implements NativeCapability {
   }
 
   async invoke(method: string, payload: Record<string, Object>): Promise<Object> {
-    if (method === 'getSafeArea') return NativeState.safeArea
-    if (method === 'initSafeArea') {
-      NativeState.applySafeArea()
-      return new EmptyResult()
+    try {
+      if (method === 'getSafeArea') return NativeState.safeArea
+      if (method === 'initSafeArea') {
+        NativeState.applySafeArea()
+        return new EmptyResult()
+      }
+      if (method === 'setSystemBarAppearance') {
+        if (deviceInfo.deviceType === '2in1') return new EmptyResult()
+        const isDark = payload['isDark'] === true
+        // @SuppressWarnings syscap
+        await NativeState.mainWindow?.setWindowSystemBarProperties({
+          statusBarContentColor: isDark ? '#FFFFFF' : '#000000',
+          navigationBarContentColor: isDark ? '#FFFFFF' : '#000000',
+        })
+        return new EmptyResult()
+      }
+      if (method === 'check' || method === 'checkWebView') {
+        let userAgent = ''
+        if (deviceInfo.deviceType !== '2in1') userAgent = NativeState.controller?.getUserAgent() ?? ''
+        const match = /Chrome\/(\d+)/.exec(userAgent)
+        return new WebViewCheckResult(match ? Number(match[1]) : 132, userAgent)
+      }
+      throw new Error(`Unsupported native.webview method: ${method}`)
+    } catch (error) {
+      throw new Error(String(error))
     }
-    if (method === 'setSystemBarAppearance') {
-      const isDark = payload['isDark'] === true
-      await NativeState.mainWindow?.setWindowSystemBarProperties({
-        statusBarContentColor: isDark ? '#FFFFFF' : '#000000',
-        navigationBarContentColor: isDark ? '#FFFFFF' : '#000000',
-      })
-      return new EmptyResult()
-    }
-    if (method === 'check' || method === 'checkWebView') {
-      const userAgent = NativeState.controller?.getUserAgent() ?? ''
-      const match = /Chrome\/(\d+)/.exec(userAgent)
-      return new WebViewCheckResult(match ? Number(match[1]) : 132, userAgent)
-    }
-    throw new Error(`Unsupported native.webview method: ${method}`)
   }
 }
 
@@ -135,38 +144,46 @@ class SecureStorageCapability implements NativeCapability {
   }
 
   private async getStore(): Promise<preferences.Preferences> {
-    if (!this.store) {
-      this.store = await preferences.getPreferences(this.context, 'orahako_secure_storage')
+    try {
+      if (!this.store) {
+        this.store = await preferences.getPreferences(this.context, 'orahako_secure_storage')
+      }
+      return this.store
+    } catch (error) {
+      throw new Error(String(error))
     }
-    return this.store
   }
 
   async invoke(method: string, payload: Record<string, Object>): Promise<Object> {
-    const store = await this.getStore()
-    if (method === 'clear') {
-      await store.clear()
-      await store.flush()
-      return new ClearedResult()
+    try {
+      const store = await this.getStore()
+      if (method === 'clear') {
+        await store.clear()
+        await store.flush()
+        return new ClearedResult()
+      }
+      if (method === 'keys') return new KeysResult(Object.keys(store.getAllSync()))
+      const normalized = method === 'get' ? 'getItem' : method === 'set' ? 'setItem' : method === 'remove' ? 'removeItem' : method
+      const key = requiredString(payload, 'key')
+      if (normalized === 'getItem') {
+        const values = store.getAllSync() as Record<string, preferences.ValueType>
+        const value = values[key]
+        return new SecureValueResult(typeof value === 'string' ? value : null)
+      }
+      if (normalized === 'setItem') {
+        await store.put(key, requiredString(payload, 'value'))
+        await store.flush()
+        return new EmptyResult()
+      }
+      if (normalized === 'removeItem') {
+        await store.delete(key)
+        await store.flush()
+        return new EmptyResult()
+      }
+      throw new Error(`Unsupported native.secure-storage method: ${method}`)
+    } catch (error) {
+      throw new Error(String(error))
     }
-    if (method === 'keys') return new KeysResult(Object.keys(store.getAllSync()))
-    const normalized = method === 'get' ? 'getItem' : method === 'set' ? 'setItem' : method === 'remove' ? 'removeItem' : method
-    const key = requiredString(payload, 'key')
-    if (normalized === 'getItem') {
-      const values = store.getAllSync() as Record<string, preferences.ValueType>
-      const value = values[key]
-      return new SecureValueResult(typeof value === 'string' ? value : null)
-    }
-    if (normalized === 'setItem') {
-      await store.put(key, requiredString(payload, 'value'))
-      await store.flush()
-      return new EmptyResult()
-    }
-    if (normalized === 'removeItem') {
-      await store.delete(key)
-      await store.flush()
-      return new EmptyResult()
-    }
-    throw new Error(`Unsupported native.secure-storage method: ${method}`)
   }
 }
 
@@ -193,15 +210,19 @@ class HapticsCapability implements NativeCapability {
   ])
 
   async invoke(method: string, payload: Record<string, Object>): Promise<Object> {
-    if (method === 'getCapabilities') {
-      return new HapticsSupportResult(vibrator.getVibratorInfoSync().length > 0)
+    try {
+      if (method === 'getCapabilities') {
+        return new HapticsSupportResult(deviceInfo.sdkApiVersion >= 19 && vibrator.getVibratorInfoSync().length > 0)
+      }
+      if (method !== 'perform') throw new Error(`Unsupported native.haptics method: ${method}`)
+      const effect = requiredString(payload, 'effect')
+      const duration = this.durations.get(effect)
+      if (duration === undefined) throw new Error(`Unknown haptic effect: ${effect}`)
+      await vibrator.startVibration({ type: 'time', duration }, { id: 0, usage: 'touch' })
+      return new PerformedResult()
+    } catch (error) {
+      throw new Error(String(error))
     }
-    if (method !== 'perform') throw new Error(`Unsupported native.haptics method: ${method}`)
-    const effect = requiredString(payload, 'effect')
-    const duration = this.durations.get(effect)
-    if (duration === undefined) throw new Error(`Unknown haptic effect: ${effect}`)
-    await vibrator.startVibration({ type: 'time', duration }, { id: 0, usage: 'touch' })
-    return new PerformedResult()
   }
 }
 
@@ -209,10 +230,14 @@ export class CapabilityRegistry implements NativeCapabilityLifecycle {
   private readonly capabilities: Map<string, NativeCapability> = new Map()
   private readonly leases: Map<string, string> = new Map()
   private readonly motion: MotionCapability
+  private readonly ota: OtaCapability
   private leaseCounter: number = 0
 
   constructor(context: common.UIAbilityContext) {
+    NativeState.abilityContext = context
     this.motion = new MotionCapability(context)
+    this.ota = new OtaCapability(context)
+    this.ota.reconcileOnStartup()
     const all: Array<NativeCapability> = [
       new WebViewCapability(),
       new SecureStorageCapability(context),
@@ -222,6 +247,7 @@ export class CapabilityRegistry implements NativeCapabilityLifecycle {
       new ClassRemindersCapability(context),
       new GeolocationCapability(context),
       this.motion,
+      this.ota,
       new HapticsCapability(),
       ...createWidgetCapabilities(context),
     ]
@@ -238,6 +264,7 @@ export class CapabilityRegistry implements NativeCapabilityLifecycle {
   }
 
   dispose(): void {
+    this.ota.dispose()
     this.motion.dispose()
     if (NativeState.capabilityLifecycle === this) NativeState.capabilityLifecycle = null
   }

@@ -1,6 +1,6 @@
 import { AbilityConstant, UIAbility, Want } from '@kit.AbilityKit'
 import { window } from '@kit.ArkUI'
-import { BusinessError } from '@kit.BasicServicesKit'
+import { BusinessError, deviceInfo } from '@kit.BasicServicesKit'
 import { webview } from '@kit.ArkWeb'
 import { AppStateEvent, NativeState, UrlOpenEvent } from '../bridge/NativeState'
 
@@ -10,17 +10,30 @@ export default class EntryAbility extends UIAbility {
   }
 
   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
+    NativeState.abilityContext = this.context
     NativeState.launchUrl = this.deepLink(want)
-    webview.WebviewController.customizeSchemes([{
-      schemeName: 'https',
-      isSupportCORS: true,
-      isSupportFetch: true,
-      isStandard: true,
-    }], true)
+    if (deviceInfo.sdkApiVersion >= 21) {
+      try {
+        webview.WebviewController.customizeSchemes([{
+          schemeName: 'https',
+          isSupportCORS: true,
+          isSupportFetch: true,
+          isStandard: true,
+        }], true)
+      } catch (error) {
+        console.error(`Unable to customize Web schemes: ${String(error)}`)
+      }
+    }
   }
 
   onWindowStageCreate(windowStage: window.WindowStage): void {
-    const mainWindow = windowStage.getMainWindowSync()
+    let mainWindow: window.Window
+    try {
+      mainWindow = windowStage.getMainWindowSync()
+    } catch (error) {
+      console.error(`Unable to open main window: ${String(error)}`)
+      return
+    }
     NativeState.mainWindow = mainWindow
     mainWindow.setWindowLayoutFullScreen(true).then(() => {
       this.updateSafeArea()
@@ -80,11 +93,15 @@ export default class EntryAbility extends UIAbility {
     try {
       const system = mainWindow.getWindowAvoidArea(window.AvoidAreaType.TYPE_SYSTEM)
       const indicator = mainWindow.getWindowAvoidArea(window.AvoidAreaType.TYPE_NAVIGATION_INDICATOR)
+      const uiContext = mainWindow.getUIContext()
       NativeState.safeArea = {
-        top: Math.round(px2vp(system.topRect.height)),
-        right: Math.round(px2vp(system.rightRect.width)),
-        bottom: Math.round(Math.max(px2vp(system.bottomRect.height), px2vp(indicator.bottomRect.height))),
-        left: Math.round(px2vp(system.leftRect.width)),
+        top: Math.round(uiContext.px2vp(system.topRect.height)),
+        right: Math.round(uiContext.px2vp(system.rightRect.width)),
+        bottom: Math.round(Math.max(
+          uiContext.px2vp(system.bottomRect.height),
+          uiContext.px2vp(indicator.bottomRect.height),
+        )),
+        left: Math.round(uiContext.px2vp(system.leftRect.width)),
       }
       NativeState.applySafeArea()
     } catch (error) {

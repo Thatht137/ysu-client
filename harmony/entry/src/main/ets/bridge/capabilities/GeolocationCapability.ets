@@ -88,50 +88,72 @@ export class GeolocationCapability implements NativeCapability {
 
   private async requestPermissions(): Promise<PermissionResult> {
     if (this.hasLocationPermission()) return new PermissionResult(true)
-    await this.atManager.requestPermissionsFromUser(this.context, LOCATION_PERMISSIONS)
+    try {
+      await this.atManager.requestPermissionsFromUser(this.context, LOCATION_PERMISSIONS)
+    } catch {
+      return new PermissionResult(false)
+    }
     return this.checkPermissions()
   }
 
   private hasLocationPermission(): boolean {
-    const tokenId = this.context.applicationInfo.accessTokenId
-    for (const permission of LOCATION_PERMISSIONS) {
-      if (this.atManager.checkAccessTokenSync(tokenId, permission) === abilityAccessCtrl.GrantStatus.PERMISSION_GRANTED) {
-        return true
+    try {
+      const tokenId = this.context.applicationInfo.accessTokenId
+      for (const permission of LOCATION_PERMISSIONS) {
+        if (this.atManager.checkAccessTokenSync(tokenId, permission) === abilityAccessCtrl.GrantStatus.PERMISSION_GRANTED) {
+          return true
+        }
       }
+      return false
+    } catch {
+      return false
     }
-    return false
   }
 
   private async getCurrentPosition(payload: Record<string, Object>): Promise<PositionResult> {
-    if (!this.hasLocationPermission()) {
-      const permission = await this.requestPermissions()
-      if (!permission.granted) throw new Error('Location permission denied')
-    }
-
-    if (!geoLocationManager.isLocationEnabled()) {
-      throw new Error('Location unavailable: location services are disabled')
-    }
-
-    const options = this.positionOptions(payload)
-    if (options.maximumAgeMs > 0) {
+    if (canIUse('SystemCapability.Location.Location.Core')) {
       try {
-        const cached = geoLocationManager.getLastLocation()
-        const age = Date.now() - cached.timeStamp
-        if (age >= 0 && age <= options.maximumAgeMs) return new PositionResult(cached)
-      } catch {
-        // A missing or inaccessible cached fix falls through to a fresh request.
+        if (!this.hasLocationPermission()) {
+          const permission = await this.requestPermissions()
+          if (!permission.granted) throw new Error('Location permission denied')
+        }
+
+        // @SuppressWarnings syscap
+        if (!geoLocationManager.isLocationEnabled()) {
+          throw new Error('Location unavailable: location services are disabled')
+        }
+
+        const options = this.positionOptions(payload)
+        if (options.maximumAgeMs > 0) {
+          try {
+            // @SuppressWarnings syscap
+            const cached = geoLocationManager.getLastLocation()
+            const age = Date.now() - cached.timeStamp
+            if (age >= 0 && age <= options.maximumAgeMs) return new PositionResult(cached)
+          } catch {
+            // A missing or inaccessible cached fix falls through to a fresh request.
+          }
+        }
+
+        // @SuppressWarnings syscap
+        const priority = options.highAccuracy
+          ? geoLocationManager.LocationRequestPriority.ACCURACY
+          : geoLocationManager.LocationRequestPriority.LOW_POWER
+        // @SuppressWarnings syscap
+        const scenario = geoLocationManager.LocationRequestScenario.UNSET
+        const request: geoLocationManager.CurrentLocationRequest = {
+          priority,
+          scenario,
+          timeoutMs: options.timeoutMs,
+        }
+        // @SuppressWarnings syscap
+        const location = await geoLocationManager.getCurrentLocation(request)
+        return new PositionResult(location)
+      } catch (error) {
+        throw new Error(String(error))
       }
     }
-
-    const request: geoLocationManager.CurrentLocationRequest = {
-      priority: options.highAccuracy
-        ? geoLocationManager.LocationRequestPriority.ACCURACY
-        : geoLocationManager.LocationRequestPriority.LOW_POWER,
-      scenario: geoLocationManager.LocationRequestScenario.UNSET,
-      timeoutMs: options.timeoutMs,
-    }
-    const location = await geoLocationManager.getCurrentLocation(request)
-    return new PositionResult(location)
+    throw new Error('Location is unavailable on this device')
   }
 
   private positionOptions(payload: Record<string, Object>): PositionOptions {

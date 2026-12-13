@@ -29,10 +29,19 @@ export function optionalString(payload: Record<string, Object>, key: string): st
 }
 
 export function writeBytes(path: string, bytes: Uint8Array): void {
-  const file = fileIo.openSync(path, fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC)
+  let file: fileIo.File | null = null
   try {
+    file = fileIo.openSync(path, fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC)
     fileIo.writeSync(file.fd, bytes.buffer as ArrayBuffer)
+  } catch (error) {
+    throw new Error(String(error))
   } finally {
-    fileIo.closeSync(file)
+    if (file !== null) {
+      try {
+        fileIo.closeSync(file)
+      } catch {
+        // Preserve the original write result.
+      }
+    }
   }
 }

@@ -126,10 +126,14 @@ export class ClassRemindersCapability implements NativeCapability {
   }
 
   private async getStore(): Promise<preferences.Preferences> {
-    if (!this.store) {
-      this.store = await preferences.getPreferences(this.context, PREFERENCES_NAME)
+    try {
+      if (!this.store) {
+        this.store = await preferences.getPreferences(this.context, PREFERENCES_NAME)
+      }
+      return this.store
+    } catch (error) {
+      throw new Error(String(error))
     }
-    return this.store
   }
 
   private async schedule(payload: Record<string, Object>): Promise<Object> {
@@ -235,32 +239,40 @@ export class ClassRemindersCapability implements NativeCapability {
   }
 
   private readState(store: preferences.Preferences): PersistedReminders {
-    const rawAlarms = store.getSync(ALARMS_KEY, '[]')
-    let alarms: Array<Record<string, Object>> = []
-    if (typeof rawAlarms === 'string') alarms = this.parseAlarmArray(rawAlarms) ?? []
+    try {
+      const rawAlarms = store.getSync(ALARMS_KEY, '[]')
+      let alarms: Array<Record<string, Object>> = []
+      if (typeof rawAlarms === 'string') alarms = this.parseAlarmArray(rawAlarms) ?? []
 
-    const reminderIds: Record<string, number> = {}
-    const rawIds = store.getSync(REMINDER_IDS_KEY, '{}')
-    if (typeof rawIds === 'string') {
-      try {
-        const parsed = JSON.parse(rawIds) as Record<string, Object>
-        for (const alarmId of Object.keys(parsed)) {
-          const value = parsed[alarmId]
-          if (typeof value === 'number' && Number.isInteger(value) && value >= 0) {
-            reminderIds[alarmId] = value
+      const reminderIds: Record<string, number> = {}
+      const rawIds = store.getSync(REMINDER_IDS_KEY, '{}')
+      if (typeof rawIds === 'string') {
+        try {
+          const parsed = JSON.parse(rawIds) as Record<string, Object>
+          for (const alarmId of Object.keys(parsed)) {
+            const value = parsed[alarmId]
+            if (typeof value === 'number' && Number.isInteger(value) && value >= 0) {
+              reminderIds[alarmId] = value
+            }
           }
+        } catch (_) {
+          // A corrupt ID cache must not make the persisted alarm configuration unusable.
         }
-      } catch (_) {
-        // A corrupt ID cache must not make the persisted alarm configuration unusable.
       }
+      return new PersistedReminders(alarms, reminderIds)
+    } catch {
+      return emptyPersistedReminders()
     }
-    return new PersistedReminders(alarms, reminderIds)
   }
 
   private async saveState(store: preferences.Preferences, state: PersistedReminders): Promise<void> {
-    store.putSync(ALARMS_KEY, JSON.stringify(state.alarms))
-    store.putSync(REMINDER_IDS_KEY, JSON.stringify(state.reminderIds))
-    await store.flush()
+    try {
+      store.putSync(ALARMS_KEY, JSON.stringify(state.alarms))
+      store.putSync(REMINDER_IDS_KEY, JSON.stringify(state.reminderIds))
+      await store.flush()
+    } catch (error) {
+      throw new Error(String(error))
+    }
   }
 
   private async replaceReminders(

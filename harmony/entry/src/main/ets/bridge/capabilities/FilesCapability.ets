@@ -51,19 +51,23 @@ export class FilesCapability implements NativeCapability {
   }
 
   private saveImageToGallery(payload: Record<string, Object>): Object {
-    const mimeType = typeof payload['mimeType'] === 'string' ? payload['mimeType'] as string : 'image/jpeg'
-    const extension = mimeType === 'image/png' ? 'png' : mimeType === 'image/webp' ? 'webp' : 'jpg'
-    const fileName = typeof payload['fileName'] === 'string'
-      ? safeRelativePath(payload['fileName'] as string)
-      : `orahako_${Date.now()}.${extension}`
-    const directory = `${this.context.filesDir}/orahako_media/gallery`
-    fileIo.mkdirSync(directory, true)
-    const relativePath = `gallery/${fileName}`
-    writeBytes(
-      `${this.context.filesDir}/orahako_media/${relativePath}`,
-      base64.decodeSync(requiredString(payload, 'base64')),
-    )
-    return new UriResult(`https://localhost/__orahako_media__/${relativePath}?t=${Date.now()}`)
+    try {
+      const mimeType = typeof payload['mimeType'] === 'string' ? payload['mimeType'] as string : 'image/jpeg'
+      const extension = mimeType === 'image/png' ? 'png' : mimeType === 'image/webp' ? 'webp' : 'jpg'
+      const fileName = typeof payload['fileName'] === 'string'
+        ? safeRelativePath(payload['fileName'] as string)
+        : `orahako_${Date.now()}.${extension}`
+      const directory = `${this.context.filesDir}/orahako_media/gallery`
+      fileIo.mkdirSync(directory, true)
+      const relativePath = `gallery/${fileName}`
+      writeBytes(
+        `${this.context.filesDir}/orahako_media/${relativePath}`,
+        base64.decodeSync(requiredString(payload, 'base64')),
+      )
+      return new UriResult(`https://localhost/__orahako_media__/${relativePath}?t=${Date.now()}`)
+    } catch (error) {
+      throw new Error(String(error))
+    }
   }
 
   private async exportTextFile(payload: Record<string, Object>): Promise<Object> {
@@ -72,14 +76,20 @@ export class FilesCapability implements NativeCapability {
     const rawName = typeof payload['fileName'] === 'string' ? payload['fileName'] as string : ''
     const fileName = safeDownloadFileName(rawName.length > 0 ? rawName : `export_${Date.now()}.txt`)
     const directory = `${this.context.cacheDir}/exports`
-    fileIo.mkdirSync(directory, true)
     const path = `${directory}/${fileName}`
-    writeBytes(path, util.TextEncoder.create('utf-8').encodeInto(content))
     try {
+      fileIo.mkdirSync(directory, true)
+      writeBytes(path, util.TextEncoder.create('utf-8').encodeInto(content))
       await exportFileWithPicker(this.context, path, fileName)
       return new ExportTextFileResult(fileName)
+    } catch (error) {
+      throw new Error(String(error))
     } finally {
-      if (fileIo.accessSync(path)) fileIo.unlinkSync(path)
+      try {
+        if (fileIo.accessSync(path)) fileIo.unlinkSync(path)
+      } catch {
+        // Preserve the export result when temporary-file cleanup fails.
+      }
     }
   }
 }

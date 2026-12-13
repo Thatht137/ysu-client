@@ -19,14 +19,23 @@ export async function exportFileWithPicker(
     const extension = fileName.substring(separator + 1)
     options.fileSuffixChoices = [`${extension.toUpperCase()}|${extension}`]
   }
-  const uris = await new picker.DocumentViewPicker(context).save(options)
-  const targetUri = uris[0]
-  if (!targetUri) throw new Error('No destination was selected')
-  const target = fileIo.openSync(targetUri, fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.TRUNC)
+  let target: fileIo.File | null = null
   try {
+    const uris = await new picker.DocumentViewPicker(context).save(options)
+    const targetUri = uris[0]
+    if (!targetUri) throw new Error('No destination was selected')
+    target = fileIo.openSync(targetUri, fileIo.OpenMode.READ_WRITE | fileIo.OpenMode.TRUNC)
     await fileIo.copyFile(sourcePath, target.fd)
+    return targetUri
+  } catch (error) {
+    throw new Error(String(error))
   } finally {
-    fileIo.closeSync(target)
+    if (target !== null) {
+      try {
+        fileIo.closeSync(target)
+      } catch {
+        // Preserve the export result.
+      }
+    }
   }
-  return targetUri
 }

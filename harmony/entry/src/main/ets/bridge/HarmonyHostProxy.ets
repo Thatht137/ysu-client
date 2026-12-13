@@ -166,7 +166,12 @@ export class HarmonyHostProxy {
   }
 
   async getDeviceInfo(): Promise<string> {
-    return JSON.stringify(new DeviceInfoResult('harmony', deviceInfo.osFullName, deviceInfo.manufacture, deviceInfo.productModel, NativeState.controller?.getUserAgent() ?? ''))
+    try {
+      return JSON.stringify(new DeviceInfoResult('harmony', deviceInfo.osFullName, deviceInfo.manufacture,
+        deviceInfo.productModel, NativeState.controller?.getUserAgent() ?? ''))
+    } catch (error) {
+      throw new Error(String(error))
+    }
   }
 
   async getLaunchUrl(): Promise<string> {
@@ -174,7 +179,11 @@ export class HarmonyHostProxy {
   }
 
   async exitApp(): Promise<void> {
-    await this.context.terminateSelf()
+    try {
+      await this.context.terminateSelf()
+    } catch (error) {
+      throw new Error(String(error))
+    }
   }
 
   async mediaFsCall(action: string, payloadJson: string): Promise<string> {
@@ -182,31 +191,39 @@ export class HarmonyHostProxy {
     const relativePath = this.validatePath(payload.path ?? '')
     const root = `${this.context.filesDir}/orahako_media`
     const path = `${root}/${relativePath}`
-    if (action === 'write') {
-      const separator = relativePath.lastIndexOf('/')
-      if (separator >= 0) fileIo.mkdirSync(`${root}/${relativePath.substring(0, separator)}`, true)
-      writeBytes(path, base64.decodeSync(payload.base64Data ?? ''))
-      return '{}'
-    }
-    if (action === 'read') {
-      const file = fileIo.openSync(path, fileIo.OpenMode.READ_ONLY)
-      try {
-        const size = fileIo.statSync(file.fd).size
-        const buffer = new ArrayBuffer(size)
-        fileIo.readSync(file.fd, buffer)
-        return JSON.stringify(new MediaReadResult(base64.encodeToStringSync(new Uint8Array(buffer))))
-      } finally {
-        fileIo.closeSync(file)
+    try {
+      if (action === 'write') {
+        const separator = relativePath.lastIndexOf('/')
+        if (separator >= 0) fileIo.mkdirSync(`${root}/${relativePath.substring(0, separator)}`, true)
+        writeBytes(path, base64.decodeSync(payload.base64Data ?? ''))
+        return '{}'
       }
+      if (action === 'read') {
+        const file = fileIo.openSync(path, fileIo.OpenMode.READ_ONLY)
+        try {
+          const size = fileIo.statSync(file.fd).size
+          const buffer = new ArrayBuffer(size)
+          fileIo.readSync(file.fd, buffer)
+          return JSON.stringify(new MediaReadResult(base64.encodeToStringSync(new Uint8Array(buffer))))
+        } finally {
+          try {
+            fileIo.closeSync(file)
+          } catch {
+            // Preserve the read result.
+          }
+        }
+      }
+      if (action === 'remove') {
+        fileIo.unlinkSync(path)
+        return '{}'
+      }
+      if (action === 'getUri') {
+        return JSON.stringify(new MediaUriResult(`https://localhost/__orahako_media__/${relativePath}?t=${Date.now()}`))
+      }
+      throw new Error(`Unsupported media filesystem action: ${action}`)
+    } catch (error) {
+      throw new Error(String(error))
     }
-    if (action === 'remove') {
-      fileIo.unlinkSync(path)
-      return '{}'
-    }
-    if (action === 'getUri') {
-      return JSON.stringify(new MediaUriResult(`https://localhost/__orahako_media__/${relativePath}?t=${Date.now()}`))
-    }
-    throw new Error(`Unsupported media filesystem action: ${action}`)
   }
 
   private validatePath(path: string): string {

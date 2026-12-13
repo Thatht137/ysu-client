@@ -90,8 +90,9 @@ export class HttpHandler {
       },
     }
 
-    const session = rcp.createSession()
+    let session: rcp.Session | null = null
     try {
+      session = rcp.createSession()
       const response = await session.fetch(rcpRequest)
       const normalized: Record<string, string | Array<string>> = {}
       const rawHeaders = response.headers as Record<string, string | Array<string> | undefined>
@@ -127,8 +128,14 @@ export class HttpHandler {
 
       const finalUrl = response.effectiveUrl ? response.effectiveUrl.href : request.url
       return JSON.stringify(new HostHttpResponse(response.statusCode, finalUrl, normalized, data, isBase64))
+    } catch (error) {
+      throw new Error(String(error))
     } finally {
-      session.close()
+      try {
+        session?.close()
+      } catch {
+        // Preserve the HTTP result when closing an already-terminated session.
+      }
     }
   }
 }

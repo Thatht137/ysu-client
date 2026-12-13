@@ -15,7 +15,8 @@ const MEDIA_PREFIX = '__orahako_media__/'
 @Component
 struct Index {
   private readonly controller: webview.WebviewController = new webview.WebviewController()
-  private readonly context: common.UIAbilityContext = getContext(this) as common.UIAbilityContext
+  private readonly context: common.UIAbilityContext = NativeState.abilityContext ??
+    this.getUIContext().getHostContext() as common.UIAbilityContext
   private readonly proxy: HarmonyHostProxy = new HarmonyHostProxy(this.context)
   private readonly downloadHandler: WebDownloadHandler = new WebDownloadHandler(this.context)
   private readonly schemeHandler: webview.WebSchemeHandler = new webview.WebSchemeHandler()
@@ -38,8 +39,12 @@ struct Index {
   ])
 
   aboutToAppear(): void {
-    const bytes = this.context.resourceManager.getRawFileContentSync('orahako-host-bridge.js')
-    this.bridgeScripts = [{ script: util.TextDecoder.create('utf-8').decodeToString(bytes), scriptRules: ['*'] }]
+    try {
+      const bytes = this.context.resourceManager.getRawFileContentSync('orahako-host-bridge.js')
+      this.bridgeScripts = [{ script: util.TextDecoder.create('utf-8').decodeToString(bytes), scriptRules: ['*'] }]
+    } catch (error) {
+      throw new Error(String(error))
+    }
   }
 
   aboutToDisappear(): void {
@@ -128,7 +133,19 @@ struct Index {
         }
       } else {
         path = decoded.length === 0 ? 'index.html' : decoded.endsWith('/') ? `${decoded}index.html` : decoded
-        bytes = resources.getRawFileContentSync(`web/${path}`)
+        const bundleDir = NativeState.webBundleDir
+        if (bundleDir !== null) {
+          const file = fileIo.openSync(`${bundleDir}/${path}`, fileIo.OpenMode.READ_ONLY)
+          try {
+            const buffer = new ArrayBuffer(fileIo.statSync(file.fd).size)
+            fileIo.readSync(file.fd, buffer)
+            bytes = new Uint8Array(buffer)
+          } finally {
+            fileIo.closeSync(file)
+          }
+        } else {
+          bytes = resources.getRawFileContentSync(`web/${path}`)
+        }
       }
       const extension = path.split('.').pop()?.toLowerCase() ?? ''
       response.setStatus(200)
