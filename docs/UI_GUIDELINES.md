@@ -65,6 +65,7 @@
 | 分组列表 / 详情条目 | `GroupedList` / `GroupedListItem` / `SectionCard` | 手写通栏 `border-b`、卡片套卡片 |
 | 设置页分区与数值项 | `SettingsSection` / `SettingNumberInput` | 散落裸控件或风格不一的设置项 |
 | 加载 / 空态 / 错误提示 | `EmptyState` / `LoadingCards` / `ValidatingList` / `useErrorToast` | 自造五花八门的骨架屏或裸文字 |
+| 全屏图片查看器 / 大图预览 | `ImageLightbox`（内置双指缩放、橡皮筋回弹、下滑关闭、返回栈与安全区避让） | 手写全屏 `<img>` 遮罩或未防穿透的滚轮/手势缩放 |
 
 **细节一致性**：同行按钮与标签保持统一高度与圆角（文件选择等触发器同样沿用 `Button` 形态，数值类输入补充合适的 `inputMode`）；详情弹层的多项属性优先收拢到 `GroupedList` 而非零散色块；含 `ring` 选中态的控件父容器留出内边距防止被 `overflow-hidden` 裁切；模式切换（如地图/列表）时顶部控制区保持高度稳定并带过渡动画。
 

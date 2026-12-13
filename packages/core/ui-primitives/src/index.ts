@@ -269,3 +269,10 @@ export {
   type LoadingCardsProps,
   type ValidatingListProps,
 } from "./list-state"
+export {
+  ImageLightbox,
+  type ImageLightboxItem,
+  type ImageLightboxLabels,
+  type ImageLightboxProps,
+  type ImageLightboxSaveContext,
+} from "./image-lightbox"
