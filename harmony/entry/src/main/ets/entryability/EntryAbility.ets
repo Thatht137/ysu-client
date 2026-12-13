@@ -10,7 +10,7 @@ export default class EntryAbility extends UIAbility {
   }
 
   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
-    NativeState.launchUrl = want.uri ?? ''
+    NativeState.launchUrl = this.deepLink(want)
     webview.WebviewController.customizeSchemes([{
       schemeName: 'https',
       isSupportCORS: true,
@@ -46,7 +46,7 @@ export default class EntryAbility extends UIAbility {
   }
 
   onNewWant(want: Want, launchParam: AbilityConstant.LaunchParam): void {
-    const url = want.uri ?? ''
+    const url = this.deepLink(want)
     if (url.length > 0) NativeState.dispatch('appUrlOpen', new UrlOpenEvent(url))
   }
 
@@ -58,6 +58,20 @@ export default class EntryAbility extends UIAbility {
   onBackground(): void {
     NativeState.capabilityLifecycle?.onBackground()
     NativeState.dispatch('appStateChange', new AppStateEvent(false))
+  }
+
+  private deepLink(want: Want): string {
+    const params = want.parameters?.['params']
+    if (typeof params === 'string') {
+      try {
+        const parsed = JSON.parse(params) as Record<string, Object>
+        const deepLink = parsed['deepLink']
+        if (typeof deepLink === 'string' && deepLink.length > 0) return deepLink
+      } catch (_) {
+        // Fall through to the regular URI deep link.
+      }
+    }
+    return want.uri ?? ''
   }
 
   private updateSafeArea(): void {

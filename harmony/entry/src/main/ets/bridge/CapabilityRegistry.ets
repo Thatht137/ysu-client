@@ -14,6 +14,7 @@ import { FilesCapability } from './capabilities/FilesCapability'
 import { GeolocationCapability } from './capabilities/GeolocationCapability'
 import { MotionCapability } from './capabilities/MotionCapability'
 import { NotificationsCapability } from './capabilities/NotificationsCapability'
+import { createWidgetCapabilities } from './capabilities/WidgetsCapabilities'
 
 class EmptyResult {}
 
@@ -222,6 +223,7 @@ export class CapabilityRegistry implements NativeCapabilityLifecycle {
       new GeolocationCapability(context),
       this.motion,
       new HapticsCapability(),
+      ...createWidgetCapabilities(context),
     ]
     for (const capability of all) this.capabilities.set(capability.descriptor.id, capability)
     NativeState.capabilityLifecycle = this
