@@ -1,0 +1,16 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "Orahako HarmonyOS native shell"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "Orahako application entry"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "酸橙盒"
+    }
+  ]
+}

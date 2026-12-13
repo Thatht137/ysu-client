@@ -68,6 +68,12 @@
 /android/native-widgets-schedule/build/
 /android/native-widgets-exam/build/
 
+/harmony/**/build/
+/harmony/.hvigor/
+/harmony/oh_modules/
+/harmony/entry/src/main/resources/rawfile/web/
+/harmony/entry/src/main/resources/rawfile/orahako-host-bridge.js
+
 # misc
 .DS_Store
 .idea

@@ -16,6 +16,10 @@ const eslintConfig = defineConfig([
     "**/dist/**",
     "android/app/build/**",
     "android/app/src/main/assets/public/**",
+    "android/app/src/benchmark/**",
+    "harmony/**/build/**",
+    "harmony/entry/src/main/resources/rawfile/web/**",
+    "harmony/entry/src/main/resources/rawfile/orahako-host-bridge.js",
     // Separate project
     "website/**",
 	// Configs

@@ -16,6 +16,8 @@
     "verify-architecture": "node scripts/verify-architecture.ts",
     "build:packages": "tsx scripts/build-npm-packages.ts",
     "build:android-bridge": "tsx scripts/build-android-bridge.ts",
+    "build:harmony-bridge": "tsx scripts/build-harmony-bridge.ts",
+    "sync:harmony": "tsx scripts/sync-harmony.ts",
     "publish:packages": "pnpm run build:packages && pnpm -r --filter @orahako/sdk --filter @orahako/ui-primitives --filter @orahako/academic-sdk --filter @orahako/cli publish --access public --no-git-checks",
     "plugin": "tsx scripts/plugin.ts",
     "announce": "tsx scripts/announce.ts",

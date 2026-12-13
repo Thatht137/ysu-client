@@ -1,0 +1,370 @@
+import type {
+  NativeBridgeListenerHandle,
+  NativeCapabilityDescriptor,
+  NativeCapabilityEvent,
+  NativeCapabilityLease,
+  NativeHostAppInfo,
+  NativeHostBridge,
+  NativeHostDeviceInfo,
+  NativeHostHttpRequest,
+  NativeHostHttpResponse,
+} from "@orahako/sdk"
+
+const DEFAULT_TIMEOUT_MS = 30_000
+const DEFAULT_ACCEPT = "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8"
+const DEFAULT_ACCEPT_LANGUAGE = "zh-CN,zh;q=0.9,en;q=0.8"
+const MEDIA_URL_PREFIX = "https://localhost/__orahako_media__/"
+
+type HarmonyFormDataEntry =
+  | { readonly type: "string"; readonly key: string; readonly value: string }
+  | {
+      readonly type: "base64File"
+      readonly key: string
+      readonly value: string
+      readonly fileName: string
+      readonly contentType: string
+    }
+
+interface HarmonyHttpRequest {
+  readonly method: string
+  readonly url: string
+  readonly headers: Readonly<Record<string, string>>
+  readonly body?: string
+  readonly formData?: readonly HarmonyFormDataEntry[]
+  readonly responseType: "text" | "json" | "arraybuffer" | "blob"
+  readonly connectTimeout: number
+  readonly readTimeout: number
+  readonly followRedirects: boolean
+}
+
+interface HarmonyHttpResponse {
+  readonly status: number
+  readonly url?: string
+  readonly headers?: Readonly<Record<string, unknown>>
+  readonly data: unknown
+  readonly isBase64?: boolean
+}
+
+interface HarmonyRawBridge {
+  postCall(callId: number, method: string, payloadJson: string): void
+}
+
+interface PendingCall {
+  readonly resolve: (value: string) => void
+  readonly reject: (reason: Error) => void
+}
+
+let nextCallId = 0
+const pendingCalls = new Map<number, PendingCall>()
+
+function resolveCall(callId: number, ok: boolean, payload: string): void {
+  const pending = pendingCalls.get(callId)
+  if (!pending) return
+  pendingCalls.delete(callId)
+  if (ok) {
+    pending.resolve(payload)
+  } else {
+    pending.reject(new Error(payload || "HarmonyOS native call failed"))
+  }
+}
+Reflect.set(globalThis, "__ORAHAKO_HARMONY_RESOLVE__", resolveCall)
+
+function invokeRaw(method: string, payloadJson = "{}"): Promise<string> {
+  const raw = getRawBridge()
+  const callId = ++nextCallId
+  return new Promise<string>((resolve, reject) => {
+    pendingCalls.set(callId, { resolve, reject })
+    try {
+      raw.postCall(callId, method, payloadJson)
+    } catch (error) {
+      pendingCalls.delete(callId)
+      reject(error instanceof Error ? error : new Error(String(error)))
+    }
+  })
+}
+
+interface HarmonyEventMap {
+  capabilityEvent: NativeCapabilityEvent
+  appUrlOpen: { readonly url: string }
+  backButton: { readonly canGoBack: boolean }
+  appStateChange: { readonly isActive: boolean }
+}
+
+type HarmonyEventName = keyof HarmonyEventMap
+type HarmonyDispatch = (eventName: HarmonyEventName, payloadJson: string) => void
+
+function getRawBridge(): HarmonyRawBridge {
+  const value: unknown = Reflect.get(globalThis, "__ORAHAKO_HARMONY_RAW__")
+  if ((typeof value !== "object" && typeof value !== "function") || value === null) {
+    throw new Error("HarmonyOS native bridge is not available")
+  }
+  return value as HarmonyRawBridge
+}
+
+function parseJson<T>(value: string): T {
+  return JSON.parse(value) as T
+}
+
+function defaultUserAgent(): string {
+  return typeof navigator !== "undefined" && typeof navigator.userAgent === "string"
+    ? navigator.userAgent
+    : ""
+}
+
+function hasHeader(headers: Readonly<Record<string, string>>, name: string): boolean {
+  const lower = name.toLowerCase()
+  return Object.keys(headers).some((key) => key.toLowerCase() === lower)
+}
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = ""
+  for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000))
+  }
+  return btoa(binary)
+}
+
+function base64ToBytes(value: string): Uint8Array<ArrayBuffer> {
+  const binary = atob(value)
+  const bytes = new Uint8Array(binary.length)
+  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index)
+  return bytes
+}
+
+async function serializeFormData(form: FormData): Promise<HarmonyFormDataEntry[]> {
+  const entries: HarmonyFormDataEntry[] = []
+  for (const [key, value] of form.entries()) {
+    if (typeof value === "string") {
+      entries.push({ type: "string", key, value })
+    } else {
+      const bytes = new Uint8Array(await value.arrayBuffer())
+      const fileName =
+        "name" in value && typeof value.name === "string" && value.name.length > 0
+          ? value.name
+          : "file"
+      entries.push({
+        type: "base64File",
+        key,
+        value: bytesToBase64(bytes),
+        fileName,
+        contentType: value.type || "application/octet-stream",
+      })
+    }
+  }
+  return entries
+}
+
+/** Rejects immediately on abort while safely observing the uncancellable native call. */
+function raceWithAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return promise
+  if (signal.aborted) {
+    return Promise.reject(new DOMException("The operation was aborted.", "AbortError"))
+  }
+  const { promise: raced, resolve, reject } = Promise.withResolvers<T>()
+  const onAbort = (): void => {
+    reject(new DOMException("The operation was aborted.", "AbortError"))
+  }
+  signal.addEventListener("abort", onAbort, { once: true })
+  promise.then(
+    (value) => {
+      signal.removeEventListener("abort", onAbort)
+      resolve(value)
+    },
+    (error: unknown) => {
+      signal.removeEventListener("abort", onAbort)
+      reject(error)
+    }
+  )
+  return raced
+}
+
+function decodeResponseData(response: HarmonyHttpResponse, request: HarmonyHttpRequest): unknown {
+  if (response.isBase64 && typeof response.data === "string") {
+    const bytes = base64ToBytes(response.data)
+    if (request.responseType === "blob") {
+      const contentType = Object.entries(response.headers ?? {}).find(
+        ([key]) => key.toLowerCase() === "content-type"
+      )?.[1]
+      return new Blob([bytes], {
+        type: typeof contentType === "string" ? contentType : "application/octet-stream",
+      })
+    }
+    return bytes.buffer
+  }
+  if (request.responseType === "json" && typeof response.data === "string") {
+    return JSON.parse(response.data) as unknown
+  }
+  return response.data
+}
+
+async function request(req: NativeHostHttpRequest): Promise<NativeHostHttpResponse> {
+  if (req.signal?.aborted) {
+    throw new DOMException("The operation was aborted.", "AbortError")
+  }
+  const allowsBody = req.method !== "GET" && req.method !== "HEAD"
+  const requestBody = allowsBody ? req.body : undefined
+  const isFormData = typeof FormData !== "undefined" && requestBody instanceof FormData
+  const headers: Record<string, string> = {}
+  for (const [key, value] of Object.entries(req.headers)) {
+    if (isFormData && key.toLowerCase() === "content-type") continue
+    headers[key] = value
+  }
+  if (isFormData) headers["Content-Type"] = "multipart/form-data"
+  if (!hasHeader(headers, "User-Agent")) {
+    const userAgent = defaultUserAgent()
+    if (userAgent) headers["User-Agent"] = userAgent
+  }
+  if (!hasHeader(headers, "Accept")) headers["Accept"] = DEFAULT_ACCEPT
+  if (!hasHeader(headers, "Accept-Language")) {
+    headers["Accept-Language"] = DEFAULT_ACCEPT_LANGUAGE
+  }
+
+  const nativeRequest: HarmonyHttpRequest = {
+    method: req.method,
+    url: req.url,
+    headers,
+    responseType: req.responseType ?? "text",
+    connectTimeout: req.connectTimeout ?? DEFAULT_TIMEOUT_MS,
+    readTimeout: req.readTimeout ?? DEFAULT_TIMEOUT_MS,
+    followRedirects: req.followRedirects !== false,
+    ...(isFormData
+      ? { formData: await serializeFormData(requestBody) }
+      : typeof requestBody === "string"
+        ? { body: requestBody }
+        : {}),
+  }
+  if (req.signal?.aborted) {
+    throw new DOMException("The operation was aborted.", "AbortError")
+  }
+
+  const response = await raceWithAbort(
+    invokeRaw("httpRequest", JSON.stringify(nativeRequest)).then((raw) => {
+      const parsed = parseJson<HarmonyHttpResponse>(raw)
+      const normalizedHeaders: Record<string, string> = {}
+      for (const [key, rawValue] of Object.entries(parsed.headers ?? {})) {
+        if (Array.isArray(rawValue)) {
+          normalizedHeaders[key.toLowerCase()] = rawValue
+            .filter((item): item is string => typeof item === "string")
+            .join(", ")
+        } else if (typeof rawValue === "string") {
+          normalizedHeaders[key.toLowerCase()] = rawValue
+        } else if (typeof rawValue === "number") {
+          normalizedHeaders[key.toLowerCase()] = String(rawValue)
+        }
+      }
+      return { ...parsed, headers: normalizedHeaders }
+    }),
+    req.signal
+  )
+  return {
+    status: response.status,
+    url: response.url || req.url,
+    headers: response.headers ?? {},
+    data: decodeResponseData(response, nativeRequest),
+  }
+}
+
+const listeners: { [K in HarmonyEventName]: Set<(event: HarmonyEventMap[K]) => void> } = {
+  capabilityEvent: new Set(),
+  appUrlOpen: new Set(),
+  backButton: new Set(),
+  appStateChange: new Set(),
+}
+
+const dispatch: HarmonyDispatch = (eventName, payloadJson) => {
+  const payload = parseJson<HarmonyEventMap[HarmonyEventName]>(payloadJson)
+  for (const listener of listeners[eventName] as Set<
+    (event: HarmonyEventMap[HarmonyEventName]) => void
+  >) {
+    listener(payload)
+  }
+}
+Reflect.set(globalThis, "__ORAHAKO_HARMONY_DISPATCH__", dispatch)
+
+function addEventListener<K extends HarmonyEventName>(
+  eventName: K,
+  listener: (event: HarmonyEventMap[K]) => void
+): Promise<NativeBridgeListenerHandle> {
+  const eventListeners = listeners[eventName]
+  eventListeners.add(listener)
+  return Promise.resolve({
+    remove: async () => {
+      eventListeners.delete(listener)
+    },
+  })
+}
+
+/** Creates the HarmonyOS host adapter; raw-proxy lookup remains lazy after document start. */
+export function createHarmonyHostBridge(): NativeHostBridge {
+  return {
+    platform: "harmony",
+    isNative: true,
+    platformLabel: "HarmonyOS",
+    strictCapabilityProfile: false,
+    capabilities: {
+      getSupportedAbis: async () =>
+        parseJson<{ supportedAbis: string[] }>(await invokeRaw("getSupportedAbis")),
+      describe: async () =>
+        parseJson<{ capabilities: NativeCapabilityDescriptor[] }>(
+          await invokeRaw("capabilitiesDescribe")
+        ),
+      acquire: async ({ id }) =>
+        parseJson<NativeCapabilityLease>(
+          await invokeRaw("capabilitiesAcquire", JSON.stringify({ id }))
+        ),
+      release: async ({ token }) =>
+        parseJson<{ released: boolean }>(
+          await invokeRaw("capabilitiesRelease", JSON.stringify({ token }))
+        ),
+      invoke: async <T = Record<string, unknown>>(options: {
+        id: string
+        method: string
+        payload?: Record<string, unknown>
+      }): Promise<T> =>
+        parseJson<T>(
+          await invokeRaw(
+            "capabilitiesInvoke",
+            JSON.stringify({
+              id: options.id,
+              method: options.method,
+              payload: options.payload ?? {},
+            })
+          )
+        ),
+      addEventListener: (listener) => addEventListener("capabilityEvent", listener),
+    },
+    http: { request },
+    app: {
+      getInfo: async () => parseJson<NativeHostAppInfo>(await invokeRaw("getAppInfo")),
+      getLaunchUrl: async () =>
+        parseJson<{ readonly url?: string }>(await invokeRaw("getLaunchUrl")),
+      onUrlOpen: (listener) => addEventListener("appUrlOpen", listener),
+      onBackButton: (listener) => addEventListener("backButton", listener),
+      onStateChange: (listener) => addEventListener("appStateChange", listener),
+      exitApp: async () => {
+        await invokeRaw("exitApp")
+      },
+    },
+    device: {
+      getInfo: async () => parseJson<NativeHostDeviceInfo>(await invokeRaw("getDeviceInfo")),
+    },
+    mediaFs: {
+      async writeBase64(path, base64Data) {
+        await invokeRaw(
+          "mediaFsCall",
+          JSON.stringify({ action: "write", payload: { path, base64Data } })
+        )
+      },
+      async deleteFile(path) {
+        await invokeRaw("mediaFsCall", JSON.stringify({ action: "remove", payload: { path } }))
+      },
+      async getFileUrl(path) {
+        const result = parseJson<{ uri: string }>(
+          await invokeRaw("mediaFsCall", JSON.stringify({ action: "getUri", payload: { path } }))
+        )
+        if (result.uri.startsWith(MEDIA_URL_PREFIX)) return result.uri
+        return `${MEDIA_URL_PREFIX}${path}?t=${Date.now()}`
+      },
+    },
+  }
+}
