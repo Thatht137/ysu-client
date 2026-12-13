@@ -59,3 +59,13 @@
 - **不可变归档与镜像**：GitHub Release 始终保存 `dist.zip`、universal APK 与两个 ABI split APK（`arm64-v8a`、`armeabi-v7a`）。若配置了 Cloudflare R2 凭证（`R2_ENDPOINT`、`R2_BUCKET`、`R2_ACCESS_KEY_ID`、`R2_SECRET_ACCESS_KEY`，公开域名由 `vars.DISTRIBUTION_BASE_URL` 控制，默认 `https://orahako-cdn.uwen.me`），`release.yml` 会将产物同步至 `releases/<channel>/<tag>/`，并在元数据切换后按通道保留最近 2 个 tag；未配置时回退至 GitHub Release 下载地址。
 - **通道元数据**：EdgeOne `/api/version` 从 `STATS_KV` 按 `stable` / `beta` / `canary` 合成更新清单（写入由 `RELEASE_TOKEN` 鉴权），与 `scripts/deploy-website.sh` 静态部署解耦。为兼容旧版客户端，legacy 字段 `apkVersionCode`、`apkDownloadUrl`、`apkChecksum` 必须始终指向 universal APK。
 - **SHA-256 校验**：`release.yml` 在签名完成后自动计算 `webChecksum`、`apkChecksum` 及 `apkVariants["arm64-v8a" | "armeabi-v7a"].checksum` 并写入 `/api/version`（要求 split 版本码偏移分别为 `+2` 与 `+1`），由 CI 统一生成，勿手工拼接。
+
+## HarmonyOS NEXT 测试包分发（本地构建）
+
+- **版本号**：鸿蒙壳版本号独立维护于 `harmony/AppScope/app.json5`（`versionCode` / `versionName`），仅在鸿蒙原生壳发生变更时递增；Web 与插件更新可通过内置的 `native.ota@1` 直接热更新，无需重签重装。
+- **构建与上传**：本机装有 DevEco Studio / `hvigorw` 与 `gh` 时，执行：
+  ```bash
+  scripts/release-harmony.sh           # 仅在本地产出 app-harmony-<version>-unsigned.hap 并打印 SHA-256
+  scripts/release-harmony.sh v0.16.0   # 构建并上传至已有 GitHub Release v0.16.0
+  ```
+- **用户侧安装说明**：未上架 AppGallery 阶段发布的产物为未签名包（`*-unsigned.hap`），真机需通过 `Auto-Installer` / `HapSign` 等社区自签工具或 DevEco Studio 自动签名后安装；请勿将本地自动生成的 `harmony/.sign/` 或个人 `signingConfigs` 提交到仓库。
