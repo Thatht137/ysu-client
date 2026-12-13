@@ -82,6 +82,8 @@ export interface NativeHostBridge {
   readonly platform: HostPlatform
   readonly isNative: boolean
   readonly platformLabel?: string
+  /** When `false`, missing composition capabilities degrade gracefully via `capabilities.has()`. Defaults to `true`. */
+  readonly strictCapabilityProfile?: boolean
   readonly capabilities: NativeHostCapabilitiesBridge
   readonly http?: {
     request(req: NativeHostHttpRequest): Promise<NativeHostHttpResponse>

@@ -5,6 +5,7 @@ import {
   createObservableSource,
   isAppVersionCompatible,
   getHostPlatform,
+  getNativeHostBridge,
   isLazyDefinedPlugin,
   resolveMarketUrls,
   selectCompatibleRelease,
@@ -870,6 +871,7 @@ export class PluginHost {
   private validateNativeCapabilityProfile(): void {
     const native = this.runtime.context.get("native") as PluginNativeService | undefined
     if (!native?.isNative) return
+    if (getNativeHostBridge().strictCapabilityProfile === false) return
     const available = new Set(this.availableNativeCapabilities())
     const missing = (this.composition.nativeCapabilities ?? []).filter(
       (capability) => !available.has(capability)
