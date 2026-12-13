@@ -121,12 +121,22 @@ export function normalizePnpmLicenseReport(report: unknown): PnpmLicenseReport {
 }
 
 export function listPnpmLicenses(cwd: string): unknown {
-  const executable = process.platform === "win32" ? "pnpm.cmd" : "pnpm"
-  const result = spawnSync(executable, ["licenses", "list", "--prod", "--json"], {
-    cwd,
-    encoding: "utf8",
-    maxBuffer: 64 * 1024 * 1024,
-  })
+  const result =
+    process.platform === "win32"
+      ? spawnSync(
+          process.env.ComSpec || "cmd.exe",
+          ["/d", "/s", "/c", "pnpm licenses list --prod --json"],
+          {
+            cwd,
+            encoding: "utf8",
+            maxBuffer: 64 * 1024 * 1024,
+          }
+        )
+      : spawnSync("pnpm", ["licenses", "list", "--prod", "--json"], {
+          cwd,
+          encoding: "utf8",
+          maxBuffer: 64 * 1024 * 1024,
+        })
   if (result.error) throw result.error
   if (result.status !== 0) {
     const detail = result.stderr.trim() || `pnpm exited with status ${result.status ?? "unknown"}`
