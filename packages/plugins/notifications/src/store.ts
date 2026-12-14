@@ -7,8 +7,8 @@ export const notificationsDictionary = defineDictionary({
       description: "管理通知权限、后台轮询与各类提醒",
     },
     unavailable: {
-      title: "当前学校暂不支持此功能",
-      description: "该功能依赖的学校平台或客户端能力不可用",
+      title: "仅原生客户端可用",
+      description: "通知权限、后台轮询与提醒设置仅支持在原生客户端中使用",
     },
     permissions: {
       sectionTitle: "系统权限",
@@ -78,8 +78,9 @@ export const notificationsDictionary = defineDictionary({
       description: "Manage permissions, background polling, and reminders",
     },
     unavailable: {
-      title: "Not available for your school",
-      description: "The school platform or native capability behind this feature is unavailable.",
+      title: "Available in the native app",
+      description:
+        "Notification permissions, background polling, and reminders require the native app.",
     },
     permissions: {
       sectionTitle: "System Permissions",

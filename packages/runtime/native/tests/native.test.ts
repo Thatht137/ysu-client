@@ -657,4 +657,73 @@ describe("@orahako/runtime-native", () => {
     expect(nativeAppMocks.onUrlOpen).toHaveBeenCalledWith(expect.any(Function))
     dispose()
   })
+
+  it("keeps onForeground resilient to synchronous handles and throwing host bridges", async () => {
+    const removeSync = vi.fn(async () => {})
+    let stateCallback: ((event: { readonly isActive: boolean }) => void) | undefined
+    registerNativeHostBridge({
+      platform: "android",
+      isNative: true,
+      capabilities: {
+        getSupportedAbis: async () => ({ supportedAbis: [] }),
+        describe: async () => ({ capabilities: [] }),
+        acquire: async () => ({ token: "t", id: "x", version: 1, dependencies: [] }),
+        release: async () => ({ released: true }),
+        invoke: async () => ({}) as never,
+        addEventListener: async () => ({ remove: async () => {} }),
+      },
+      app: {
+        getInfo: async () => ({ name: "Orahako", id: "me.uwen.orahako", version: "1", build: "1" }),
+        getLaunchUrl: async () => ({}),
+        onUrlOpen: async () => ({ remove: async () => {} }),
+        onBackButton: async () => ({ remove: async () => {} }),
+        // Simulate raw Capacitor Android JSExport returning a synchronous handle instead of a Promise.
+        onStateChange: ((listener: (event: { readonly isActive: boolean }) => void) => {
+          stateCallback = listener
+          return { remove: removeSync }
+        }) as never,
+        exitApp: async () => {},
+      },
+    })
+
+    const service = createNativeService({ isNative: () => true })
+    const listener = vi.fn()
+    const unsubscribe = service.onForeground(listener)
+
+    stateCallback?.({ isActive: false })
+    stateCallback?.({ isActive: true })
+    expect(listener).toHaveBeenCalledTimes(1)
+
+    await Promise.resolve()
+    unsubscribe()
+    await vi.waitFor(() => expect(removeSync).toHaveBeenCalledTimes(1))
+
+    // Synchronous throw from a broken host bridge must not crash callers.
+    registerNativeHostBridge({
+      platform: "android",
+      isNative: true,
+      capabilities: {
+        getSupportedAbis: async () => ({ supportedAbis: [] }),
+        describe: async () => ({ capabilities: [] }),
+        acquire: async () => ({ token: "t", id: "x", version: 1, dependencies: [] }),
+        release: async () => ({ released: true }),
+        invoke: async () => ({}) as never,
+        addEventListener: async () => ({ remove: async () => {} }),
+      },
+      app: {
+        getInfo: async () => ({ name: "Orahako", id: "me.uwen.orahako", version: "1", build: "1" }),
+        getLaunchUrl: async () => ({}),
+        onUrlOpen: async () => ({ remove: async () => {} }),
+        onBackButton: async () => ({ remove: async () => {} }),
+        onStateChange: () => {
+          throw new Error("App plugin unavailable")
+        },
+        exitApp: async () => {},
+      },
+    })
+
+    const disposeThrowing = service.onForeground(vi.fn())
+    expect(typeof disposeThrowing).toBe("function")
+    expect(() => disposeThrowing()).not.toThrow()
+  })
 })

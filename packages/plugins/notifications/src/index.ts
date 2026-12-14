@@ -98,39 +98,105 @@ export const notificationsPlugin = definePlugin({
       widgets,
     })
 
-    settings.registerCategory(
-      {
-        id: "notifications",
-        order: 20,
-        title: "通知设置",
-        titleKey: "category.title",
-        description: "管理通知权限、后台轮询与各类提醒",
-        descriptionKey: "category.description",
-        icon: Bell,
-        dictionary: notificationsDictionary,
-        children: NOTIFICATION_CATEGORY_CHILDREN,
-        store,
-        inject: (): NotificationSettingsInject => ({
-          hooks: {
-            provider: provider.state,
-            channels: notifications.state,
-            slotsSnapshot: slots.state,
-          },
-          isNative: () => native.isNative,
-          isAndroid: () => native.platform === "android",
-          hasBackgroundTasks: () => native.capabilities.has("background.tasks@1"),
-          onForeground: (listener) => native.onForeground(listener),
-          checkBatteryOptimization: () => controller.checkBatteryOptimization(),
-          requestBatteryOptimizationExemption: () => native.requestBatteryOptimizationExemption(),
-          checkExactAlarmPermission: () => controller.checkExactAlarmPermission(),
-          requestExactAlarmPermission: () => native.requestExactAlarmPermission(),
-          openNotificationSettings: () => controller.openNotificationSettings(),
-          requestNotificationPermission: () => native.requestNotificationPermission(),
-          togglePollingEnabled: (enabled: boolean) => controller.setPollingEnabled(enabled),
-        }),
-      },
-      NotificationSettingsPanel
-    )
+    const registerNotificationsCategory = () =>
+      settings.registerCategory(
+        {
+          id: "notifications",
+          order: 20,
+          title: "通知设置",
+          titleKey: "category.title",
+          description: "管理通知权限、后台轮询与各类提醒",
+          descriptionKey: "category.description",
+          icon: Bell,
+          dictionary: notificationsDictionary,
+          children: NOTIFICATION_CATEGORY_CHILDREN,
+          store,
+          inject: (): NotificationSettingsInject => ({
+            hooks: {
+              provider: provider.state,
+              channels: notifications.state,
+              slotsSnapshot: slots.state,
+            },
+            isNative: () => native.isNative,
+            isAndroid: () => native.platform === "android",
+            hasBackgroundTasks: () => native.capabilities.has("background.tasks@1"),
+            onForeground: (listener) => native.onForeground(listener),
+            checkBatteryOptimization: () => controller.checkBatteryOptimization(),
+            requestBatteryOptimizationExemption: () => native.requestBatteryOptimizationExemption(),
+            checkExactAlarmPermission: () => controller.checkExactAlarmPermission(),
+            requestExactAlarmPermission: () => native.requestExactAlarmPermission(),
+            openNotificationSettings: () => controller.openNotificationSettings(),
+            requestNotificationPermission: () => native.requestNotificationPermission(),
+            togglePollingEnabled: (enabled: boolean) => controller.setPollingEnabled(enabled),
+          }),
+        },
+        NotificationSettingsPanel
+      )
+
+    if (native.isNative) {
+      registerNotificationsCategory()
+    } else {
+      // Keep child slots declared on Web while the category is hidden so plugins
+      // contributing app reminders via `slots.inject` can mount and reveal it.
+      let standaloneDisposers: Array<() => void> = []
+      const declareStandaloneChildren = () => {
+        if (standaloneDisposers.length > 0) return
+        for (const [name, childSpec] of Object.entries(NOTIFICATION_CATEGORY_CHILDREN)) {
+          standaloneDisposers.push(
+            slots.declare({
+              name: name as keyof typeof NOTIFICATION_CATEGORY_CHILDREN,
+              kind: childSpec.kind,
+            })
+          )
+        }
+      }
+      const releaseStandaloneChildren = () => {
+        for (let i = standaloneDisposers.length - 1; i >= 0; i -= 1) {
+          standaloneDisposers[i]?.()
+        }
+        standaloneDisposers = []
+      }
+
+      declareStandaloneChildren()
+
+      let disposeCategory: (() => void) | undefined
+      let syncingCategory = false
+      const syncCategoryVisibility = () => {
+        if (syncingCategory) return
+        syncingCategory = true
+        try {
+          const hasAppReminders = slots.state
+            .getSnapshot()
+            .contributions.some((entry) => entry.slot === "settings.notifications.appReminders")
+          if (hasAppReminders && !disposeCategory) {
+            releaseStandaloneChildren()
+            try {
+              disposeCategory = registerNotificationsCategory()
+            } catch (error) {
+              declareStandaloneChildren()
+              throw error
+            }
+          } else if (!hasAppReminders && disposeCategory) {
+            const release = disposeCategory
+            disposeCategory = undefined
+            release()
+            declareStandaloneChildren()
+          }
+        } finally {
+          syncingCategory = false
+        }
+      }
+      syncCategoryVisibility()
+      ctx.effect(() => {
+        const unsubscribe = slots.state.subscribe(syncCategoryVisibility)
+        return () => {
+          unsubscribe()
+          disposeCategory?.()
+          disposeCategory = undefined
+          releaseStandaloneChildren()
+        }
+      })
+    }
 
     slots.inject("debug.panels", () =>
       slots.register(

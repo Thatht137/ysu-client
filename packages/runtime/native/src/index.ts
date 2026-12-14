@@ -106,18 +106,24 @@ export function createNativeService(options: NativeServiceOptions = {}): PluginN
       let removeAppListener: (() => Promise<void>) | undefined
       const app = getNativeHostBridge().app
       if (app) {
-        void app
-          .onStateChange(({ isActive }) => {
-            if (isActive) notify()
-          })
-          .then(async (handle) => {
-            if (disposed) {
-              await handle.remove()
-              return
-            }
-            removeAppListener = () => handle.remove()
-          })
-          .catch(() => {})
+        try {
+          void Promise.resolve(
+            app.onStateChange(({ isActive }) => {
+              if (isActive) notify()
+            })
+          )
+            .then(async (handle) => {
+              if (!handle || typeof handle.remove !== "function") return
+              if (disposed) {
+                await handle.remove()
+                return
+              }
+              removeAppListener = () => handle.remove()
+            })
+            .catch(() => {})
+        } catch {
+          // Non-standard host bridges must never break foreground subscription.
+        }
       }
 
       return () => {

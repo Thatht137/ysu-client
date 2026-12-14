@@ -261,15 +261,16 @@ export function createCapacitorHostBridge(): NativeHostBridge {
         method: string
         payload?: Record<string, unknown>
       }): Promise<T> => getNativeCompanion().invoke<T>(options),
-      addEventListener: (listener) => getNativeCompanion().addListener("capabilityEvent", listener),
+      addEventListener: async (listener) =>
+        getNativeCompanion().addListener("capabilityEvent", listener),
     },
     http: { request, clearNativeCookies },
     app: {
       getInfo: () => getApp().getInfo(),
       getLaunchUrl: () => getApp().getLaunchUrl(),
-      onUrlOpen: (listener) => getApp().addListener("appUrlOpen", listener),
-      onBackButton: (listener) => getApp().addListener("backButton", listener),
-      onStateChange: (listener) => getApp().addListener("appStateChange", listener),
+      onUrlOpen: async (listener) => getApp().addListener("appUrlOpen", listener),
+      onBackButton: async (listener) => getApp().addListener("backButton", listener),
+      onStateChange: async (listener) => getApp().addListener("appStateChange", listener),
       exitApp: () => getApp().exitApp(),
     },
     device: {

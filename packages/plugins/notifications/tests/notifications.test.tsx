@@ -549,4 +549,57 @@ describe("@orahako/plugin-notifications declarative channels & serialized contro
     store.dispose()
     runtime.dispose()
   })
+
+  it("hides the notifications settings category on Web until an app reminder slot is contributed", () => {
+    const harness = createHarness({ isNative: false })
+    const { runtime } = harness
+
+    runtime.register(notificationsPlugin, "builtin")
+    runtime.start(NOTIFICATIONS_PLUGIN_ID)
+
+    const settings = runtime.context.get("settings") as PluginSettingsRegistry
+    const slots = runtime.context.get("slots") as PluginSlotRegistry
+    const i18n = runtime.context.get("i18n") as PluginI18nRegistryService
+
+    // Hidden on Web by default when no plugin contributes app reminders.
+    expect(settings.getSnapshot().find((c) => c.id === "notifications")).toBeUndefined()
+    expect(slots.hasDeclaration("settings.notifications.appReminders")).toBe(true)
+
+    const reminderPlugin = definePlugin({
+      manifest: {
+        id: "feature.web-reminder",
+        name: "Web Reminder",
+        version: "1.0.0",
+        apiVersion: PLUGIN_API_VERSION,
+        kind: "feature",
+        entry: "index.js",
+        inject: ["slots"],
+      },
+      inject: ["slots"] as const,
+      apply(ctx) {
+        ctx.slots.inject("settings.notifications.appReminders", () =>
+          ctx.slots.register(
+            { id: "web-reminder-item", slot: "settings.notifications.appReminders" },
+            () => <div>Web App Reminder</div>
+          )
+        )
+      },
+    })
+
+    runtime.register(reminderPlugin, "builtin")
+    runtime.start(reminderPlugin.manifest.id)
+
+    const category = settings.getSnapshot().find((c) => c.id === "notifications")
+    expect(category).toBeDefined()
+    const html = renderToStaticMarkup(
+      <ContributionOutlet entry={category!} slots={slots} i18n={i18n} />
+    )
+    expect(html).toContain("Web App Reminder")
+
+    // Unregistering the app reminder hides the category again on Web.
+    runtime.stop(reminderPlugin.manifest.id)
+    expect(settings.getSnapshot().find((c) => c.id === "notifications")).toBeUndefined()
+
+    runtime.dispose()
+  })
 })

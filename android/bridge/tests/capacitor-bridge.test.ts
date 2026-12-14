@@ -338,6 +338,35 @@ describe("app, device, and media filesystem", () => {
     expect(mocks.appExit).toHaveBeenCalledOnce()
   })
 
+  it("normalizes synchronous Capacitor Android addListener handles into real Promises", async () => {
+    const syncRemove = vi.fn(async () => {})
+    mocks.addNativeListener.mockReturnValue({ remove: syncRemove })
+    mocks.appAddListener.mockReturnValue({ remove: syncRemove })
+
+    const bridge = createCapacitorHostBridge()
+    const capHandlePromise = bridge.capabilities.addEventListener(vi.fn())
+    const urlHandlePromise = bridge.app!.onUrlOpen(vi.fn())
+    const backHandlePromise = bridge.app!.onBackButton(vi.fn())
+    const stateHandlePromise = bridge.app!.onStateChange(vi.fn())
+
+    expect(capHandlePromise).toBeInstanceOf(Promise)
+    expect(urlHandlePromise).toBeInstanceOf(Promise)
+    expect(backHandlePromise).toBeInstanceOf(Promise)
+    expect(stateHandlePromise).toBeInstanceOf(Promise)
+
+    const [capHandle, urlHandle, backHandle, stateHandle] = await Promise.all([
+      capHandlePromise,
+      urlHandlePromise,
+      backHandlePromise,
+      stateHandlePromise,
+    ])
+    await capHandle.remove()
+    await urlHandle.remove()
+    await backHandle.remove()
+    await stateHandle.remove()
+    expect(syncRemove).toHaveBeenCalledTimes(4)
+  })
+
   it("adds SDK API and WebView engine diagnostics to device information", async () => {
     const info = {
       operatingSystem: "android",
