@@ -2,11 +2,13 @@ import {
   isAppNavigation,
   pluginPageHref,
   resolveContributionText,
+  resolveNavigationGroups,
   type PluginAppNavigationDefinition,
   type PluginIcon,
   type PluginI18nService,
   type PluginLocale,
   type PluginNavigationContribution,
+  type PluginNavigationGroupContribution,
   type PluginNavigationScope,
   type PluginNavigationService,
   type PluginPageContribution,
@@ -44,19 +46,6 @@ export interface ShellMobileTab {
   readonly isActive: boolean
   readonly onNavigate: () => void
 }
-
-const KNOWN_GROUP_ORDER = [
-  "main",
-  "academic",
-  "platform",
-  "fees",
-  "life",
-  "tools",
-  "fun",
-  "extras",
-  "plugins",
-  "account",
-]
 
 function navParamsMatch(
   paramsSpec: Readonly<Record<string, string | number>> | undefined,
@@ -141,6 +130,7 @@ export function resolveActiveScopedNavId(
 
 export function buildSidebarGroups(options: {
   readonly appNav: readonly AppNavContribution[]
+  readonly navigationGroups: readonly PluginNavigationGroupContribution[]
   readonly pages: readonly PluginPageContribution[]
   readonly activePage: PluginPageContribution | undefined
   readonly locale: PluginLocale
@@ -157,19 +147,12 @@ export function buildSidebarGroups(options: {
   readonly accountItems: readonly ShellSidebarItem[]
 } {
   const sidebarAppNav = options.appNav.filter((item) => item.sidebar !== false)
-  const grouped = new Map<string, AppNavContribution[]>()
-  for (const item of sidebarAppNav) {
-    const list = grouped.get(item.group)
-    if (list) list.push(item)
-    else grouped.set(item.group, [item])
-  }
-
-  const sortedKeys = Array.from(grouped.keys()).sort((a, b) => {
-    const aIdx = KNOWN_GROUP_ORDER.indexOf(a)
-    const bIdx = KNOWN_GROUP_ORDER.indexOf(b)
-    const aRank = aIdx >= 0 ? aIdx : 100
-    const bRank = bIdx >= 0 ? bIdx : 100
-    return aRank - bRank || a.localeCompare(b)
+  const resolvedGroups = resolveNavigationGroups({
+    items: sidebarAppNav,
+    navigationGroups: options.navigationGroups,
+    locale: options.locale,
+    i18n: options.i18n,
+    fallbackTitle: options.groupLabel,
   })
 
   const toItem = (item: AppNavContribution): ShellSidebarItem => {
@@ -205,15 +188,14 @@ export function buildSidebarGroups(options: {
   const mainGroups: ShellSidebarGroup[] = []
   let accountItems: ShellSidebarItem[] = []
 
-  for (const groupKey of sortedKeys) {
-    const rawItems = grouped.get(groupKey) ?? []
-    const mapped = rawItems.map(toItem)
-    if (groupKey === "account") {
+  for (const resolved of resolvedGroups) {
+    const mapped = resolved.items.map(toItem)
+    if (resolved.group === "account") {
       accountItems = mapped
     } else if (mapped.length > 0) {
       mainGroups.push({
-        group: groupKey,
-        label: options.groupLabel(groupKey),
+        group: resolved.group,
+        label: resolved.title,
         items: mapped,
       })
     }

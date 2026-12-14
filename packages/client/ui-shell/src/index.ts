@@ -249,6 +249,12 @@ export const uiShellPlugin = definePlugin<
           return translateLocal("shell.groupPlatform")
         case "fees":
           return translateLocal("shell.groupFees")
+        case "life":
+          return translateLocal("shell.groupLife")
+        case "tools":
+          return translateLocal("shell.groupTools")
+        case "fun":
+          return translateLocal("shell.groupFun")
         case "extras":
           return translateLocal("shell.groupExtras")
         case "plugins":
@@ -294,6 +300,7 @@ export const uiShellPlugin = definePlugin<
       const appNav = ctx.navigation.forScope<AppNavContribution>("app")
       const { mainGroups, accountItems } = buildSidebarGroups({
         appNav,
+        navigationGroups: uiSnapshot.navigationGroups,
         pages: uiSnapshot.pages,
         activePage,
         locale,

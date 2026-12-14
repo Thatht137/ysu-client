@@ -4,6 +4,7 @@ import {
   PLUGIN_API_VERSION,
   pluginPageHref,
   resolveContributionText,
+  resolveNavigationGroups,
   type PluginAppNavigationDefinition,
   type PluginLocale,
   type PluginManifest,
@@ -117,18 +118,6 @@ export const manifest: PluginManifest = {
 
 type AppNavigationEntry = PluginNavigationContribution & PluginAppNavigationDefinition
 
-const KNOWN_GROUP_ORDER = [
-  "main",
-  "academic",
-  "platform",
-  "fees",
-  "life",
-  "tools",
-  "fun",
-  "extras",
-  "plugins",
-]
-
 export const uiProfilePlugin = definePlugin<
   readonly ["ui", "slots", "router", "navigation", "i18n", "storage", "native"],
   ProfilePluginConfig
@@ -221,81 +210,46 @@ export const uiProfilePlugin = definePlugin<
         .filter((item) => item.group !== "account" && item.group !== "main")
       const uiSnapshot = ctx.ui.getSnapshot()
       const pages = uiSnapshot.pages
-      const groupMetaById = new Map<string, (typeof uiSnapshot.navigationGroups)[number]>()
-      for (const groupMeta of uiSnapshot.navigationGroups) {
-        const normalizedId = groupMeta.id === "plugins" ? "extras" : groupMeta.id
-        if (!groupMetaById.has(normalizedId)) {
-          groupMetaById.set(normalizedId, groupMeta)
-        }
-      }
-
-      const normalizedGroups = new Map<string, AppNavigationEntry[]>()
-      for (const item of appItems) {
-        const bucketKey = item.group === "plugins" ? "extras" : item.group
-        const list = normalizedGroups.get(bucketKey)
-        if (list) {
-          list.push(item)
-        } else {
-          normalizedGroups.set(bucketKey, [item])
-        }
-      }
-
-      const groupRank = (groupKey: string): number => {
-        const registeredOrder = groupMetaById.get(groupKey)?.order
-        if (registeredOrder !== undefined) return registeredOrder
-        const knownIndex = KNOWN_GROUP_ORDER.indexOf(groupKey)
-        return knownIndex >= 0 ? knownIndex : 100
-      }
-
-      const sortedKeys = Array.from(normalizedGroups.keys()).sort(
-        (a, b) => groupRank(a) - groupRank(b) || a.localeCompare(b)
-      )
-
-      return sortedKeys.map((groupKey) => {
-        const entries = normalizedGroups.get(groupKey) ?? []
-        const meta = groupMetaById.get(groupKey)
-        const title = meta
-          ? resolveContributionText({
-              dictionary: meta.dictionary,
-              key: meta.titleKey,
-              literal: meta.title ?? groupTitleFor(groupKey, locale),
-              locale,
-              pluginId: meta.pluginId,
-              i18n: ctx.i18n,
-            })
-          : groupTitleFor(groupKey, locale)
-        return {
-          group: groupKey,
-          title,
-          layout: meta?.layout ?? "list",
-          items: entries.map((item) => {
-            const targetPage = pages.find(
-              (candidate) => candidate.pluginId === item.pluginId && candidate.id === item.page
-            )
-            const rawHref = pluginPageHref(item.pluginId, item.page, item.params)
-            return {
-              id: `${item.pluginId}:${item.id}`,
-              href: ctx.router.href(rawHref),
-              label: resolveContributionText({
-                dictionary: targetPage?.dictionary,
-                key: item.titleKey,
-                literal: item.title ?? targetPage?.title ?? item.id,
-                locale,
-                pluginId: item.pluginId,
-                i18n: ctx.i18n,
-              }),
-              icon: item.icon,
-              onNavigate: () => {
-                ctx.router.push({
-                  pluginId: item.pluginId,
-                  pageId: item.page,
-                  ...(item.params !== undefined ? { params: item.params } : {}),
-                })
-              },
-            }
-          }),
-        }
+      const resolvedGroups = resolveNavigationGroups({
+        items: appItems,
+        navigationGroups: uiSnapshot.navigationGroups,
+        locale,
+        i18n: ctx.i18n,
+        fallbackTitle: (groupKey) => groupTitleFor(groupKey, locale),
+        normalizeGroupId: (id) => (id === "plugins" ? "extras" : id),
       })
+
+      return resolvedGroups.map((resolved) => ({
+        group: resolved.group,
+        title: resolved.title,
+        layout: resolved.layout,
+        items: resolved.items.map((item) => {
+          const targetPage = pages.find(
+            (candidate) => candidate.pluginId === item.pluginId && candidate.id === item.page
+          )
+          const rawHref = pluginPageHref(item.pluginId, item.page, item.params)
+          return {
+            id: `${item.pluginId}:${item.id}`,
+            href: ctx.router.href(rawHref),
+            label: resolveContributionText({
+              dictionary: targetPage?.dictionary,
+              key: item.titleKey,
+              literal: item.title ?? targetPage?.title ?? item.id,
+              locale,
+              pluginId: item.pluginId,
+              i18n: ctx.i18n,
+            }),
+            icon: item.icon,
+            onNavigate: () => {
+              ctx.router.push({
+                pluginId: item.pluginId,
+                pageId: item.page,
+                ...(item.params !== undefined ? { params: item.params } : {}),
+              })
+            },
+          }
+        }),
+      }))
     }
 
     ctx.ui.registerNavigation({

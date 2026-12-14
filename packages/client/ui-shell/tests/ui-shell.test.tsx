@@ -36,6 +36,7 @@ import {
   BackgroundMediaController,
   buildCardStyleCss,
   buildDynamicColorCss,
+  buildSidebarGroups,
   computeCardBgOpacity,
   extractPaletteFromRgba,
   formatDynamicSwatchColor,
@@ -1627,5 +1628,75 @@ describe("Non-Academic Community Composition Integration (<OrahakoApp />)", () =
     } finally {
       globalThis.ResizeObserver = originalResizeObserver
     }
+  })
+
+  it("resolves custom navigationGroups title and order in desktop sidebar", () => {
+    const customDict = defineDictionary({
+      zh: { title: "今日校园" },
+      en: { title: "CPDaily" },
+    })
+    const icon = (() => null) as unknown as (typeof manifest)["icon"] & (() => null)
+    const pages = [
+      { id: "home", pluginId: "demo.main", title: "首页", component: () => null, generation: 1 },
+      {
+        id: "attendance",
+        pluginId: "demo.cpdaily",
+        title: "查寝签到",
+        component: () => null,
+        generation: 1,
+      },
+      { id: "tool", pluginId: "demo.extras", title: "工具", component: () => null, generation: 1 },
+    ]
+    const appNav = [
+      { id: "home", pluginId: "demo.main", page: "home", group: "main", icon },
+      { id: "tool", pluginId: "demo.extras", page: "tool", group: "extras", icon },
+      { id: "attendance", pluginId: "demo.cpdaily", page: "attendance", group: "cpdaily", icon },
+    ]
+    const navigationGroups = [
+      {
+        id: "cpdaily",
+        pluginId: "demo.cpdaily.provider",
+        title: "今日校园",
+        titleKey: "title",
+        dictionary: customDict,
+        order: 5,
+      },
+    ]
+
+    const zhResult = buildSidebarGroups({
+      appNav,
+      navigationGroups,
+      pages,
+      activePage: pages[0],
+      locale: "zh",
+      groupLabel: (g) => g,
+      i18n: { translate: (_pluginId, key) => key },
+      formatHref: (href) => href,
+      pushTarget: () => {},
+    })
+
+    expect(zhResult.mainGroups.map((g) => ({ group: g.group, label: g.label }))).toEqual([
+      { group: "main", label: "main" },
+      { group: "cpdaily", label: "今日校园" },
+      { group: "extras", label: "extras" },
+    ])
+
+    const enResult = buildSidebarGroups({
+      appNav,
+      navigationGroups,
+      pages,
+      activePage: pages[0],
+      locale: "en",
+      groupLabel: (g) => g,
+      i18n: { translate: (_pluginId, key) => key },
+      formatHref: (href) => href,
+      pushTarget: () => {},
+    })
+
+    expect(enResult.mainGroups.map((g) => ({ group: g.group, label: g.label }))).toEqual([
+      { group: "main", label: "main" },
+      { group: "cpdaily", label: "CPDaily" },
+      { group: "extras", label: "extras" },
+    ])
   })
 })
