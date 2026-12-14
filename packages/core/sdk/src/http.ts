@@ -58,6 +58,13 @@ export interface HttpRequest {
   readonly timeoutMs?: number
   readonly signal?: AbortSignal
   readonly responseType?: string
+  /**
+   * HTTP status codes >= 400 treated as expected protocol outcomes (e.g. a 404
+   * health probe or a 401/403 auth-refresh trigger handled by automatic
+   * re-login). Activity telemetry records them as `"ok"` instead of surfacing
+   * a false failure indicator.
+   */
+  readonly expectedErrorStatuses?: readonly number[]
   readonly proxyTargetInHeader?: boolean
   /**
    * Web transport mode. `"proxy"` (default) forwards via the host's `/api/proxy`

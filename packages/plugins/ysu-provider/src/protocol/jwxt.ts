@@ -1418,7 +1418,7 @@ export function createJWXT(ctx: YSUContext, cas: CasAuthorizer): JWXTProtocol {
     referer?: string
   ): Promise<Record<string, unknown>> {
     const weu = appId ? weuStore.get(appId) : undefined
-    const doRequest = async (): Promise<HttpResponse> => {
+    const doRequest = async (expectedErrorStatuses: readonly number[]): Promise<HttpResponse> => {
       try {
         return await ctx.session.fetchWithJar(jwxtJar, {
           method: "POST",
@@ -1433,13 +1433,15 @@ export function createJWXT(ctx: YSUContext, cas: CasAuthorizer): JWXTProtocol {
           },
           redirect: "follow",
           timeoutMs,
+          expectedErrorStatuses,
         })
       } catch (e) {
         throw new JWXTProtocolError(`request failed for ${url}: ${errorMessage(e)}`)
       }
     }
 
-    let resp = await doRequest()
+    const probePjappRoute = appId === appIds.pjapp && Boolean(pjappGoodRoute)
+    let resp = await doRequest(probePjappRoute ? [401, 403, 404] : [401, 403])
     if (appId === appIds.pjapp && resp.status === 404) {
       if (pjappGoodRoute) {
         const jwxtBase = ctx.urls.jwxt.base
@@ -1447,7 +1449,7 @@ export function createJWXT(ctx: YSUContext, cas: CasAuthorizer): JWXTProtocol {
         await jwxtJar.setCookie(`route=${pjappGoodRoute}; Domain=.${domain}; Path=/`, jwxtBase, {
           ignoreError: true,
         })
-        resp = await doRequest()
+        resp = await doRequest([401, 403])
       }
     }
 

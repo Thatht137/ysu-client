@@ -381,6 +381,7 @@ export function createJWMobile(ctx: YSUContext, cas: CasAuthorizer): JWMobilePro
         url: `${ctx.urls.mobile.apiBase}/`,
         redirect: "follow",
         timeoutMs,
+        expectedErrorStatuses: [404],
       })
       if (resp.status === 404) return true
       const text = await resp.text()

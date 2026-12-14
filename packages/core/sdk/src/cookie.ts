@@ -510,6 +510,9 @@ export async function followRedirects(
       ...(request.timeoutMs !== undefined ? { timeoutMs: request.timeoutMs } : {}),
       ...(request.signal !== undefined ? { signal: request.signal } : {}),
       ...(request.responseType !== undefined ? { responseType: request.responseType } : {}),
+      ...(request.expectedErrorStatuses !== undefined
+        ? { expectedErrorStatuses: request.expectedErrorStatuses }
+        : {}),
       ...(request.proxyTargetInHeader !== undefined
         ? { proxyTargetInHeader: request.proxyTargetInHeader }
         : {}),
