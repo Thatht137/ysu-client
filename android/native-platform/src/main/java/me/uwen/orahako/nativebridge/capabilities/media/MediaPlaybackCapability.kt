@@ -158,6 +158,8 @@ class MediaPlaybackCapability internal constructor(
         val canPrevious = parseOptionalBoolean(payload["canPrevious"], "canPrevious") ?: false
         val canSeek = parseOptionalBoolean(payload["canSeek"], "canSeek") ?: false
         val deepLink = parseOptionalDeepLink(payload["deepLink"])
+        val lyric = parseOptionalText(payload["lyric"], "lyric")
+        val translationLyric = parseOptionalText(payload["translationLyric"], "translationLyric")
         val extras = parseExtras(payload["extras"]) ?: emptyMap()
 
         return MediaPlaybackTrackSpec(
@@ -180,6 +182,8 @@ class MediaPlaybackCapability internal constructor(
             canPrevious = canPrevious,
             canSeek = canSeek,
             deepLink = deepLink,
+            lyric = lyric,
+            translationLyric = translationLyric,
             extras = extras,
         )
     }
@@ -207,6 +211,14 @@ class MediaPlaybackCapability internal constructor(
         }
         val hasDeepLink = payload.containsKey("deepLink")
         val deepLink = if (hasDeepLink) parseOptionalDeepLink(payload["deepLink"]) else null
+        val hasLyric = payload.containsKey("lyric")
+        val lyric = if (hasLyric) parseOptionalText(payload["lyric"], "lyric") else null
+        val hasTranslationLyric = payload.containsKey("translationLyric")
+        val translationLyric = if (hasTranslationLyric) {
+            parseOptionalText(payload["translationLyric"], "translationLyric")
+        } else {
+            null
+        }
         val extras = if (payload.containsKey("extras")) parseExtras(payload["extras"]) else null
 
         return MediaPlaybackMetadataPatch(
@@ -225,8 +237,19 @@ class MediaPlaybackCapability internal constructor(
             canSeek = parseOptionalBoolean(payload["canSeek"], "canSeek"),
             deepLink = deepLink,
             hasDeepLink = hasDeepLink,
+            lyric = lyric,
+            hasLyric = hasLyric,
+            translationLyric = translationLyric,
+            hasTranslationLyric = hasTranslationLyric,
             extras = extras,
         )
+    }
+
+    private fun parseOptionalText(value: Any?, field: String): String? {
+        if (value == null) return null
+        val text = (value as? String)?.trim()
+            ?: throw IllegalArgumentException("$field must be a string or null")
+        return text.takeIf { it.isNotEmpty() }
     }
 
     private fun parseOptionalHttpUrl(value: Any?, field: String): String? {

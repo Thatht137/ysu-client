@@ -25,6 +25,10 @@ export interface MediaPlaybackMetadata {
   readonly artworkHeaders?: Readonly<Record<string, string>>
   readonly durationMs?: number
   readonly deepLink?: string | null
+  /** Optional LRC-formatted lyrics text forwarded to native system media sessions (e.g. HarmonyOS `AVMetadata.lyric`, Android OEM lock-screen lyrics). */
+  readonly lyric?: string | null
+  /** Optional LRC-formatted translated lyrics paired with `lyric` on hosts that support dual-line lyrics. */
+  readonly translationLyric?: string | null
   /**
    * Optional string extras forwarded to Android `MediaMetadata.Builder.putString`
    * (for example OEM lock-screen lyric payloads). Pass `null` to remove a key.
@@ -54,6 +58,8 @@ export interface MediaPlaybackMetadataPatch extends MediaPlaybackControls {
   readonly artworkHeaders?: Readonly<Record<string, string>> | null
   readonly durationMs?: number
   readonly deepLink?: string | null
+  readonly lyric?: string | null
+  readonly translationLyric?: string | null
   readonly extras?: Readonly<Record<string, string | null>>
 }
 

@@ -38,6 +38,8 @@ data class MediaPlaybackTrackSpec(
     val canPrevious: Boolean,
     val canSeek: Boolean,
     val deepLink: String?,
+    val lyric: String? = null,
+    val translationLyric: String? = null,
     val extras: Map<String, String?>,
 )
 
@@ -57,6 +59,10 @@ data class MediaPlaybackMetadataPatch(
     val canSeek: Boolean? = null,
     val deepLink: String? = null,
     val hasDeepLink: Boolean = false,
+    val lyric: String? = null,
+    val hasLyric: Boolean = false,
+    val translationLyric: String? = null,
+    val hasTranslationLyric: Boolean = false,
     val extras: Map<String, String?>? = null,
 )
 

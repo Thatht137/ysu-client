@@ -30,6 +30,7 @@ import me.uwen.orahako.nativebridge.capabilities.R
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.ResponseBody
+import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -84,6 +85,8 @@ internal class AndroidMediaPlaybackBackend(
     private var canPrevious: Boolean = false
     private var canSeek: Boolean = false
     private var deepLink: String? = null
+    private var currentLyric: String? = null
+    private var currentTranslationLyric: String? = null
     private val metadataExtras = LinkedHashMap<String, String>()
     private var lastErrorMessage: String? = null
     private var metadataDirty: Boolean = true
@@ -246,6 +249,8 @@ internal class AndroidMediaPlaybackBackend(
             canPrevious = spec.canPrevious
             canSeek = spec.canSeek
             deepLink = spec.deepLink
+            currentLyric = spec.lyric
+            currentTranslationLyric = spec.translationLyric
             metadataExtras.clear()
             mergeExtrasLocked(spec.extras)
             metadataDirty = true
@@ -311,6 +316,8 @@ internal class AndroidMediaPlaybackBackend(
             if (patch.canPrevious != null) canPrevious = patch.canPrevious
             if (patch.canSeek != null) canSeek = patch.canSeek
             if (patch.hasDeepLink) deepLink = patch.deepLink
+            if (patch.hasLyric) currentLyric = patch.lyric
+            if (patch.hasTranslationLyric) currentTranslationLyric = patch.translationLyric
             if (patch.extras != null) mergeExtrasLocked(patch.extras)
 
             val artworkHeadersChanged = patch.hasArtworkHeaders && patch.artworkHeaders != currentArtworkHeaders
@@ -535,6 +542,8 @@ internal class AndroidMediaPlaybackBackend(
         currentArtworkBitmap = null
         currentDurationMs = 0L
         deepLink = null
+        currentLyric = null
+        currentTranslationLyric = null
         metadataExtras.clear()
         metadataDirty = true
         lastNotificationKey = null
@@ -823,6 +832,19 @@ internal class AndroidMediaPlaybackBackend(
             currentArtworkBitmap?.let { bitmap ->
                 metadataBuilder.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, bitmap)
             }
+            if (!metadataExtras.containsKey(LYRIC_INFO_EXTRA_KEY)) {
+                buildOemLyricInfo(
+                    trackId = currentTrackId,
+                    title = currentTitle,
+                    artist = currentArtist,
+                    album = currentAlbum,
+                    lyric = currentLyric,
+                    translationLyric = currentTranslationLyric,
+                    provider = appContext.packageName,
+                )?.let { lyricInfo ->
+                    metadataBuilder.putString(LYRIC_INFO_EXTRA_KEY, lyricInfo)
+                }
+            }
             for ((key, value) in metadataExtras) {
                 metadataBuilder.putString(key, value)
             }
@@ -1090,6 +1112,32 @@ internal class AndroidMediaPlaybackBackend(
         private const val MAX_ARTWORK_DIMENSION = 512
         private const val MAIN_SYNC_TIMEOUT_SECONDS = 5L
         private const val END_TRANSITION_GRACE_MS = 15_000L
+        internal const val LYRIC_INFO_EXTRA_KEY = "lyricInfo"
+
+        internal fun buildOemLyricInfo(
+            trackId: String?,
+            title: String,
+            artist: String,
+            album: String,
+            lyric: String?,
+            translationLyric: String?,
+            provider: String,
+        ): String? {
+            val trimmedLyric = lyric?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+            val json = JSONObject()
+            json.put("songName", title)
+            json.put("artist", artist)
+            if (album.isNotEmpty()) json.put("album", album)
+            if (!trackId.isNullOrEmpty()) json.put("songId", trackId)
+            json.put("lyricType", 0)
+            json.put("lyric", trimmedLyric)
+            translationLyric?.trim()?.takeIf { it.isNotEmpty() }?.let {
+                json.put("translationLyric", it)
+            }
+            json.put("provider", provider)
+            json.put("noLyric", false)
+            return json.toString()
+        }
 
         private val sharedHttpClient: OkHttpClient by lazy {
             OkHttpClient.Builder()

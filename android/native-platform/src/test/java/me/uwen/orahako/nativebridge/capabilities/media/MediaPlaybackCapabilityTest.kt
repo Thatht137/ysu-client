@@ -334,4 +334,68 @@ class MediaPlaybackCapabilityTest {
         )
         assertEquals("main looper unavailable", backendErr.failure)
     }
+
+    @Test
+    fun parsesFirstClassLyricsAndBuildsOemLyricInfoPayload() {
+        val host = FakeHost()
+        val backend = FakeBackend()
+        val registry = NativeCapabilityRegistry(listOf(newCapability(host, backend)))
+
+        val trackRes = invoke(
+            registry,
+            MediaPlaybackCapability.METHOD_SET_TRACK,
+            mapOf(
+                "url" to "https://music.example/song.mp3",
+                "trackId" to "ncm:123",
+                "title" to "Song",
+                "artist" to "Artist",
+                "album" to "Album",
+                "lyric" to "[00:01.000]Hello",
+                "translationLyric" to "[00:01.000]你好",
+            ),
+        )
+        assertNull(trackRes.failure)
+        assertEquals("[00:01.000]Hello", backend.lastTrack?.lyric)
+        assertEquals("[00:01.000]你好", backend.lastTrack?.translationLyric)
+
+        val clearRes = invoke(
+            registry,
+            MediaPlaybackCapability.METHOD_SET_METADATA,
+            mapOf("lyric" to null, "translationLyric" to ""),
+        )
+        assertNull(clearRes.failure)
+        assertEquals(true, backend.lastPatch?.hasLyric)
+        assertNull(backend.lastPatch?.lyric)
+        assertEquals(true, backend.lastPatch?.hasTranslationLyric)
+        assertNull(backend.lastPatch?.translationLyric)
+
+        val oemJson = AndroidMediaPlaybackBackend.buildOemLyricInfo(
+            trackId = "ncm:123",
+            title = "Song",
+            artist = "Artist",
+            album = "Album",
+            lyric = "[00:01.000]Hello",
+            translationLyric = "[00:01.000]你好",
+            provider = "me.uwen.orahako",
+        )
+        assertNotNull(oemJson)
+        assertTrue(oemJson!!.contains("\"songName\":\"Song\""))
+        assertTrue(oemJson.contains("\"songId\":\"ncm:123\""))
+        assertTrue(oemJson.contains("\"lyric\":\"[00:01.000]Hello\""))
+        assertTrue(oemJson.contains("\"translationLyric\":\"[00:01.000]你好\""))
+        assertTrue(oemJson.contains("\"provider\":\"me.uwen.orahako\""))
+        assertTrue(oemJson.contains("\"noLyric\":false"))
+
+        assertNull(
+            AndroidMediaPlaybackBackend.buildOemLyricInfo(
+                trackId = "ncm:123",
+                title = "Song",
+                artist = "Artist",
+                album = "",
+                lyric = "   ",
+                translationLyric = null,
+                provider = "me.uwen.orahako",
+            ),
+        )
+    }
 }
