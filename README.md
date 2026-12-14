@@ -101,4 +101,9 @@ pnpm run release
 
 - [orahako-community/plugin-registry](https://github.com/orahako-community/plugin-registry) — 社区插件市场索引与 ZIP 分发仓库
 
+### 致谢
+
+- [@sippingwater](https://github.com/sippingwater) — 在 [#28](https://github.com/Youwenqwq/orahako/pull/28) 中进行了早期的 HarmonyOS NEXT 适配探索与实况窗（LiveViewKit）实践。
+- [@houzijun3](https://github.com/houzijun3) — 在社区移植项目 [houzijun3/orahako-hmos](https://github.com/houzijun3/orahako-hmos)（已归档）中进行了 HarmonyOS 适配实践；本项目在 HUKS 加密存储、ArkWeb 安全边界、安装包自动校验与离线开源鸣谢等方向参考了其工程思路。
+
 本项目源代码按 [GPL-3.0 协议](LICENSE) 开放。
