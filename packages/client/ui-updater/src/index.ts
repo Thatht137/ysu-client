@@ -215,6 +215,8 @@ export const updaterPlugin = definePlugin<
         toast.loading(translator("checking"), {
           id: PWA_UPDATE_TOAST_ID,
           description: undefined,
+          action: undefined,
+          cancel: undefined,
           duration: Infinity,
         })
         return
@@ -235,7 +237,9 @@ export const updaterPlugin = definePlugin<
         toast.loading(message, {
           id: PWA_UPDATE_TOAST_ID,
           duration: Infinity,
-          classNames: { content: "min-w-0 flex-1" },
+          action: undefined,
+          cancel: undefined,
+          classNames: { content: "min-w-0 flex-1", title: "tabular-nums" },
           description:
             status.progress !== null
               ? createElement(Progress, {
@@ -248,12 +252,12 @@ export const updaterPlugin = definePlugin<
       }
       if (status.phase === "ready") {
         pwaToastVisible = true
-        const message = status.version
+        const description = status.version
           ? translator("pwaReadyVersion", { version: status.version })
           : translator("pwaReady")
-        toast.info(message, {
+        toast.info(translator("pwaReadyTitle"), {
           id: PWA_UPDATE_TOAST_ID,
-          description: undefined,
+          description,
           duration: Infinity,
           action: {
             label: translator("pwaRestart"),
@@ -261,13 +265,15 @@ export const updaterPlugin = definePlugin<
               toast.loading(translator("applying"), {
                 id: PWA_UPDATE_TOAST_ID,
                 description: undefined,
+                action: undefined,
+                cancel: undefined,
                 duration: Infinity,
               })
               void pwa.applyWebUpdate()
             },
           },
           cancel: {
-            label: translator("skip"),
+            label: translator("pwaLater"),
             onClick: () => {
               void pwa.dismissWebUpdate()
             },
@@ -280,6 +286,8 @@ export const updaterPlugin = definePlugin<
         toast.success(translator("upToDate"), {
           id: PWA_UPDATE_TOAST_ID,
           description: undefined,
+          action: undefined,
+          cancel: undefined,
           duration: 3000,
         })
         return
@@ -289,6 +297,8 @@ export const updaterPlugin = definePlugin<
         toast.error(translator("pwaUpdateError"), {
           id: PWA_UPDATE_TOAST_ID,
           description: undefined,
+          action: undefined,
+          cancel: undefined,
           duration: 5000,
         })
       }

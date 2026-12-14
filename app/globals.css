@@ -240,6 +240,35 @@
 [data-sonner-toaster] .cn-toast-mobile [data-icon] {
   margin-right: 0;
 }
+[data-sonner-toaster] .cn-toast:has([data-cancel]):has([data-action]),
+[data-sonner-toaster] .cn-toast:has([data-description]):has([data-action]) {
+  flex-wrap: wrap;
+  align-items: flex-start;
+  row-gap: 0.625rem;
+}
+[data-sonner-toaster] .cn-toast:has([data-cancel]):has([data-action]) [data-icon],
+[data-sonner-toaster] .cn-toast:has([data-description]):has([data-action]) [data-icon] {
+  margin-top: 0.125rem;
+}
+[data-sonner-toaster] .cn-toast:has([data-cancel]):has([data-action]) [data-content],
+[data-sonner-toaster] .cn-toast:has([data-description]):has([data-action]) [data-content] {
+  flex: 1 1 calc(100% - 2rem);
+  min-width: 0;
+}
+[data-sonner-toaster] .cn-toast:has([data-cancel]):has([data-action]) [data-cancel],
+[data-sonner-toaster]
+  .cn-toast:has([data-description]):has([data-action]):not(:has([data-cancel]))
+  [data-action] {
+  margin-left: auto;
+}
+[data-sonner-toaster] .cn-toast:has([data-cancel]):has([data-action]) [data-action] {
+  margin-left: 0;
+}
+[data-sonner-toaster] .cn-toast:has([data-cancel]):has([data-action]) [data-button],
+[data-sonner-toaster] .cn-toast:has([data-description]):has([data-action]) [data-button] {
+  height: 1.75rem;
+  padding-inline: 0.625rem;
+}
 
 /*
  * Override tw-animate-css enter/exit keyframes to drop unused `filter: blur(0)`,
