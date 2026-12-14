@@ -13,6 +13,7 @@ import type {
   PluginHostPreferenceSnapshot,
   PluginLocale,
   PluginLocalePreference,
+  PluginManagerState,
   PluginSettingsCategory,
   SlotComponent,
 } from "@orahako/sdk"
@@ -29,6 +30,7 @@ export const settingsPageChildren = {
 export interface SettingsPageInject {
   readonly hooks: {
     readonly categories: ObservableSource<readonly PluginSettingsCategory[]>
+    readonly plugins: ObservableSource<readonly PluginManagerState[]>
     readonly preference: ObservableSource<PluginHostPreferenceSnapshot>
     readonly localePreference: ObservableSource<PluginLocalePreference>
   }
@@ -57,9 +59,51 @@ export type SettingsPageProps = DerivedComponentProps<
 export const SettingsPage: SlotComponent<SettingsPageProps> = (props) => {
   const { t, locale, renderSlot } = props
   const categories = props.useCategories()
+  const plugins = props.usePlugins()
   const preference = props.usePreference()
   const localePreference = props.useLocalePreference()
   const startupPage = preference.startupPage ?? props.getStartupPage() ?? ""
+
+  const externalPluginIds = new Set(
+    plugins.filter((entry) => entry.source === "external").map((entry) => entry.manifest.id)
+  )
+  const builtinCategories = categories.filter(
+    (category) => !externalPluginIds.has(category.pluginId)
+  )
+  const externalCategories = categories.filter((category) =>
+    externalPluginIds.has(category.pluginId)
+  )
+
+  const renderCategoryList = (items: readonly PluginSettingsCategory[]) => (
+    <GroupedList inset="icon">
+      {items.map((category) => {
+        const Icon = category.icon
+        const href = props.categoryHref(category.id)
+        const title = props.resolveCategoryTitle(category, locale)
+        const description = props.resolveCategoryDescription(category, locale)
+        return (
+          <a
+            key={`${category.pluginId}:${category.id}`}
+            href={href}
+            data-category-id={category.id}
+            onClick={(event) => handleSpaClick(event, () => props.navigateToCategory(category.id))}
+            className="group flex items-center gap-3 px-4 py-3 transition-colors active:bg-muted/60"
+          >
+            <GroupedListIcon className="transition-colors group-hover:bg-primary/10 group-hover:text-primary">
+              <Icon className="size-4" />
+            </GroupedListIcon>
+            <div className="flex min-w-0 flex-1 flex-col">
+              <span className="text-[15px] font-medium md:text-sm">{title}</span>
+              {description && (
+                <span className="truncate text-xs text-muted-foreground">{description}</span>
+              )}
+            </div>
+            <ChevronRight className="size-4 shrink-0 text-muted-foreground/70 transition-transform group-hover:translate-x-0.5" />
+          </a>
+        )
+      })}
+    </GroupedList>
+  )
 
   const startupOptionsNode = renderSlot("settings.startupOptions")
   const appearanceNode = renderSlot("settings.appearance")
@@ -129,38 +173,20 @@ export const SettingsPage: SlotComponent<SettingsPageProps> = (props) => {
         </GroupedList>
       </SettingsSection>
 
-      {categories.length > 0 && (
-        <SettingsSection title={t("sectionPluginSettings")}>
-          <GroupedList inset="icon">
-            {categories.map((category) => {
-              const Icon = category.icon
-              const href = props.categoryHref(category.id)
-              const title = props.resolveCategoryTitle(category, locale)
-              const description = props.resolveCategoryDescription(category, locale)
-              return (
-                <a
-                  key={`${category.pluginId}:${category.id}`}
-                  href={href}
-                  data-category-id={category.id}
-                  onClick={(event) =>
-                    handleSpaClick(event, () => props.navigateToCategory(category.id))
-                  }
-                  className="group flex items-center gap-3 px-4 py-3 transition-colors active:bg-muted/60"
-                >
-                  <GroupedListIcon className="transition-colors group-hover:bg-primary/10 group-hover:text-primary">
-                    <Icon className="size-4" />
-                  </GroupedListIcon>
-                  <div className="flex min-w-0 flex-1 flex-col">
-                    <span className="text-[15px] font-medium md:text-sm">{title}</span>
-                    {description && (
-                      <span className="truncate text-xs text-muted-foreground">{description}</span>
-                    )}
-                  </div>
-                  <ChevronRight className="size-4 shrink-0 text-muted-foreground/70 transition-transform group-hover:translate-x-0.5" />
-                </a>
-              )
-            })}
-          </GroupedList>
+      {builtinCategories.length > 0 && (
+        <SettingsSection
+          title={
+            externalCategories.length > 0 ? t("sectionBuiltinSettings") : t("sectionPluginSettings")
+          }
+          data-settings-section="builtin"
+        >
+          {renderCategoryList(builtinCategories)}
+        </SettingsSection>
+      )}
+
+      {externalCategories.length > 0 && (
+        <SettingsSection title={t("sectionExternalSettings")} data-settings-section="external">
+          {renderCategoryList(externalCategories)}
         </SettingsSection>
       )}
 

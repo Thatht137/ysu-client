@@ -7,6 +7,7 @@ import {
   type PluginHostPreferenceSnapshot,
   type PluginLocale,
   type PluginLocalePreference,
+  type PluginManagerState,
   type PluginManifest,
   type PluginSettingsCategory,
 } from "@orahako/sdk"
@@ -39,9 +40,15 @@ export {
 }
 
 const EMPTY_PREFERENCE_SNAPSHOT: PluginHostPreferenceSnapshot = {}
+const EMPTY_PLUGINS_SNAPSHOT: readonly PluginManagerState[] = []
 
 const STATIC_PREFERENCE_SOURCE: ObservableSource<PluginHostPreferenceSnapshot> = {
   getSnapshot: () => EMPTY_PREFERENCE_SNAPSHOT,
+  subscribe: () => () => {},
+}
+
+const STATIC_PLUGINS_SOURCE: ObservableSource<readonly PluginManagerState[]> = {
+  getSnapshot: () => EMPTY_PLUGINS_SNAPSHOT,
   subscribe: () => () => {},
 }
 
@@ -66,7 +73,7 @@ function readDefaultBrowserUserAgent(): string {
 export const uiSettingsPlugin = definePlugin({
   manifest,
   inject: ["ui", "slots", "settings", "router", "i18n", "storage", "http"] as const,
-  optionalInject: ["packageRuntime", "native", "haptics"] as const,
+  optionalInject: ["packageRuntime", "native", "haptics", "pluginManager"] as const,
   apply(ctx) {
     const store = settingsStore.create(ctx.storage)
     ctx.effect(() => () => {
@@ -113,6 +120,7 @@ export const uiSettingsPlugin = definePlugin({
         inject: () => ({
           hooks: {
             categories: ctx.settings.state,
+            plugins: ctx.pluginManager?.state ?? STATIC_PLUGINS_SOURCE,
             preference: ctx.packageRuntime?.preferenceState ?? STATIC_PREFERENCE_SOURCE,
             localePreference: ctx.i18n.localePreference,
           },
