@@ -28,7 +28,9 @@ API v1 将通用契约与内核、运行时服务、教务能力、客户端 UI�
 
 从 [GitHub Releases](https://github.com/Youwenqwq/orahako/releases) 下载对应架构的签名 APK 安装（绝大多数现代机型选择 `arm64-v8a`，旧 32 位机型选择 `armeabi-v7a`，不确定可选 `universal`）。安装后支持应用内 Web OTA 热更新与 APK 版本检查。
 
-### HarmonyOS NEXT
+### HarmonyOS NEXT（实验性）
+
+当前 HarmonyOS NEXT 支持仍处于**实验性阶段**，部分原生能力与机型适配仍在持续完善中；欢迎通过 [GitHub Issues](https://github.com/Youwenqwq/orahako/issues) 反馈问题或提交 Pull Request 参与共建。
 
 从 [GitHub Releases](https://github.com/Youwenqwq/orahako/releases) 下载未签名安装包（`app-harmony-*-unsigned.hap`），通过社区自签工具（支持电脑或 Android 手机无线调试连接）或 DevEco Studio 自动签名安装。安装后同样支持应用内 Web OTA 热更新，详细步骤见 [HarmonyOS NEXT 体验与安装指南](docs/HARMONY_INSTALL.md)。
 

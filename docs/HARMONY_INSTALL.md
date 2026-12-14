@@ -1,5 +1,8 @@
 # HarmonyOS NEXT 体验与安装指南
 
+> [!NOTE]
+> HarmonyOS NEXT 支持目前处于**实验性阶段**，部分原生能力及不同机型/系统版本的兼容性仍在持续完善。如在体验中遇到问题或有改进想法，欢迎提交 [GitHub Issue](https://github.com/Youwenqwq/orahako/issues) 或贡献 [Pull Request](https://github.com/Youwenqwq/orahako/pulls)。
+
 酸橙盒（Orahako）的 HarmonyOS NEXT 原生壳在 GitHub Releases 中提供**未签名安装包**（`app-harmony-<version>-unsigned.hap`），在真机上体验需要通过个人华为开发者账号完成调试签名（自签）后安装。
 
 > [!TIP]
@@ -60,3 +63,4 @@
 - **安装时提示签名/包名冲突**：若手机上已装有不同签名身份的同包名版本（`me.uwen.orahako`），请先卸载旧版后再重新签名安装。
 - **调试签名有效期**：个人开发者账号生成的调试签名通常有有效期限制（视账号类型与工具而定，常见为 14 天或 180 天），到期后应用无法打开时重新连接工具续签覆盖安装即可，本地数据通常可保留。
 - **应用内提示“发现新版本（需重新安装）”**：说明新版 Web 依赖了新版鸿蒙原生壳，请前往提示中的 Release 页面下载最新的 `*-unsigned.hap` 重新签名安装，或拉取最新源码重新构建。
+- **参与改进与排障**：如计划参与鸿蒙原生壳调试或贡献 PR，可先阅读 [鸿蒙适配碎碎念与踩坑记录](HARMONY_NOTES.md) 了解已知的系统与 ArkWeb 差异。
