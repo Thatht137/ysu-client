@@ -1,4 +1,3 @@
-import { RefreshCw } from "lucide-react"
 import { lazy, Suspense, useCallback, useState } from "react"
 import type { DerivedComponentProps, SlotComponent } from "@orahako/sdk"
 
@@ -22,8 +21,6 @@ type DialogPhase = "idle" | "downloading" | "downloaded" | "installing" | "error
 
 export interface UpdaterOverlayInject {
   readonly updater: PluginUpdateService
-  readonly applyWebUpdate: () => Promise<void>
-  readonly dismissWebUpdate: () => Promise<void>
 }
 
 export type UpdaterOverlayProps = DerivedComponentProps<
@@ -35,15 +32,13 @@ export type UpdaterOverlayProps = DerivedComponentProps<
 >
 
 export const UpdaterOverlay: SlotComponent<UpdaterOverlayProps> = (props) => {
-  const { t, useStore, actions, updater, applyWebUpdate, dismissWebUpdate } = props
+  const { t, useStore, actions, updater } = props
   const updateInfo = useStore((s) => s.updateInfo)
   const showDialog = useStore((s) => s.showDialog)
-  const pwaUpdateAvailable = useStore((s) => s.pwaUpdateAvailable)
 
   const [phase, setPhase] = useState<DialogPhase>("idle")
   const [progress, setProgress] = useState(0)
   const [errorMsg, setErrorMsg] = useState("")
-  const [applyingPwa, setApplyingPwa] = useState(false)
 
   const isApk = updateInfo?.apkUpdateAvailable ?? false
   const isShellUpdate = !isApk && (updateInfo?.shellUpdateRequired ?? false)
@@ -95,15 +90,6 @@ export const UpdaterOverlay: SlotComponent<UpdaterOverlayProps> = (props) => {
     }
   }, [handleClose, t, updater])
 
-  const handleApplyPwa = async () => {
-    setApplyingPwa(true)
-    try {
-      await applyWebUpdate()
-    } catch {
-      setApplyingPwa(false)
-    }
-  }
-
   const title =
     isApk || isShellUpdate
       ? t("apkNewVersionTitle", { version: updateInfo?.version ?? "" })
@@ -124,112 +110,88 @@ export const UpdaterOverlay: SlotComponent<UpdaterOverlayProps> = (props) => {
     phase === "downloaded" ? (isApk ? handleInstallApk : handleRestart) : handleDownload
 
   return (
-    <>
-      {pwaUpdateAvailable && (
-        <div
-          role="status"
-          data-pwa-update-banner=""
-          className="fixed inset-x-4 bottom-[calc(var(--shell-bottom-inset,var(--mobile-bottom-nav-height,calc(4rem+var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))))+0.75rem)] z-40 mx-auto flex max-w-md items-center gap-3 rounded-xl border bg-background/95 p-3 shadow-lg backdrop-blur md:bottom-[calc(var(--shell-bottom-inset,var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))+1rem)]"
-        >
-          <RefreshCw className="size-4 shrink-0 text-muted-foreground" />
-          <span className="min-w-0 flex-1 text-sm">{t("pwaReady")}</span>
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => void dismissWebUpdate()}
-            disabled={applyingPwa}
-          >
-            {t("skip")}
-          </Button>
-          <Button size="sm" onClick={() => void handleApplyPwa()} disabled={applyingPwa}>
-            {applyingPwa ? t("applying") : t("pwaRestart")}
-          </Button>
-        </div>
-      )}
-
-      <Dialog
-        open={canShowDialog}
-        onOpenChange={(open) => {
-          if (!open && !isBusy) {
-            handleClose()
-          } else if (open) {
-            actions.setShowDialog(true)
-          }
-        }}
+    <Dialog
+      open={canShowDialog}
+      onOpenChange={(open) => {
+        if (!open && !isBusy) {
+          handleClose()
+        } else if (open) {
+          actions.setShowDialog(true)
+        }
+      }}
+    >
+      <DialogContent
+        className="flex max-h-[85vh] flex-col overflow-hidden"
+        showCloseButton={!isBusy}
       >
-        <DialogContent
-          className="flex max-h-[85vh] flex-col overflow-hidden"
-          showCloseButton={!isBusy}
-        >
-          <DialogHeader>
-            <DialogTitle>{title}</DialogTitle>
-            <DialogDescription className="sr-only">{t("dialogDescription")}</DialogDescription>
-          </DialogHeader>
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription className="sr-only">{t("dialogDescription")}</DialogDescription>
+        </DialogHeader>
 
-          <div className="my-4 min-h-0 min-w-0 flex-1 touch-pan-y overflow-x-hidden overflow-y-auto overscroll-x-none">
-            {phase === "downloading" ? (
-              <div className="flex flex-col gap-2">
-                <span className="text-sm text-muted-foreground">
-                  {t("downloading")} {progress}%
-                </span>
-                <Progress value={progress} />
-              </div>
-            ) : phase === "error" ? (
-              <p className="text-sm text-destructive">{errorMsg}</p>
-            ) : (
-              <div className="max-w-full min-w-0 space-y-2 overflow-x-clip text-sm wrap-anywhere">
-                {isShellUpdate && (
-                  <p className="rounded-lg bg-muted/60 px-3 py-2 text-xs leading-relaxed text-muted-foreground">
-                    {t("shellUpdateNotice")}
-                  </p>
-                )}
-                {updateInfo?.body ? (
-                  <Suspense fallback={<p className="whitespace-pre-wrap">{updateInfo.body}</p>}>
-                    <LazyMarkdown components={markdownComponents}>{updateInfo.body}</LazyMarkdown>
-                  </Suspense>
-                ) : (
-                  <p className="text-sm text-muted-foreground">{t("noReleaseNotes")}</p>
-                )}
-              </div>
-            )}
-          </div>
-
-          <DialogFooter>
-            {isShellUpdate ? (
-              updateInfo?.releaseUrl ? (
-                <>
-                  <Button variant="outline" onClick={handleClose}>
-                    {t("skip")}
-                  </Button>
-                  <Button asChild>
-                    <a
-                      href={updateInfo.releaseUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      onClick={handleClose}
-                    >
-                      {t("viewRelease")}
-                    </a>
-                  </Button>
-                </>
+        <div className="my-4 min-h-0 min-w-0 flex-1 touch-pan-y overflow-x-hidden overflow-y-auto overscroll-x-none">
+          {phase === "downloading" ? (
+            <div className="flex flex-col gap-2">
+              <span className="text-sm text-muted-foreground">
+                {t("downloading")} {progress}%
+              </span>
+              <Progress value={progress} />
+            </div>
+          ) : phase === "error" ? (
+            <p className="text-sm text-destructive">{errorMsg}</p>
+          ) : (
+            <div className="max-w-full min-w-0 space-y-2 overflow-x-clip text-sm wrap-anywhere">
+              {isShellUpdate && (
+                <p className="rounded-lg bg-muted/60 px-3 py-2 text-xs leading-relaxed text-muted-foreground">
+                  {t("shellUpdateNotice")}
+                </p>
+              )}
+              {updateInfo?.body ? (
+                <Suspense fallback={<p className="whitespace-pre-wrap">{updateInfo.body}</p>}>
+                  <LazyMarkdown components={markdownComponents}>{updateInfo.body}</LazyMarkdown>
+                </Suspense>
               ) : (
-                <Button onClick={handleClose}>{t("ok")}</Button>
-              )
-            ) : (
+                <p className="text-sm text-muted-foreground">{t("noReleaseNotes")}</p>
+              )}
+            </div>
+          )}
+        </div>
+
+        <DialogFooter>
+          {isShellUpdate ? (
+            updateInfo?.releaseUrl ? (
               <>
-                {!isBusy && (
-                  <Button variant="outline" onClick={handleClose}>
-                    {phase === "downloaded" ? t("cancel") : t("skip")}
-                  </Button>
-                )}
-                <Button onClick={() => void primaryAction()} disabled={isBusy}>
-                  {primaryLabel}
+                <Button variant="outline" onClick={handleClose}>
+                  {t("skip")}
+                </Button>
+                <Button asChild>
+                  <a
+                    href={updateInfo.releaseUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={handleClose}
+                  >
+                    {t("viewRelease")}
+                  </a>
                 </Button>
               </>
-            )}
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </>
+            ) : (
+              <Button onClick={handleClose}>{t("ok")}</Button>
+            )
+          ) : (
+            <>
+              {!isBusy && (
+                <Button variant="outline" onClick={handleClose}>
+                  {phase === "downloaded" ? t("cancel") : t("skip")}
+                </Button>
+              )}
+              <Button onClick={() => void primaryAction()} disabled={isBusy}>
+                {primaryLabel}
+              </Button>
+            </>
+          )}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }

@@ -13,6 +13,7 @@ const PWA_LAST_CHECK_KEY = "pwa-last-update-check"
 const PWA_DISMISSED_KEY = "pwa-dismissed-update"
 const PWA_OFFLINE_READY_KEY = "pwa-offline-ready"
 const PWA_OFFLINE_READY_STANDALONE_KEY = "pwa-offline-ready-standalone"
+const PWA_LAST_VERSION_KEY = "pwa-last-seen-version"
 
 export interface BeforeInstallPromptEvent extends Event {
   prompt(): Promise<void>
@@ -28,17 +29,32 @@ export interface PwaInstallState {
   readonly isIos: boolean
 }
 
+export type PwaUpdateStatus =
+  | { readonly phase: "idle" }
+  | { readonly phase: "checking" }
+  | {
+      readonly phase: "downloading"
+      readonly version: string | null
+      readonly progress: number | null
+    }
+  | { readonly phase: "ready"; readonly version: string | null }
+  | { readonly phase: "up-to-date" }
+  | { readonly phase: "error" }
+
 export interface PwaControllerOptions {
   readonly storage: PluginKeyValueStorage
   readonly isNative: () => boolean
+  readonly currentVersion?: string
   readonly basePath?: string
   readonly enableServiceWorker?: boolean
-  readonly onUpdateAvailable: (available: boolean) => void
   readonly onOfflineReady?: () => void
+  readonly onUpdated?: (version: string, previousVersion: string) => void
 }
 
 export interface PwaController {
   readonly installState: ObservableSource<PwaInstallState>
+  readonly updateStatus: ObservableSource<PwaUpdateStatus>
+  isSupported(): boolean
   start(): void
   promptInstall(): Promise<{
     readonly outcome: "accepted" | "dismissed"
@@ -67,6 +83,18 @@ function buildTimestamp(version: string | null): number {
   if (!version) return 0
   const match = /-(\d{10,})$/.exec(version)
   return match ? Number(match[1]) : 0
+}
+
+/**
+ * Extract the human-readable SemVer version from a PWA build string such as
+ * `"0.15.0-canary.34-da6b6185-1797215013690"` -> `"0.15.0-canary.34"`.
+ */
+export function parsePwaBuildVersion(buildVersion: string | null): string | null {
+  if (!buildVersion) return null
+  const trimmed = buildVersion.trim()
+  if (!trimmed) return null
+  const stripped = trimmed.replace(/-[^-]+-\d{10,}$/, "")
+  return stripped || trimmed
 }
 
 function isBeforeInstallPromptEvent(event: Event): event is BeforeInstallPromptEvent {
@@ -106,21 +134,26 @@ function isProductionEnv(): boolean {
 export function createPwaController({
   storage,
   isNative,
+  currentVersion,
   basePath = "",
   enableServiceWorker = isProductionEnv(),
-  onUpdateAvailable,
   onOfflineReady,
+  onUpdated,
 }: PwaControllerOptions): PwaController {
   const installSource = createObservableSource<PwaInstallState>({
     deferredPrompt: null,
     installed: false,
     isIos: false,
   })
+  const updateSource = createObservableSource<PwaUpdateStatus>({ phase: "idle" })
   const cleanups: Array<() => void> = []
   let started = false
   let disposed = false
   let installedByEvent = false
+  let manualCheckActive = false
   let watchedRegistration: ServiceWorkerRegistration | null = null
+  let cachedController: ServiceWorker | null = null
+  let cachedControllerVersion: Promise<string | null> | null = null
 
   const normalizedBasePath = basePath.replace(/\/+$/, "")
 
@@ -131,32 +164,49 @@ export function createPwaController({
     "serviceWorker" in navigator &&
     !isNative()
 
-  const evaluateRegistration = async (registration: ServiceWorkerRegistration): Promise<void> => {
-    if (disposed) return
+  const getActiveBuildVersion = (controller: ServiceWorker): Promise<string | null> => {
+    if (cachedController === controller && cachedControllerVersion) {
+      return cachedControllerVersion
+    }
+    cachedController = controller
+    cachedControllerVersion = askBuildVersion(controller)
+    return cachedControllerVersion
+  }
+
+  const evaluateRegistration = async (
+    registration: ServiceWorkerRegistration,
+    options?: { readonly ignoreDismissed?: boolean }
+  ): Promise<boolean> => {
+    if (disposed) return false
     const waiting = registration.waiting
     const controller = navigator.serviceWorker.controller
-    if (!waiting || !controller) return
+    if (!waiting || !controller) return false
 
     const [waitingVersion, activeVersion] = await Promise.all([
       askBuildVersion(waiting),
-      askBuildVersion(controller),
+      getActiveBuildVersion(controller),
     ])
     if (
       waitingVersion &&
       activeVersion &&
       buildTimestamp(waitingVersion) <= buildTimestamp(activeVersion)
     ) {
-      return
+      return false
     }
 
-    const dismissed = await storage.getItem(PWA_DISMISSED_KEY).catch(() => null)
-    if (dismissed !== null && dismissed === (waitingVersion ?? "unknown")) {
-      return
+    if (!options?.ignoreDismissed) {
+      const dismissed = await storage.getItem(PWA_DISMISSED_KEY).catch(() => null)
+      if (dismissed !== null && dismissed === (waitingVersion ?? "unknown")) {
+        return false
+      }
     }
 
     if (!disposed) {
-      onUpdateAvailable(true)
+      manualCheckActive = false
+      updateSource.set({ phase: "ready", version: parsePwaBuildVersion(waitingVersion) })
+      return true
     }
+    return false
   }
 
   const watchRegistration = (registration: ServiceWorkerRegistration): void => {
@@ -170,11 +220,19 @@ export function createPwaController({
       const worker = registration.installing
       if (!worker) return
       const onStateChange = () => {
+        if (disposed) return
         if (worker.state === "installed" && navigator.serviceWorker.controller) {
-          void evaluateRegistration(registration)
+          void evaluateRegistration(registration, { ignoreDismissed: manualCheckActive })
+        } else if (worker.state === "redundant") {
+          const currentPhase = updateSource.getSnapshot().phase
+          if (currentPhase === "downloading" || manualCheckActive) {
+            manualCheckActive = false
+            updateSource.set({ phase: "error" })
+          }
         }
       }
       worker.addEventListener("statechange", onStateChange)
+      cleanups.push(() => worker.removeEventListener("statechange", onStateChange))
     }
     registration.addEventListener("updatefound", onUpdateFound)
     cleanups.push(() => registration.removeEventListener("updatefound", onUpdateFound))
@@ -197,12 +255,28 @@ export function createPwaController({
   const prepareWebUpdate = async (options?: {
     readonly force?: boolean
   }): Promise<ServiceWorkerRegistration | null> => {
+    const force = Boolean(options?.force)
+    if (force) {
+      manualCheckActive = true
+      updateSource.set({ phase: "checking" })
+    }
     try {
       const target = await getRegistration()
-      if (!target || disposed) return null
+      if (!target || disposed) {
+        if (force && !disposed) {
+          manualCheckActive = false
+          updateSource.set({ phase: "error" })
+        }
+        return null
+      }
       watchRegistration(target)
 
-      if (!options?.force) {
+      if (force && target.waiting) {
+        const surfaced = await evaluateRegistration(target, { ignoreDismissed: true })
+        if (surfaced) return target
+      }
+
+      if (!force) {
         const rawLast = await storage.getItem(PWA_LAST_CHECK_KEY).catch(() => null)
         const lastCheck = Number(rawLast || 0)
         if (Date.now() - lastCheck < PWA_UPDATE_CHECK_INTERVAL_MS) {
@@ -211,15 +285,32 @@ export function createPwaController({
       }
       await storage.setItem(PWA_LAST_CHECK_KEY, String(Date.now())).catch(() => {})
       await target.update()
-      await evaluateRegistration(target)
+      const surfaced = await evaluateRegistration(target, { ignoreDismissed: force })
+      if (surfaced || disposed) return target
+
+      if (force) {
+        if (target.installing) {
+          if (updateSource.getSnapshot().phase === "checking") {
+            updateSource.set({ phase: "downloading", version: null, progress: null })
+          }
+        } else {
+          manualCheckActive = false
+          updateSource.set({ phase: "up-to-date" })
+        }
+      }
       return target
     } catch {
+      if (force && !disposed) {
+        manualCheckActive = false
+        updateSource.set({ phase: "error" })
+      }
       return null
     }
   }
 
   const dismissWebUpdate = async (): Promise<void> => {
-    onUpdateAvailable(false)
+    manualCheckActive = false
+    updateSource.set({ phase: "idle" })
     let version: string | null = null
     try {
       const registration = await getRegistration()
@@ -273,7 +364,23 @@ export function createPwaController({
     if (started || disposed || typeof window === "undefined") return
     started = true
 
-    // 1. PWA install prompt capture
+    // 1. Detect post-update boot on Web and notify once per version transition
+    if (!isNative() && currentVersion) {
+      void storage
+        .getItem(PWA_LAST_VERSION_KEY)
+        .catch(() => null)
+        .then(async (previousVersion) => {
+          if (disposed) return
+          if (previousVersion !== currentVersion) {
+            await storage.setItem(PWA_LAST_VERSION_KEY, currentVersion).catch(() => {})
+          }
+          if (!disposed && previousVersion && previousVersion !== currentVersion) {
+            onUpdated?.(currentVersion, previousVersion)
+          }
+        })
+    }
+
+    // 2. PWA install prompt capture
     const standaloneQuery =
       typeof window.matchMedia === "function"
         ? window.matchMedia("(display-mode: standalone)")
@@ -314,8 +421,50 @@ export function createPwaController({
       cleanups.push(() => standaloneQuery.removeEventListener("change", onDisplayModeChange))
     }
 
-    // 2. Service Worker registration & periodic checks on Web
+    // 3. Service Worker registration, install progress & periodic checks on Web
     if (!enableServiceWorker || !isPwaSupported()) return
+
+    const onSwMessage = (event: MessageEvent<unknown>) => {
+      if (disposed) return
+      const data = event.data
+      if (
+        typeof data !== "object" ||
+        data === null ||
+        !("type" in data) ||
+        data.type !== "PWA_INSTALL_PROGRESS"
+      ) {
+        return
+      }
+      const controller = navigator.serviceWorker.controller
+      if (!controller) return
+
+      const rawVersion = "version" in data && typeof data.version === "string" ? data.version : null
+      const loaded = "loaded" in data && typeof data.loaded === "number" ? data.loaded : null
+      const total = "total" in data && typeof data.total === "number" ? data.total : null
+
+      void getActiveBuildVersion(controller).then((activeVersion) => {
+        if (disposed) return
+        if (
+          rawVersion &&
+          activeVersion &&
+          buildTimestamp(rawVersion) <= buildTimestamp(activeVersion)
+        ) {
+          return
+        }
+        if (updateSource.getSnapshot().phase === "ready") return
+        const progress =
+          loaded !== null && total !== null && total > 0
+            ? Math.min(99, Math.max(0, Math.round((loaded / total) * 100)))
+            : null
+        updateSource.set({
+          phase: "downloading",
+          version: parsePwaBuildVersion(rawVersion),
+          progress,
+        })
+      })
+    }
+    navigator.serviceWorker.addEventListener("message", onSwMessage)
+    cleanups.push(() => navigator.serviceWorker.removeEventListener("message", onSwMessage))
 
     const offlineKey = detectStandalone() ? PWA_OFFLINE_READY_STANDALONE_KEY : PWA_OFFLINE_READY_KEY
     navigator.serviceWorker
@@ -356,6 +505,11 @@ export function createPwaController({
       getSnapshot: installSource.getSnapshot,
       subscribe: installSource.subscribe,
     },
+    updateStatus: {
+      getSnapshot: updateSource.getSnapshot,
+      subscribe: updateSource.subscribe,
+    },
+    isSupported: () => enableServiceWorker && isPwaSupported(),
     start,
     async promptInstall() {
       const current = installSource.getSnapshot().deferredPrompt

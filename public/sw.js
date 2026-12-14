@@ -16,13 +16,51 @@ const packVersion = 1;
 // Fetching one file instead of hundreds keeps the CDN's anti-bot challenge out
 // of the precache path, and makes install all-or-nothing: any failure rejects
 // and the worker never activates with a partial shell.
+function broadcastInstallProgress(phase, loaded, total) {
+  self.clients
+    .matchAll({ includeUncontrolled: true, type: "window" })
+    .then((clients) => {
+      for (const client of clients) {
+        client.postMessage({
+          type: "PWA_INSTALL_PROGRESS",
+          version,
+          phase,
+          loaded,
+          total,
+        });
+      }
+    })
+    .catch(() => {});
+}
+
 async function installShell(cache) {
   const response = await fetch(new Request(shellPackUrl, { cache: "reload" }));
   if (!response.ok || !response.body) {
     throw new Error(`Shell pack request failed: ${response.status}`);
   }
+  const contentLength = Number(response.headers.get("content-length") || 0);
+  const total = Number.isFinite(contentLength) && contentLength > 0 ? contentLength : null;
+  let loaded = 0;
+  let lastEmit = 0;
+  broadcastInstallProgress("downloading", 0, total);
+  const progressStream = new TransformStream({
+    transform(chunk, controller) {
+      loaded += chunk.byteLength;
+      const now = Date.now();
+      if (now - lastEmit >= 120) {
+        lastEmit = now;
+        broadcastInstallProgress("downloading", loaded, total);
+      }
+      controller.enqueue(chunk);
+    },
+    flush() {
+      broadcastInstallProgress("unpacking", loaded, total);
+    },
+  });
   const payload = await new Response(
-    response.body.pipeThrough(new DecompressionStream("gzip")),
+    response.body
+      .pipeThrough(progressStream)
+      .pipeThrough(new DecompressionStream("gzip")),
   ).arrayBuffer();
   const view = new DataView(payload);
   if (

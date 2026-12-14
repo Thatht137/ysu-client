@@ -36,14 +36,12 @@ export type UpdaterPreferencesStore = typeof updaterPreferencesStore
 export interface UpdaterRuntimeState {
   readonly updateInfo: UpdateInfo | null
   readonly showDialog: boolean
-  readonly pwaUpdateAvailable: boolean
 }
 
 export const updaterRuntimeStore = defineStore({
   init: (): UpdaterRuntimeState => ({
     updateInfo: null,
     showDialog: false,
-    pwaUpdateAvailable: false,
   }),
   actions: {
     presentUpdate(ctx, updateInfo: UpdateInfo) {
@@ -58,11 +56,6 @@ export const updaterRuntimeStore = defineStore({
     },
     setShowDialog(ctx, showDialog: boolean) {
       ctx.set((prev) => (prev.showDialog === showDialog ? prev : { ...prev, showDialog }))
-    },
-    setPwaUpdateAvailable(ctx, pwaUpdateAvailable: boolean) {
-      ctx.set((prev) =>
-        prev.pwaUpdateAvailable === pwaUpdateAvailable ? prev : { ...prev, pwaUpdateAvailable }
-      )
     },
   },
 })

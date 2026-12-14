@@ -31,9 +31,9 @@ import {
   createPwaController,
   getVersionChannel,
   isNewer,
+  parsePwaBuildVersion,
   updaterPlugin,
   updaterPreferencesStore,
-  updaterRuntimeStore,
   type PluginUpdateService,
 } from "../src/index"
 
@@ -805,37 +805,157 @@ describe("@orahako/ui-updater", () => {
       expect(aboutHtml).toContain("检查更新")
       expect(aboutHtml).toContain("更新通道")
       expect(aboutHtml).toContain("稳定版")
-
-      // Trigger PWA banner state on runtime store and verify banner renders cleanly
-      const rtStore = overlayEntry.store as ReturnType<typeof updaterRuntimeStore.create>
-      rtStore.actions.setPwaUpdateAvailable(true)
-      const overlayHtml = renderToStaticMarkup(
-        <ContributionOutlet entry={overlayEntry} slots={slots} i18n={i18n} />
-      )
-      expect(overlayHtml).toContain("data-pwa-update-banner")
-      expect(overlayHtml).toContain("发现新版本，刷新后生效")
     } finally {
       runtime.dispose()
     }
   })
 
-  it("tracks PWA install state and persists dismissed SW updates in scoped storage", async () => {
+  it("tracks PWA update progress, dismissed state, manual recheck, and post-update notification", async () => {
+    expect(parsePwaBuildVersion("0.15.0-canary.34-da6b6185-1797215013690")).toBe("0.15.0-canary.34")
+    expect(parsePwaBuildVersion("1.2.3-ab12345-1718000000000")).toBe("1.2.3")
+    expect(parsePwaBuildVersion(null)).toBeNull()
+
     const scoped = createScopedStorage("orahako.updater")
-    let bannerVisible = false
-    const pwa = createPwaController({
-      storage: scoped.local,
-      isNative: () => false,
-      enableServiceWorker: false,
-      onUpdateAvailable: (v) => {
-        bannerVisible = v
+    await scoped.local.setItem("pwa-last-seen-version", "0.15.0-canary.33")
+
+    const swListeners = new Map<string, Set<(event: MessageEvent<unknown>) => void>>()
+    const makeWorker = (version: string) =>
+      ({
+        state: "activated",
+        postMessage: vi.fn((msg: { type?: string }, ports?: MessagePort[]) => {
+          if (msg?.type === "GET_VERSION" && ports?.[0]) {
+            ports[0].postMessage({ version })
+          }
+        }),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      }) as unknown as ServiceWorker
+
+    const activeWorker = makeWorker("0.15.0-canary.34-aaaa111-1797215000000")
+    const waitingWorker = makeWorker("0.15.0-canary.35-bbbb222-1797216000000")
+    const registration = {
+      waiting: null as ServiceWorker | null,
+      installing: null as ServiceWorker | null,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      update: vi.fn().mockResolvedValue(undefined),
+    }
+
+    const originalWindow = globalThis.window
+    const originalNavigator = globalThis.navigator
+    Object.defineProperty(globalThis, "window", {
+      configurable: true,
+      value: {
+        isSecureContext: true,
+        location: { origin: "https://orahako.welain.com" },
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      },
+    })
+    Object.defineProperty(globalThis, "navigator", {
+      configurable: true,
+      value: {
+        userAgent: "Mozilla/5.0",
+        serviceWorker: {
+          controller: activeWorker,
+          register: vi.fn().mockResolvedValue(registration),
+          getRegistration: vi.fn().mockResolvedValue(registration),
+          ready: Promise.resolve(registration),
+          addEventListener: vi.fn((type: string, fn: (event: MessageEvent<unknown>) => void) => {
+            if (!swListeners.has(type)) swListeners.set(type, new Set())
+            swListeners.get(type)!.add(fn)
+          }),
+          removeEventListener: vi.fn((type: string, fn: (event: MessageEvent<unknown>) => void) => {
+            swListeners.get(type)?.delete(fn)
+          }),
+        },
       },
     })
 
-    bannerVisible = true
-    await pwa.dismissWebUpdate()
-    expect(bannerVisible).toBe(false)
-    expect(await scoped.local.getItem("pwa-dismissed-update")).toBe("unknown")
-    pwa.dispose()
+    const onUpdated = vi.fn()
+    const pwa = createPwaController({
+      storage: scoped.local,
+      isNative: () => false,
+      currentVersion: "0.15.0-canary.34",
+      enableServiceWorker: true,
+      onUpdated,
+    })
+
+    try {
+      pwa.start()
+      await new Promise((r) => setTimeout(r, 20))
+      expect(onUpdated).toHaveBeenCalledWith("0.15.0-canary.34", "0.15.0-canary.33")
+      expect(await scoped.local.getItem("pwa-last-seen-version")).toBe("0.15.0-canary.34")
+
+      // Simulate download progress from a newer installing worker
+      for (const listener of swListeners.get("message") ?? []) {
+        listener({
+          data: {
+            type: "PWA_INSTALL_PROGRESS",
+            version: "0.15.0-canary.35-bbbb222-1797216000000",
+            phase: "downloading",
+            loaded: 500,
+            total: 1000,
+          },
+        } as MessageEvent<unknown>)
+      }
+      await new Promise((r) => setTimeout(r, 20))
+      expect(pwa.updateStatus.getSnapshot()).toEqual({
+        phase: "downloading",
+        version: "0.15.0-canary.35",
+        progress: 50,
+      })
+
+      // Ignore stale/downgrade progress
+      for (const listener of swListeners.get("message") ?? []) {
+        listener({
+          data: {
+            type: "PWA_INSTALL_PROGRESS",
+            version: "0.15.0-canary.33-0000000-1797214000000",
+            phase: "downloading",
+            loaded: 100,
+            total: 1000,
+          },
+        } as MessageEvent<unknown>)
+      }
+      await new Promise((r) => setTimeout(r, 20))
+      expect(pwa.updateStatus.getSnapshot()).toEqual({
+        phase: "downloading",
+        version: "0.15.0-canary.35",
+        progress: 50,
+      })
+
+      // Waiting worker becomes available -> dismiss -> force check re-surfaces it
+      registration.waiting = waitingWorker
+      await pwa.prepareWebUpdate({ force: true })
+      expect(pwa.updateStatus.getSnapshot()).toEqual({
+        phase: "ready",
+        version: "0.15.0-canary.35",
+      })
+
+      await pwa.dismissWebUpdate()
+      expect(pwa.updateStatus.getSnapshot()).toEqual({ phase: "idle" })
+      expect(await scoped.local.getItem("pwa-dismissed-update")).toBe(
+        "0.15.0-canary.35-bbbb222-1797216000000"
+      )
+
+      // Manual force check ignores dismissed marker and surfaces ready again
+      await pwa.prepareWebUpdate({ force: true })
+      expect(pwa.updateStatus.getSnapshot()).toEqual({
+        phase: "ready",
+        version: "0.15.0-canary.35",
+      })
+    } finally {
+      pwa.dispose()
+      Object.defineProperty(globalThis, "window", {
+        configurable: true,
+        value: originalWindow,
+      })
+      Object.defineProperty(globalThis, "navigator", {
+        configurable: true,
+        value: originalNavigator,
+      })
+    }
   })
 
   it("registers the PWA service worker when enableServiceWorker is explicitly enabled", async () => {
@@ -927,6 +1047,16 @@ describe("@orahako/ui-updater", () => {
       }
 
       expect(register).toHaveBeenCalledWith("/app/sw.js", { updateViaCache: "none" })
+
+      const slots = runtime.context.get("slots") as PluginSlotRegistry
+      const i18n = runtime.context.get("i18n") as PluginI18nRegistry
+      slots.declare({ name: "about.extra", kind: "list" })
+      const aboutEntry = slots.select("about.extra")[0]!
+      const aboutHtml = renderToStaticMarkup(
+        <ContributionOutlet entry={aboutEntry} slots={slots} i18n={i18n} />
+      )
+      expect(aboutHtml).toContain("data-pwa-check-update")
+      expect(aboutHtml).toContain("检查更新")
     } finally {
       runtime.dispose()
       Object.defineProperty(globalThis, "window", {

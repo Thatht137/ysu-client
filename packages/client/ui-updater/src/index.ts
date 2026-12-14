@@ -1,16 +1,20 @@
+import { createElement } from "react"
 import { toast } from "sonner"
 import { definePlugin, PLUGIN_API_VERSION } from "@orahako/sdk"
+import { Progress } from "@orahako/ui-primitives"
 import type { UpdateInfo, UpdateMirror } from "./contract"
 import { UpdaterAboutSection, type UpdaterAboutSectionProps } from "./controls"
 import { updaterDictionary, type UpdaterDictionary } from "./dictionary"
 import { UpdaterOverlay, type UpdaterOverlayProps } from "./overlay"
 import {
   createPwaController,
+  parsePwaBuildVersion,
   PWA_UPDATE_CHECK_INTERVAL_MS,
   type BeforeInstallPromptEvent,
   type PwaController,
   type PwaControllerOptions,
   type PwaInstallState,
+  type PwaUpdateStatus,
 } from "./pwa"
 import {
   ConfiguredUpdateService,
@@ -45,6 +49,7 @@ export {
   getVersionChannel,
   isNewer,
   isUpdateChannel,
+  parsePwaBuildVersion,
   PWA_UPDATE_CHECK_INTERVAL_MS,
   UpdaterAboutSection,
   updaterDictionary,
@@ -56,6 +61,7 @@ export {
   type PwaController,
   type PwaControllerOptions,
   type PwaInstallState,
+  type PwaUpdateStatus,
   type UpdaterAboutSectionProps,
   type UpdaterDictionary,
   type UpdaterOverlayProps,
@@ -83,6 +89,15 @@ export type UpdaterPluginConfig = {
   readonly mirrorableOrigins?: readonly string[]
   readonly basePath?: string
   readonly enableServiceWorker?: boolean
+  readonly releaseTagUrlTemplate?: string
+}
+
+const PWA_UPDATE_TOAST_ID = "orahako-pwa-update"
+
+function resolveReleaseTagUrl(template: string | undefined, version: string): string | null {
+  const trimmed = template?.trim()
+  if (!trimmed || !version.trim()) return null
+  return trimmed.replaceAll("{version}", encodeURIComponent(version.trim()))
 }
 
 export const updaterPlugin = definePlugin<
@@ -128,6 +143,7 @@ export const updaterPlugin = definePlugin<
       },
       basePath: { type: "string" },
       enableServiceWorker: { type: "boolean" },
+      releaseTagUrlTemplate: { type: "string", minLength: 1 },
     },
     additionalProperties: false,
   },
@@ -154,21 +170,144 @@ export const updaterPlugin = definePlugin<
     })
     ctx.set("updater", service)
 
+    let pwaToastVisible = false
+
     const pwa = createPwaController({
       storage: ctx.storage.local,
       isNative: () => ctx.native.isNative,
+      currentVersion: config.currentVersion,
       ...(config.basePath !== undefined ? { basePath: config.basePath } : {}),
       ...(config.enableServiceWorker !== undefined
         ? { enableServiceWorker: config.enableServiceWorker }
         : {}),
-      onUpdateAvailable: (available) => runtimeStore.actions.setPwaUpdateAvailable(available),
       onOfflineReady: () => toast.success(translator("offlineReady")),
+      onUpdated: (version) => {
+        const releaseUrl = resolveReleaseTagUrl(config.releaseTagUrlTemplate, version)
+        toast.success(translator("pwaUpdatedTitle", { version }), {
+          description: translator("pwaUpdatedDesc"),
+          duration: 8000,
+          ...(releaseUrl
+            ? {
+                action: {
+                  label: translator("viewReleaseNotes"),
+                  onClick: () => {
+                    if (typeof window !== "undefined") {
+                      window.open(releaseUrl, "_blank", "noopener,noreferrer")
+                    }
+                  },
+                },
+              }
+            : {}),
+        })
+      },
+    })
+
+    const syncPwaUpdateToast = (status: PwaUpdateStatus): void => {
+      if (status.phase === "idle") {
+        if (pwaToastVisible) {
+          pwaToastVisible = false
+          toast.dismiss(PWA_UPDATE_TOAST_ID)
+        }
+        return
+      }
+      if (status.phase === "checking") {
+        pwaToastVisible = true
+        toast.loading(translator("checking"), {
+          id: PWA_UPDATE_TOAST_ID,
+          description: undefined,
+          duration: Infinity,
+        })
+        return
+      }
+      if (status.phase === "downloading") {
+        pwaToastVisible = true
+        const message =
+          status.version && status.progress !== null
+            ? translator("pwaDownloadingVersionProgress", {
+                version: status.version,
+                percent: status.progress,
+              })
+            : status.version
+              ? translator("pwaDownloadingVersion", { version: status.version })
+              : status.progress !== null
+                ? translator("pwaDownloadingProgress", { percent: status.progress })
+                : translator("pwaDownloading")
+        toast.loading(message, {
+          id: PWA_UPDATE_TOAST_ID,
+          duration: Infinity,
+          classNames: { content: "min-w-0 flex-1" },
+          description:
+            status.progress !== null
+              ? createElement(Progress, {
+                  value: status.progress,
+                  className: "mt-1.5 h-1.5 w-full",
+                })
+              : undefined,
+        })
+        return
+      }
+      if (status.phase === "ready") {
+        pwaToastVisible = true
+        const message = status.version
+          ? translator("pwaReadyVersion", { version: status.version })
+          : translator("pwaReady")
+        toast.info(message, {
+          id: PWA_UPDATE_TOAST_ID,
+          description: undefined,
+          duration: Infinity,
+          action: {
+            label: translator("pwaRestart"),
+            onClick: () => {
+              toast.loading(translator("applying"), {
+                id: PWA_UPDATE_TOAST_ID,
+                description: undefined,
+                duration: Infinity,
+              })
+              void pwa.applyWebUpdate()
+            },
+          },
+          cancel: {
+            label: translator("skip"),
+            onClick: () => {
+              void pwa.dismissWebUpdate()
+            },
+          },
+        })
+        return
+      }
+      if (status.phase === "up-to-date") {
+        pwaToastVisible = true
+        toast.success(translator("upToDate"), {
+          id: PWA_UPDATE_TOAST_ID,
+          description: undefined,
+          duration: 3000,
+        })
+        return
+      }
+      if (status.phase === "error") {
+        pwaToastVisible = true
+        toast.error(translator("pwaUpdateError"), {
+          id: PWA_UPDATE_TOAST_ID,
+          description: undefined,
+          duration: 5000,
+        })
+      }
+    }
+
+    const unsubPwaStatus = pwa.updateStatus.subscribe(() => {
+      if (disposed) return
+      syncPwaUpdateToast(pwa.updateStatus.getSnapshot())
     })
     pwa.start()
 
     let disposed = false
     ctx.effect(() => () => {
       disposed = true
+      unsubPwaStatus()
+      if (pwaToastVisible) {
+        pwaToastVisible = false
+        toast.dismiss(PWA_UPDATE_TOAST_ID)
+      }
       pwa.dispose()
       service.dispose()
       preferencesStore.dispose()
@@ -227,8 +366,6 @@ export const updaterPlugin = definePlugin<
           store: runtimeStore,
           inject: () => ({
             updater: service,
-            applyWebUpdate: () => pwa.applyWebUpdate(),
-            dismissWebUpdate: () => pwa.dismissWebUpdate(),
           }),
         },
         UpdaterOverlay
@@ -250,6 +387,8 @@ export const updaterPlugin = definePlugin<
             isNative: () => ctx.native.isNative,
             onPresentUpdate: (info: UpdateInfo) => runtimeStore.actions.presentUpdate(info),
             promptPwaInstall: () => pwa.promptInstall(),
+            checkWebUpdate: () => pwa.prepareWebUpdate({ force: true }),
+            pwaSupported: pwa.isSupported(),
             hooks: {
               installState: pwa.installState,
             },

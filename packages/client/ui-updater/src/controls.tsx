@@ -66,6 +66,8 @@ export interface UpdaterAboutInject {
   readonly isNative: () => boolean
   readonly onPresentUpdate: (info: UpdateInfo) => void
   readonly promptPwaInstall: () => Promise<unknown>
+  readonly checkWebUpdate?: () => Promise<unknown>
+  readonly pwaSupported?: boolean
   readonly hooks: {
     readonly installState: ObservableSource<PwaInstallState>
   }
@@ -89,6 +91,8 @@ export const UpdaterAboutSection: SlotComponent<UpdaterAboutSectionProps> = (pro
     isNative,
     onPresentUpdate,
     promptPwaInstall,
+    checkWebUpdate,
+    pwaSupported,
     useInstallState,
   } = props
 
@@ -191,6 +195,7 @@ export const UpdaterAboutSection: SlotComponent<UpdaterAboutSectionProps> = (pro
     !native &&
     !installState.installed &&
     (Boolean(installState.deferredPrompt) || installState.isIos)
+  const showWebCheckRow = !native && Boolean(pwaSupported && checkWebUpdate)
 
   const handleInstallPwa = useCallback(async () => {
     if (!installState.deferredPrompt) {
@@ -212,7 +217,7 @@ export const UpdaterAboutSection: SlotComponent<UpdaterAboutSectionProps> = (pro
         ? t("channelCanary")
         : t("channelStable")
 
-  if (!native && !showInstallRow) return null
+  if (!native && !showInstallRow && !showWebCheckRow) return null
 
   return (
     <div data-updater-about="">
@@ -231,6 +236,22 @@ export const UpdaterAboutSection: SlotComponent<UpdaterAboutSectionProps> = (pro
               {t("installApp")}
             </span>
             <span className="text-xs text-muted-foreground">{t("installAppDesc")}</span>
+          </button>
+        )}
+
+        {showWebCheckRow && (
+          <button
+            type="button"
+            data-pwa-check-update=""
+            onClick={() => void checkWebUpdate?.()}
+            className="flex items-center gap-3 px-4 py-3 transition-colors active:bg-muted/60"
+          >
+            <GroupedListIcon>
+              <CircleFadingArrowUp className="size-4" />
+            </GroupedListIcon>
+            <span className="flex-1 text-left text-[15px] font-medium text-foreground">
+              {t("checkUpdate")}
+            </span>
           </button>
         )}
 

@@ -55,6 +55,7 @@ const deployment: CompositionLayer = {
         mirrorableOrigins: ["https://github.com"],
         basePath,
         enableServiceWorker: process.env.NODE_ENV === "production",
+        releaseTagUrlTemplate: `${repoUrl}/releases/tag/v{version}`,
       },
     },
     { id: "orahako.runtime.native-lifecycle", config: { deepLinkScheme } },
