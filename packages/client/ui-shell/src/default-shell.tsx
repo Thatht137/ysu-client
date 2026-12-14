@@ -973,7 +973,7 @@ export const DefaultShell: SlotComponent<DefaultShellProps> = (props) => {
               "group/header fixed inset-x-0 top-0 z-30 flex w-full items-center justify-between gap-3 px-4",
               "transition-[height] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)]",
               useLargeMobileTitle
-                ? "h-[calc(3.75rem+var(--safe-area-inset-top,env(safe-area-inset-top,0px)))]"
+                ? "h-[calc(3.75rem+var(--safe-area-inset-top,env(safe-area-inset-top,0px)))] max-md:data-[scrolled=true]:h-[calc(3rem+var(--safe-area-inset-top,env(safe-area-inset-top,0px)))]"
                 : "h-[calc(3rem+var(--safe-area-inset-top,env(safe-area-inset-top,0px)))]",
               "pt-[var(--safe-area-inset-top,env(safe-area-inset-top,0px))]",
               "md:relative md:inset-auto md:z-auto md:h-auto md:border-b md:border-border md:bg-transparent",

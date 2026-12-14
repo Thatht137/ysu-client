@@ -9,9 +9,7 @@ import android.util.TypedValue
 import android.widget.CheckBox
 import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsCompat
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import me.uwen.orahako.nativebridge.NativeCapability
 import me.uwen.orahako.nativebridge.NativeCapabilityBinding
@@ -23,8 +21,9 @@ import me.uwen.orahako.nativebridge.requiredString
 import me.uwen.orahako.nativebridge.readPackageInfo
 
 /**
- * WebView version advisory and safe-area inset correction.
+ * WebView version advisory and system bar appearance.
  *
+ * Safe-area insets on Android are handled natively by Capacitor's SystemBars plugin.
  * The advisory link and version thresholds are default composition choices;
  * only generic WebView mechanics live here.
  */
@@ -35,7 +34,7 @@ class WebViewCapability(
 
     override val id: String = ID
     override val version: Int = 1
-    override val methods: Set<String> = setOf("check", "initSafeArea", "setSystemBarAppearance")
+    override val methods: Set<String> = setOf("check", "setSystemBarAppearance")
 
     private val faqUrl: String = config.requiredString("faqUrl")
     private val minimumVersion: Int = config.requiredInt("minimumVersion")
@@ -59,7 +58,6 @@ class WebViewCapability(
         ) {
             when (method) {
                 "check" -> check(payload, result)
-                "initSafeArea" -> initSafeArea(result)
                 "setSystemBarAppearance" -> setSystemBarAppearance(payload, result)
             }
         }
@@ -97,40 +95,6 @@ class WebViewCapability(
         val message = buildMessage(version, strings)
         showDialog(context, preferences, strings, message)
         result.resolve(payloadOf(dismissed = false))
-    }
-
-    private fun initSafeArea(result: NativeInvokeResult) {
-        val decorView = host.activity?.window?.decorView
-        val insets = decorView?.let { ViewCompat.getRootWindowInsets(it) }
-
-        if (insets != null) {
-            val systemBars = insets.getInsets(
-                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
-            )
-            val keyboardVisible = insets.isVisible(WindowInsetsCompat.Type.ime())
-            val density = host.context.resources.displayMetrics.density
-
-            val top = (systemBars.top / density).toInt()
-            val right = (systemBars.right / density).toInt()
-            val bottom = if (keyboardVisible) 0 else (systemBars.bottom / density).toInt()
-            val left = (systemBars.left / density).toInt()
-
-            host.runOnUiThread {
-                host.evaluateJavascript(
-                    """
-                    try {
-                      var s = document.documentElement.style;
-                      s.setProperty("--safe-area-inset-top", "${top}px");
-                      s.setProperty("--safe-area-inset-right", "${right}px");
-                      s.setProperty("--safe-area-inset-bottom", "${bottom}px");
-                      s.setProperty("--safe-area-inset-left", "${left}px");
-                    } catch(e) {}
-                    """.trimIndent()
-                )
-            }
-        }
-
-        result.resolve(null)
     }
 
     private fun setSystemBarAppearance(payload: Map<String, Any?>, result: NativeInvokeResult) {

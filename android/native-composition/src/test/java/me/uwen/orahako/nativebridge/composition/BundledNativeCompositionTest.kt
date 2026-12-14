@@ -98,7 +98,7 @@ class BundledNativeCompositionTest {
             registry.describe()[0].methods,
         )
         assertEquals(
-            listOf("check", "initSafeArea", "setSystemBarAppearance"),
+            listOf("check", "setSystemBarAppearance"),
             registry.describe()[1].methods,
         )
         assertEquals("https://example.test/help", registry.describe()[1].config["faqUrl"])

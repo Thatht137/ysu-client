@@ -530,6 +530,41 @@ describe("@orahako/ui-shell unit helpers", () => {
 
     disposeWebView()
     expect(resizeHandler).toBeUndefined()
+
+    // Android Capacitor 9 hosts handle safe-area insets natively and omit initSafeArea.
+    const androidCalls: Array<{ id: string; method: string; payload?: Record<string, unknown> }> =
+      []
+    let androidResizeRegistered = false
+    const disposeAndroidWebView = attachNativeWebViewLifecycle({
+      native: {
+        ...mockNative,
+        capabilities: {
+          ...mockCapabilities,
+          list: () => [
+            { id: "native.webview", version: 1, methods: ["check", "setSystemBarAppearance"] },
+          ],
+          invoke: async <T,>(id: string, method: string, payload?: Record<string, unknown>) => {
+            androidCalls.push({ id, method, ...(payload !== undefined ? { payload } : {}) })
+            return {} as T
+          },
+        },
+      },
+      getLocale: () => "zh",
+      targetWindow: {
+        addEventListener() {
+          androidResizeRegistered = true
+        },
+        removeEventListener() {
+          androidResizeRegistered = false
+        },
+      },
+    })
+
+    expect(androidCalls).toEqual([
+      { id: "native.webview@1", method: "check", payload: { locale: "zh" } },
+    ])
+    expect(androidResizeRegistered).toBe(false)
+    disposeAndroidWebView()
   })
 })
 
@@ -773,6 +808,10 @@ describe("Non-Academic Community Composition Integration (<OrahakoApp />)", () =
     expect(dom.container.toHtml().match(/HEADER_ACTION/g)).toHaveLength(1)
     const shellHeader = dom.container.findByAttr("data-shell-header")
     expect(shellHeader).toBeDefined()
+    expect(shellHeader?.getAttribute("data-mobile-header")).toBe("large")
+    expect(shellHeader?.getAttribute("class")).toContain(
+      "max-md:data-[scrolled=true]:h-[calc(3rem+var(--safe-area-inset-top,env(safe-area-inset-top,0px)))]"
+    )
     expect(shellHeader?.getAttribute("class")).toContain("md:pt-4 md:pb-4")
     expect(shellHeader?.getAttribute("class")).not.toContain("md:pt-0")
     // Profile's `me` nav item sets `sidebar: false` so desktop sidebar doesn't duplicate SidebarProfileFooter.

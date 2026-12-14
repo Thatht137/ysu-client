@@ -211,6 +211,11 @@ export function attachNativeWebViewLifecycle(options: NativeWebViewLifecycleOpti
   }
 
   let disposed = false
+  const webViewCapability = options.native.capabilities
+    .list()
+    .find((entry) => `${entry.id}@${entry.version}` === NATIVE_WEBVIEW_CAPABILITY)
+  const supportsInitSafeArea = webViewCapability?.methods.includes("initSafeArea") ?? false
+
   const invokeWebView = (method: string, payload?: Record<string, unknown>): void => {
     if (disposed || !options.native.isNative) return
     if (!options.native.capabilities.has(NATIVE_WEBVIEW_CAPABILITY)) return
@@ -219,12 +224,20 @@ export function attachNativeWebViewLifecycle(options: NativeWebViewLifecycleOpti
       .catch(() => {})
   }
 
+  if (supportsInitSafeArea) {
+    invokeWebView("initSafeArea")
+  }
+  invokeWebView("check", { locale: options.getLocale() })
+
+  if (!supportsInitSafeArea) {
+    return () => {
+      disposed = true
+    }
+  }
+
   const handleResize = (): void => {
     invokeWebView("initSafeArea")
   }
-
-  invokeWebView("initSafeArea")
-  invokeWebView("check", { locale: options.getLocale() })
 
   const win =
     options.targetWindow ??
