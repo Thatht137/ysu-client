@@ -276,3 +276,9 @@
   [data-overview-fallback] {
   display: none;
 }
+
+/* Prevent page-level pinch-to-zoom inside native WebView shells while keeping local canvas zoom intact. */
+html[data-native-host="true"],
+html[data-native-host="true"] body {
+  touch-action: pan-x pan-y;
+}

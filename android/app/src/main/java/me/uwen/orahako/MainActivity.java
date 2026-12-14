@@ -3,7 +3,6 @@ package me.uwen.orahako;
 import android.net.Uri;
 import android.os.Bundle;
 import android.util.Log;
-import android.webkit.WebSettings;
 import android.webkit.WebView;
 
 import androidx.activity.EdgeToEdge;
@@ -41,10 +40,6 @@ public class MainActivity extends BridgeActivity {
             if (webView != null) {
                 webView.setVerticalScrollBarEnabled(false);
                 webView.setHorizontalScrollBarEnabled(false);
-                WebSettings settings = webView.getSettings();
-                settings.setSupportZoom(false);
-                settings.setBuiltInZoomControls(false);
-                settings.setDisplayZoomControls(false);
             }
         }
     }

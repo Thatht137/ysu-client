@@ -49,6 +49,11 @@ export const viewport: Viewport = {
 const PROMISE_WITH_RESOLVERS_POLYFILL =
   'if(typeof Promise.withResolvers!=="function"){Object.defineProperty(Promise,"withResolvers",{configurable:true,writable:true,value:function withResolvers(){var resolve,reject,promise=new this(function(res,rej){resolve=res;reject=rej});return{promise:promise,resolve:resolve,reject:reject}}})}'
 
+// Disable page-level pinch-to-zoom only inside native shells (Android/HarmonyOS WebView),
+// preserving native browser pinch-zoom on Web / PWA / touchscreen laptops (e.g. Surface Pro).
+const NATIVE_VIEWPORT_LOCK =
+  'if(globalThis.__ORAHAKO_NATIVE_HOST__){document.documentElement.dataset.nativeHost="true";var lockViewport=function(){var vp=document.querySelector(\'meta[name="viewport"]\');if(!vp)return false;var c=vp.getAttribute("content")||"";if(!/user-scalable/i.test(c)){vp.setAttribute("content",(c?c+", ":"")+"maximum-scale=1, user-scalable=no")}return true};if(!lockViewport()){document.addEventListener("DOMContentLoaded",lockViewport,{once:true})}}'
+
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -62,6 +67,7 @@ export default function RootLayout({
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: PROMISE_WITH_RESOLVERS_POLYFILL }} />
+        <script dangerouslySetInnerHTML={{ __html: NATIVE_VIEWPORT_LOCK }} />
       </head>
       <body>{children}</body>
     </html>
