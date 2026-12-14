@@ -1,7 +1,6 @@
 import type { AppPlugin } from "@capacitor/app"
 import type { CapacitorGlobal, HttpOptions } from "@capacitor/core"
 import type { DevicePlugin } from "@capacitor/device"
-import type { Directory, FilesystemPlugin } from "@capacitor/filesystem"
 import type {
   NativeBridgeListenerHandle,
   NativeCapabilityEvent,
@@ -14,7 +13,6 @@ import type {
 const DEFAULT_TIMEOUT_MS = 30_000
 const DEFAULT_ACCEPT = "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8"
 const DEFAULT_ACCEPT_LANGUAGE = "zh-CN,zh;q=0.9,en;q=0.8"
-const FILESYSTEM_DATA_DIRECTORY = "DATA" as Directory
 
 interface CapacitorHttpResponse {
   readonly data: unknown
@@ -36,7 +34,6 @@ interface CapacitorHostGlobal extends CapacitorGlobal {
     readonly OrahakoNative?: CapacitorNativeCompanion
     readonly App?: AppPlugin
     readonly Device?: DevicePlugin
-    readonly Filesystem?: FilesystemPlugin
     readonly CapacitorHttp?: CapacitorHttpBridge
     readonly CapacitorCookies?: CapacitorCookiesBridge
   }
@@ -76,10 +73,6 @@ function getApp(): AppPlugin {
 
 function getDevice(): DevicePlugin {
   return getPlugin<DevicePlugin>("Device")
-}
-
-function getFilesystem(): FilesystemPlugin {
-  return getPlugin<FilesystemPlugin>("Filesystem")
 }
 
 function defaultUserAgent(): string {
@@ -282,26 +275,6 @@ export function createCapacitorHostBridge(): NativeHostBridge {
           sdkApiVersion: info.androidSDKVersion,
           ...(webEngineVersion ? { webEngine: `WebView ${webEngineVersion}` } : {}),
         }
-      },
-    },
-    mediaFs: {
-      async writeBase64(path, base64Data) {
-        await getFilesystem().writeFile({
-          path,
-          data: base64Data,
-          directory: FILESYSTEM_DATA_DIRECTORY,
-          recursive: true,
-        })
-      },
-      async deleteFile(path) {
-        await getFilesystem().deleteFile({ path, directory: FILESYSTEM_DATA_DIRECTORY })
-      },
-      async getFileUrl(path) {
-        const { uri } = await getFilesystem().getUri({
-          path,
-          directory: FILESYSTEM_DATA_DIRECTORY,
-        })
-        return `${getCapacitor().convertFileSrc(uri)}?t=${Date.now()}`
       },
     },
   }

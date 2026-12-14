@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest"
 import {
+  createMemoryBlobStorage,
   createObservableSource,
   createTranslator,
   defineDictionary,
@@ -32,6 +33,7 @@ function createMemoryStorage(): {
     service: {
       local: makeBackend(localMap),
       secure: makeBackend(secureMap),
+      blobs: createMemoryBlobStorage(),
     },
     localMap,
     secureMap,
@@ -190,7 +192,11 @@ describe("defineStore", () => {
       setItem,
       async removeItem() {},
     })
-    const service: PluginStorageService = { local: createBackend(), secure: createBackend() }
+    const service: PluginStorageService = {
+      local: createBackend(),
+      secure: createBackend(),
+      blobs: createMemoryBlobStorage(),
+    }
 
     const instance = drainStore.create(service)
     await vi.waitFor(() => expect(instance.hydrated.getSnapshot()).toBe(true))

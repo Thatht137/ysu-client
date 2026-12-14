@@ -632,6 +632,11 @@ export class PluginHost {
       // blob URLs; running cleanup must not observe a revoked entry module.
       await this.runtime.unregisterAndWait(id)
     }
+    const storage = this.runtime.context.get("storage") as
+      { clearPluginBlobs?: (id: string) => Promise<void> } | undefined
+    if (typeof storage?.clearPluginBlobs === "function") {
+      await storage.clearPluginBlobs(id)
+    }
     this.external.get(id)?.dispose()
     this.external.delete(id)
 

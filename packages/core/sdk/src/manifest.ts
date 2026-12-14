@@ -1,6 +1,7 @@
 import semver from "semver"
 
 export const PLUGIN_API_VERSION = 1
+export const MAX_PLUGIN_BLOB_QUOTA_MB = 512
 
 export const PLATFORM_MODULES = [
   "react",
@@ -30,6 +31,7 @@ export const MANIFEST_RELEASE_METADATA_FIELDS = [
   "nativeCapabilities",
   "hosts",
   "customHosts",
+  "blobQuotaMB",
   "inject",
   "provides",
   "requires",
@@ -57,6 +59,8 @@ export interface PluginReleaseMetadata {
    * Informational metadata surfaced during installation; not a network sandbox.
    */
   customHosts?: boolean
+  /** Maximum binary blob storage available to this plugin, in MiB. */
+  blobQuotaMB?: number
   /** Root services required by this plugin. */
   inject?: string[]
   /** Root services supplied by this plugin. */
@@ -263,6 +267,15 @@ export function validatePluginManifest(input: unknown): PluginManifest {
   if (input.customHosts !== undefined && typeof input.customHosts !== "boolean") {
     issues.push("customHosts must be a boolean")
   }
+  if (
+    input.blobQuotaMB !== undefined &&
+    (typeof input.blobQuotaMB !== "number" ||
+      !Number.isInteger(input.blobQuotaMB) ||
+      input.blobQuotaMB < 1 ||
+      input.blobQuotaMB > MAX_PLUGIN_BLOB_QUOTA_MB)
+  ) {
+    issues.push(`blobQuotaMB must be an integer between 1 and ${MAX_PLUGIN_BLOB_QUOTA_MB}`)
+  }
   if (input.configSchema !== undefined && !isPlainRecord(input.configSchema)) {
     issues.push("configSchema must be a JSON Schema object")
   }
@@ -311,6 +324,7 @@ export function validatePluginManifest(input: unknown): PluginManifest {
       : {}),
     ...(isDeclaredHostArray(input.hosts) ? { hosts: [...input.hosts] } : {}),
     ...(typeof input.customHosts === "boolean" ? { customHosts: input.customHosts } : {}),
+    ...(typeof input.blobQuotaMB === "number" ? { blobQuotaMB: input.blobQuotaMB } : {}),
     ...(typeof input.required === "boolean" ? { required: input.required } : {}),
     ...(typeof input.providerIndependent === "boolean"
       ? { providerIndependent: input.providerIndependent }
@@ -336,6 +350,7 @@ export function pickPluginReleaseMetadata(
     ...(source.nativeCapabilities ? { nativeCapabilities: [...source.nativeCapabilities] } : {}),
     ...(source.hosts ? { hosts: [...source.hosts] } : {}),
     ...(typeof source.customHosts === "boolean" ? { customHosts: source.customHosts } : {}),
+    ...(typeof source.blobQuotaMB === "number" ? { blobQuotaMB: source.blobQuotaMB } : {}),
     ...(source.inject ? { inject: [...source.inject] } : {}),
     ...(source.provides ? { provides: [...source.provides] } : {}),
     ...(source.requires ? { requires: { ...source.requires } } : {}),

@@ -291,6 +291,7 @@ const scheduleManifest: PluginManifest = {
   kind: "feature",
   entry: "index.js",
   description: "开放式日程引擎、个人日程与课表编辑、多源聚合、上课提醒与桌面小组件",
+  blobQuotaMB: 16,
   provides: ["schedule"],
   nativeCapabilities: [
     NOTIFICATIONS_CORE_CAPABILITY,
@@ -344,7 +345,7 @@ export const schedulePlugin = definePlugin({
     ctx.set("schedule", registry)
 
     const settingsStore = scheduleSettingsStore.create(storage)
-    const assistantMedia = new AssistantMediaController(storage.mediaFs)
+    const assistantMedia = new AssistantMediaController(storage.blobs)
     let lastAssistantImage = settingsStore.source.getSnapshot().widgetAssistantImage
     const unsubscribeAssistantMedia = settingsStore.source.subscribe(() => {
       const nextImage = settingsStore.source.getSnapshot().widgetAssistantImage

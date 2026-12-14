@@ -125,6 +125,7 @@ export const manifest: PluginManifest = {
   kind: "shell",
   entry: "index.js",
   required: true,
+  blobQuotaMB: 32,
   inject: [
     "ui",
     "slots",
@@ -179,14 +180,10 @@ export const uiShellPlugin = definePlugin<
     const appNameEn = config.appNameEn ?? "Orahako"
 
     const store = appearanceStore.create(ctx.storage)
-    const media = new BackgroundMediaController({
-      isNative: () => ctx.native.isNative,
-      ...(ctx.storage.mediaFs ? { nativeFs: ctx.storage.mediaFs } : {}),
-    })
+    const media = new BackgroundMediaController({ blobs: ctx.storage.blobs })
     const pullRefreshMedia = new BackgroundMediaController({
-      isNative: () => ctx.native.isNative,
+      blobs: ctx.storage.blobs,
       fileKey: "pull-refresh-indicator",
-      ...(ctx.storage.mediaFs ? { nativeFs: ctx.storage.mediaFs } : {}),
     })
 
     const syncPullRefreshAppearance = (): void => {
@@ -521,7 +518,7 @@ export const uiShellPlugin = definePlugin<
           hooks: {
             backgroundUrl: media.urlSource,
           },
-          saveBackgroundDataUrl: (dataUrl: string) => media.save(dataUrl),
+          saveBackgroundDataUrl: (dataUrl: string) => media.saveDataUrl(dataUrl),
           removeBackground: () => media.remove(),
         }),
       },
@@ -542,7 +539,7 @@ export const uiShellPlugin = definePlugin<
           hooks: {
             pullRefreshUrl: pullRefreshMedia.urlSource,
           },
-          savePullRefreshDataUrl: (dataUrl: string) => pullRefreshMedia.save(dataUrl),
+          savePullRefreshDataUrl: (dataUrl: string) => pullRefreshMedia.saveDataUrl(dataUrl),
           removePullRefreshImage: () => pullRefreshMedia.remove(),
         }),
       },

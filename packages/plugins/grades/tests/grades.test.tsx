@@ -54,6 +54,7 @@ import {
 import { NamespacedStorageService } from "@orahako/runtime-storage"
 import { uiRegistryPlugin } from "@orahako/runtime-ui"
 import {
+  createMemoryBlobStorage,
   definePlugin,
   PLUGIN_API_VERSION,
   validatePluginManifest,
@@ -573,7 +574,11 @@ describe("@orahako/plugin-grades export discipline, gacha store & runtime integr
 
   it("maintains per-username gacha revealed keys in gradeGachaStore without cross-account leakage", async () => {
     const localBackend = createMemoryStorage()
-    const storage = { local: localBackend, secure: createMemoryStorage() }
+    const storage = {
+      local: localBackend,
+      secure: createMemoryStorage(),
+      blobs: createMemoryBlobStorage(),
+    }
     const gacha = gradeGachaStore.create(storage)
     await vi.waitFor(() => expect(gacha.hydrated.getSnapshot()).toBe(true))
 

@@ -13,7 +13,6 @@ import type {
 const DEFAULT_TIMEOUT_MS = 30_000
 const DEFAULT_ACCEPT = "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8"
 const DEFAULT_ACCEPT_LANGUAGE = "zh-CN,zh;q=0.9,en;q=0.8"
-const MEDIA_URL_PREFIX = "https://localhost/__orahako_media__/"
 const MAX_PENDING_CALLS = 256
 const NATIVE_CALL_TIMEOUT_MS = 120_000
 const BRIDGE_TOKEN_PLACEHOLDER = ["__ORAHAKO_HARMONY", "BRIDGE_TOKEN__"].join("_")
@@ -404,24 +403,6 @@ export function createHarmonyHostBridge(): NativeHostBridge {
     },
     device: {
       getInfo: async () => parseJson<NativeHostDeviceInfo>(await invokeRaw("getDeviceInfo")),
-    },
-    mediaFs: {
-      async writeBase64(path, base64Data) {
-        await invokeRaw(
-          "mediaFsCall",
-          JSON.stringify({ action: "write", payload: { path, base64Data } })
-        )
-      },
-      async deleteFile(path) {
-        await invokeRaw("mediaFsCall", JSON.stringify({ action: "remove", payload: { path } }))
-      },
-      async getFileUrl(path) {
-        const result = parseJson<{ uri: string }>(
-          await invokeRaw("mediaFsCall", JSON.stringify({ action: "getUri", payload: { path } }))
-        )
-        if (result.uri.startsWith(MEDIA_URL_PREFIX)) return result.uri
-        return `${MEDIA_URL_PREFIX}${path}?t=${Date.now()}`
-      },
     },
   }
 }

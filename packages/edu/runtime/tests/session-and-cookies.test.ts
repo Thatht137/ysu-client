@@ -3,6 +3,7 @@ import type { SessionSnapshot } from "@orahako/academic-sdk"
 import { PluginRuntime } from "@orahako/kernel"
 import {
   Context,
+  createMemoryBlobStorage,
   createObservableSource,
   installCookies,
   type HttpRequest,
@@ -41,6 +42,7 @@ function createMemoryStorage(): {
     service: {
       local: wrap(localMap),
       secure: wrap(secureMap),
+      blobs: createMemoryBlobStorage(),
     },
     localMap,
     secureMap,
@@ -206,6 +208,7 @@ describe("ScopedSessionService & sessionRuntimePlugin", () => {
           secureMap.delete(key)
         },
       },
+      blobs: createMemoryBlobStorage(),
     }
 
     const service = new ScopedSessionService({
@@ -246,6 +249,7 @@ describe("ScopedSessionService & sessionRuntimePlugin", () => {
         setItem: async () => {},
         removeItem: async () => {},
       },
+      blobs: createMemoryBlobStorage(),
     }
     const { http } = createFakeHttp(() => makeHttpResponse(200, "https://example.edu"))
     const service = new ScopedSessionService({ ctx: new Context(), storage, http })

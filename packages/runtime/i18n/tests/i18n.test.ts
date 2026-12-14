@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { PluginRuntime } from "@orahako/kernel"
 import {
+  createMemoryBlobStorage,
   defineDictionary,
   definePlugin,
   PLUGIN_API_VERSION,
@@ -47,7 +48,7 @@ function createMemoryStorageMap() {
   const service: ScopedPluginService<PluginStorageService> = {
     [PLUGIN_SERVICE_SCOPE](_ctx, manifest) {
       const ns = createNamespace(manifest.id)
-      return { local: ns, secure: ns }
+      return { local: ns, secure: ns, blobs: createMemoryBlobStorage() }
     },
   }
 

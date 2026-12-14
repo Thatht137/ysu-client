@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { PluginHost } from "@orahako/kernel"
 import {
+  createMemoryBlobStorage,
   createObservableSource,
   definePlugin,
   PLUGIN_API_VERSION,
@@ -426,6 +427,7 @@ describe("@orahako/ui-profile", () => {
     expect(validated.kind).toBe("feature")
     expect(validated.providerIndependent).toBe(true)
     expect(validated.required).toBe(true)
+    expect(validated.blobQuotaMB).toBe(16)
     expect(validated.provides).toEqual(["profile"])
     expect(validated.inject).toEqual([
       "ui",
@@ -442,11 +444,11 @@ describe("@orahako/ui-profile", () => {
     expect(store.source.getSnapshot().displayName).toBe("Alice")
     store.dispose()
 
-    const media = new AvatarMediaController({ isNative: () => false })
+    const media = new AvatarMediaController({ blobs: createMemoryBlobStorage() })
     const sampleDataUrl =
       "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
-    const token = await media.save(sampleDataUrl)
-    expect(token).toBe("avatar-image.jpg")
+    const token = await media.saveDataUrl(sampleDataUrl)
+    expect(token).toBeTruthy()
     expect(media.urlSource.getSnapshot()).toBeTruthy()
 
     await media.remove()

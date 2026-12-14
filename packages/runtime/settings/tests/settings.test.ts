@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest"
 import { PluginRuntime } from "@orahako/kernel"
 import {
+  createMemoryBlobStorage,
   definePlugin,
   defineStore,
   PLUGIN_API_VERSION,
@@ -189,7 +190,7 @@ describe("@orahako/runtime-settings", () => {
             persisted.delete(`${manifest.id}:${k}`)
           },
         }
-        return { local: kv, secure: kv }
+        return { local: kv, secure: kv, blobs: createMemoryBlobStorage() }
       },
     }
 

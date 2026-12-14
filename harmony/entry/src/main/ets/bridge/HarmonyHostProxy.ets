@@ -1,14 +1,9 @@
 import { bundleManager, common } from '@kit.AbilityKit'
 import { deviceInfo } from '@kit.BasicServicesKit'
-import { fileIo } from '@kit.CoreFileKit'
-import { util } from '@kit.ArkTS'
 import { webview } from '@kit.ArkWeb'
 import { CapabilityRegistry } from './CapabilityRegistry'
-import { writeBytes } from './capabilities/NativeCapability'
 import { HttpHandler } from './HttpHandler'
 import { NativeState } from './NativeState'
-
-const base64 = new util.Base64Helper()
 
 class AppInfoResult {
   readonly name: string
@@ -63,27 +58,6 @@ class LaunchUrlResult {
   constructor(url?: string) {
     this.url = url
   }
-}
-
-class MediaReadResult {
-  readonly data: string
-
-  constructor(data: string) {
-    this.data = data
-  }
-}
-
-class MediaUriResult {
-  readonly uri: string
-
-  constructor(uri: string) {
-    this.uri = uri
-  }
-}
-
-interface MediaPayload {
-  path?: string
-  base64Data?: string
 }
 
 export class HarmonyHostProxy {
@@ -160,12 +134,6 @@ export class HarmonyHostProxy {
     if (method === 'exitApp') {
       await this.exitApp()
       return '{}'
-    }
-    if (method === 'mediaFsCall') {
-      const args = JSON.parse(payloadJson) as Record<string, Object>
-      const action = typeof args['action'] === 'string' ? (args['action'] as string) : ''
-      const mediaPayload = args['payload'] ? JSON.stringify(args['payload']) : '{}'
-      return this.mediaFsCall(action, mediaPayload)
     }
     throw new Error(`Unknown Harmony host proxy method: ${method}`)
   }
@@ -261,51 +229,4 @@ export class HarmonyHostProxy {
     }
   }
 
-  async mediaFsCall(action: string, payloadJson: string): Promise<string> {
-    const payload = JSON.parse(payloadJson) as MediaPayload
-    const relativePath = this.validatePath(payload.path ?? '')
-    const root = `${this.context.filesDir}/orahako_media`
-    const path = `${root}/${relativePath}`
-    try {
-      if (action === 'write') {
-        const separator = relativePath.lastIndexOf('/')
-        if (separator >= 0) fileIo.mkdirSync(`${root}/${relativePath.substring(0, separator)}`, true)
-        writeBytes(path, base64.decodeSync(payload.base64Data ?? ''))
-        return '{}'
-      }
-      if (action === 'read') {
-        const file = fileIo.openSync(path, fileIo.OpenMode.READ_ONLY)
-        try {
-          const size = fileIo.statSync(file.fd).size
-          const buffer = new ArrayBuffer(size)
-          fileIo.readSync(file.fd, buffer)
-          return JSON.stringify(new MediaReadResult(base64.encodeToStringSync(new Uint8Array(buffer))))
-        } finally {
-          try {
-            fileIo.closeSync(file)
-          } catch {
-            // Preserve the read result.
-          }
-        }
-      }
-      if (action === 'remove') {
-        fileIo.unlinkSync(path)
-        return '{}'
-      }
-      if (action === 'getUri') {
-        const encodedPath = relativePath.split('/').map((segment) => encodeURIComponent(segment)).join('/')
-        return JSON.stringify(new MediaUriResult(`https://localhost/__orahako_media__/${encodedPath}?t=${Date.now()}`))
-      }
-      throw new Error(`Unsupported media filesystem action: ${action}`)
-    } catch (error) {
-      throw new Error(String(error))
-    }
-  }
-
-  private validatePath(path: string): string {
-    if (path.length === 0 || path.startsWith('/') || path.split('/').includes('..')) {
-      throw new Error('Media path must be a safe relative path')
-    }
-    return path
-  }
 }

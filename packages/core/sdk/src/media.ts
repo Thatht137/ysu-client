@@ -1,57 +1,113 @@
 import { createObservableSource, type ObservableSource } from "./observable"
+import type {
+  PluginBlobMeta,
+  PluginBlobPutOptions,
+  PluginBlobStorage,
+  PluginBlobUsage,
+} from "./services"
 
-const STORE_NAME = "files"
 const RENDERABLE_URL_RE = /^(https?:|blob:|data:|capacitor:|file:)/i
 
 export function isRenderableMediaUrl(value: string): boolean {
   return RENDERABLE_URL_RE.test(value)
 }
 
-export interface LocalMediaNativeFs {
-  writeBase64(path: string, base64Data: string): Promise<void>
-  deleteFile(path: string): Promise<void>
-  getFileUrl(path: string): Promise<string | null>
+interface MemoryBlobRecord {
+  readonly blob: Blob
+  readonly meta: PluginBlobMeta
+}
+
+function normalizeBlob(
+  data: Blob | ArrayBuffer | Uint8Array,
+  options?: PluginBlobPutOptions
+): Blob {
+  const type = options?.type ?? (data instanceof Blob ? data.type : "")
+  if (data instanceof Blob && type === data.type) return data
+  return new Blob([data as BlobPart], { type })
+}
+
+/** In-memory blob storage with the same quota and overwrite semantics as scoped host storage. */
+export function createMemoryBlobStorage(
+  options: { readonly quotaBytes?: number; readonly pluginId?: string } = {}
+): PluginBlobStorage {
+  const quotaBytes = options.quotaBytes ?? Number.POSITIVE_INFINITY
+  const pluginId = options.pluginId
+  const records = new Map<string, MemoryBlobRecord>()
+  let usedBytes = 0
+
+  const assertKey = (key: string): void => {
+    if (!key.trim()) throw new Error("Blob key must be a non-empty string")
+  }
+
+  return {
+    async put(key, data, putOptions) {
+      assertKey(key)
+      const blob = normalizeBlob(data, putOptions)
+      const previous = records.get(key)
+      const nextUsedBytes = usedBytes - (previous?.blob.size ?? 0) + blob.size
+      if (nextUsedBytes > quotaBytes) {
+        const owner = pluginId ? ` for plugin "${pluginId}"` : ""
+        throw new Error(`Blob quota exceeded${owner}: ${nextUsedBytes} > ${quotaBytes} bytes`)
+      }
+      const meta: PluginBlobMeta = {
+        key,
+        size: blob.size,
+        type: blob.type,
+        updatedAt: Date.now(),
+        ...(putOptions?.custom ? { custom: { ...putOptions.custom } } : {}),
+      }
+      records.set(key, { blob, meta })
+      usedBytes = nextUsedBytes
+      return meta
+    },
+    async get(key) {
+      assertKey(key)
+      return records.get(key)?.blob ?? null
+    },
+    async stat(key) {
+      assertKey(key)
+      return records.get(key)?.meta ?? null
+    },
+    async delete(key) {
+      assertKey(key)
+      const previous = records.get(key)
+      if (!previous) return
+      records.delete(key)
+      usedBytes -= previous.blob.size
+    },
+    async list(prefix = "") {
+      return [...records.values()]
+        .filter((record) => record.meta.key.startsWith(prefix))
+        .sort((left, right) => left.meta.key.localeCompare(right.meta.key))
+        .map((record) => record.meta)
+    },
+    async clear() {
+      records.clear()
+      usedBytes = 0
+    },
+    async usage(): Promise<PluginBlobUsage> {
+      return { usedBytes, quotaBytes, count: records.size }
+    },
+  }
 }
 
 export interface LocalMediaControllerOptions {
-  readonly dbName: string
+  readonly blobs: PluginBlobStorage
   readonly fileKey: string
-  readonly isNative: () => boolean
-  readonly nativeFs?: LocalMediaNativeFs
-}
-
-function resolveStorageKey(baseKey: string, dataUrl?: string): string {
-  if (!dataUrl || /\.[a-z0-9]+$/i.test(baseKey)) return baseKey
-  const mimeMatch = /^data:image\/([a-z0-9.+-]+)/i.exec(dataUrl)
-  const subtype = mimeMatch?.[1]?.toLowerCase()
-  const ext =
-    subtype === "webp"
-      ? "webp"
-      : subtype === "gif"
-        ? "gif"
-        : subtype === "png"
-          ? "png"
-          : subtype === "svg+xml"
-            ? "svg"
-            : "jpg"
-  return `${baseKey}.${ext}`
 }
 
 function decodeDataUrlToBlob(dataUrl: string): Blob {
   const commaIndex = dataUrl.indexOf(",")
-  if (commaIndex < 0) {
-    throw new Error("Invalid data URL")
-  }
+  if (commaIndex < 0) throw new Error("Invalid data URL")
   const meta = dataUrl.slice(0, commaIndex)
   const payload = dataUrl.slice(commaIndex + 1)
-  const mimeMatch = /^data:([^;]+)/i.exec(meta)
-  const mimeType = mimeMatch?.[1] ?? "image/jpeg"
+  const mimeType = /^data:([^;]+)/i.exec(meta)?.[1] ?? "image/jpeg"
 
   if (meta.includes(";base64")) {
     const binary = atob(payload)
     const bytes = new Uint8Array(binary.length)
-    for (let i = 0; i < binary.length; i += 1) {
-      bytes[i] = binary.charCodeAt(i)
+    for (let index = 0; index < binary.length; index += 1) {
+      bytes[index] = binary.charCodeAt(index)
     }
     return new Blob([bytes], { type: mimeType })
   }
@@ -64,54 +120,28 @@ async function encodeBlobToDataUrl(blob: Blob): Promise<string> {
   const chunkSize = 0x8000
   for (let offset = 0; offset < bytes.length; offset += chunkSize) {
     const slice = bytes.subarray(offset, offset + chunkSize)
-    for (let i = 0; i < slice.length; i += 1) {
-      binary += String.fromCharCode(slice[i]!)
+    for (let index = 0; index < slice.length; index += 1) {
+      binary += String.fromCharCode(slice[index]!)
     }
   }
-  const mime = blob.type || "image/jpeg"
-  return `data:${mime};base64,${btoa(binary)}`
+  return `data:${blob.type || "application/octet-stream"};base64,${btoa(binary)}`
 }
 
-function openMediaDatabase(dbName: string): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.open(dbName, 1)
-    request.onupgradeneeded = () => {
-      const db = request.result
-      if (!db.objectStoreNames.contains(STORE_NAME)) {
-        db.createObjectStore(STORE_NAME, { keyPath: "key" })
-      }
-    }
-    request.onsuccess = () => resolve(request.result)
-    request.onerror = () => reject(request.error)
-  })
-}
-
-/**
- * Shared local binary media store backed by the host native filesystem adapter
- * in native apps, IndexedDB on Web, and an in-memory map when neither is present.
- * Manages ObjectURL lifecycles safely across concurrent reloads and disposal.
- */
+/** Presents one manifest-scoped blob as a renderable URL with safe ObjectURL lifecycles. */
 export class LocalMediaController {
   readonly urlSource: ObservableSource<string | null>
   private readonly internalSource = createObservableSource<string | null>(null)
-  private readonly memoryFallback = new Map<
-    string,
-    { readonly blob: Blob; readonly dataUrl: string }
-  >()
-  private readonly dbName: string
+  private readonly blobs: PluginBlobStorage
   private readonly fileKey: string
-  private readonly isNative: () => boolean
-  private readonly nativeFs: LocalMediaNativeFs | undefined
   private activeObjectUrl: string | null = null
   private syncedToken: string | null = null
   private generation = 0
+  private saveCounter = 0
   private disposed = false
 
   constructor(options: LocalMediaControllerOptions) {
-    this.dbName = options.dbName
+    this.blobs = options.blobs
     this.fileKey = options.fileKey
-    this.isNative = options.isNative
-    this.nativeFs = options.nativeFs
     this.urlSource = {
       getSnapshot: this.internalSource.getSnapshot,
       subscribe: this.internalSource.subscribe,
@@ -119,71 +149,32 @@ export class LocalMediaController {
   }
 
   async saveBlob(blob: Blob): Promise<string> {
-    const dataUrl = await encodeBlobToDataUrl(blob)
-    return this.save(dataUrl)
+    const meta = await this.blobs.put(this.fileKey, blob)
+    let token = String(meta.updatedAt)
+    if (token === this.syncedToken) token = `${token}:${++this.saveCounter}`
+    this.syncedToken = token
+    const generation = ++this.generation
+    await this.updateBlobUrl(blob, generation)
+    return token
   }
 
-  async save(dataUrl: string): Promise<string> {
-    const targetKey = resolveStorageKey(this.fileKey, dataUrl)
-    const previousKey =
-      this.syncedToken && !isRenderableMediaUrl(this.syncedToken) ? this.syncedToken : null
-    if (previousKey && previousKey !== targetKey) {
-      await this.deleteStoredKey(previousKey)
-    }
-
-    if (this.isNative() && this.nativeFs) {
-      const base64 = dataUrl.split(",")[1]
-      if (!base64) throw new Error("Invalid media image data")
-      await this.nativeFs.writeBase64(targetKey, base64)
-      await this.syncToken(targetKey, { force: true })
-      return targetKey
-    }
-
-    const blob = decodeDataUrlToBlob(dataUrl)
-
-    if (typeof indexedDB !== "undefined") {
-      const db = await openMediaDatabase(this.dbName)
-      try {
-        await new Promise<void>((resolve, reject) => {
-          const tx = db.transaction(STORE_NAME, "readwrite")
-          tx.objectStore(STORE_NAME).put({ key: targetKey, blob, ts: Date.now() })
-          tx.oncomplete = () => resolve()
-          tx.onerror = () => reject(tx.error)
-        })
-      } finally {
-        db.close()
-      }
-    } else {
-      this.memoryFallback.set(targetKey, { blob, dataUrl })
-    }
-
-    await this.syncToken(targetKey, { force: true })
-    return targetKey
+  async saveDataUrl(dataUrl: string): Promise<string> {
+    return this.saveBlob(decodeDataUrlToBlob(dataUrl))
   }
 
   async remove(): Promise<void> {
-    const keyToDelete =
-      this.syncedToken && !isRenderableMediaUrl(this.syncedToken) ? this.syncedToken : this.fileKey
     this.generation += 1
     this.syncedToken = ""
-    await this.deleteStoredKey(keyToDelete)
-    if (keyToDelete !== this.fileKey) {
-      await this.deleteStoredKey(this.fileKey)
-    }
-
-    if (!this.disposed) {
-      this.internalSource.set(null)
-    }
+    await this.blobs.delete(this.fileKey)
+    if (!this.disposed) this.internalSource.set(null)
     this.revokeObjectUrl(this.activeObjectUrl)
     this.activeObjectUrl = null
   }
 
   async syncToken(token: string, options?: { readonly force?: boolean }): Promise<void> {
-    if (!options?.force && this.syncedToken === token) {
-      return
-    }
+    if (!options?.force && this.syncedToken === token) return
     this.syncedToken = token
-    const currentGen = ++this.generation
+    const generation = ++this.generation
     if (!token) {
       if (!this.disposed) this.internalSource.set(null)
       this.revokeObjectUrl(this.activeObjectUrl)
@@ -197,19 +188,15 @@ export class LocalMediaController {
       return
     }
 
-    const loaded = await this.loadCurrentUrl(token)
-    if (this.disposed || currentGen !== this.generation) {
-      if (loaded?.objectUrl) {
-        this.revokeObjectUrl(loaded.objectUrl)
-      }
+    const blob = await this.blobs.get(this.fileKey)
+    if (this.disposed || generation !== this.generation) return
+    if (!blob) {
+      this.internalSource.set(null)
+      this.revokeObjectUrl(this.activeObjectUrl)
+      this.activeObjectUrl = null
       return
     }
-    const previousObjectUrl = this.activeObjectUrl
-    this.activeObjectUrl = loaded?.objectUrl ?? null
-    this.internalSource.set(loaded?.url ?? null)
-    if (previousObjectUrl && previousObjectUrl !== this.activeObjectUrl) {
-      this.revokeObjectUrl(previousObjectUrl)
-    }
+    await this.updateBlobUrl(blob, generation)
   }
 
   dispose(): void {
@@ -219,81 +206,20 @@ export class LocalMediaController {
     this.syncedToken = null
     this.revokeObjectUrl(this.activeObjectUrl)
     this.activeObjectUrl = null
-    this.memoryFallback.clear()
   }
 
-  private async deleteStoredKey(key: string): Promise<void> {
-    this.memoryFallback.delete(key)
-
-    if (this.isNative() && this.nativeFs) {
-      try {
-        await this.nativeFs.deleteFile(key)
-      } catch {
-        // Ignore missing file on delete.
-      }
-    } else if (typeof indexedDB !== "undefined") {
-      try {
-        const db = await openMediaDatabase(this.dbName)
-        try {
-          await new Promise<void>((resolve, reject) => {
-            const tx = db.transaction(STORE_NAME, "readwrite")
-            tx.objectStore(STORE_NAME).delete(key)
-            tx.oncomplete = () => resolve()
-            tx.onerror = () => reject(tx.error)
-          })
-        } finally {
-          db.close()
-        }
-      } catch {
-        // Ignore unavailable IndexedDB during teardown.
-      }
+  private async updateBlobUrl(blob: Blob, generation: number): Promise<void> {
+    const loaded = await this.blobToUrl(blob)
+    if (this.disposed || generation !== this.generation) {
+      this.revokeObjectUrl(loaded.objectUrl)
+      return
     }
-  }
-
-  private async loadCurrentUrl(storageKey: string): Promise<{
-    readonly url: string
-    readonly objectUrl: string | null
-  } | null> {
-    const key = storageKey || this.fileKey
-    if (this.isNative() && this.nativeFs) {
-      try {
-        const url = await this.nativeFs.getFileUrl(key)
-        return url ? { url, objectUrl: null } : null
-      } catch {
-        return null
-      }
+    const previousObjectUrl = this.activeObjectUrl
+    this.activeObjectUrl = loaded.objectUrl
+    this.internalSource.set(loaded.url)
+    if (previousObjectUrl && previousObjectUrl !== this.activeObjectUrl) {
+      this.revokeObjectUrl(previousObjectUrl)
     }
-
-    if (typeof indexedDB !== "undefined") {
-      try {
-        const db = await openMediaDatabase(this.dbName)
-        let blob: Blob | null = null
-        try {
-          const record = await new Promise<{ readonly blob?: Blob } | undefined>(
-            (resolve, reject) => {
-              const tx = db.transaction(STORE_NAME, "readonly")
-              const req = tx.objectStore(STORE_NAME).get(key)
-              req.onsuccess = () => resolve(req.result as { readonly blob?: Blob } | undefined)
-              req.onerror = () => reject(req.error)
-            }
-          )
-          blob = record?.blob ?? null
-        } finally {
-          db.close()
-        }
-        if (!blob) return null
-        return this.blobToUrl(blob)
-      } catch {
-        return null
-      }
-    }
-
-    const mem = this.memoryFallback.get(key)
-    if (!mem) return null
-    if (mem.dataUrl) {
-      return { url: mem.dataUrl, objectUrl: null }
-    }
-    return this.blobToUrl(mem.blob)
   }
 
   private async blobToUrl(

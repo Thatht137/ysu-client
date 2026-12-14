@@ -1,5 +1,3 @@
-import type { LocalMediaNativeFs } from "./media"
-
 export const NATIVE_HOST_BRIDGE_GLOBAL_KEY = "__ORAHAKO_NATIVE_HOST__" as const
 
 export type HostPlatform = "web" | "android" | "ios" | "harmony" | "desktop" | (string & {})
@@ -108,7 +106,6 @@ export interface NativeHostBridge {
   readonly device?: {
     getInfo(): Promise<NativeHostDeviceInfo>
   }
-  readonly mediaFs?: LocalMediaNativeFs
 }
 
 declare global {

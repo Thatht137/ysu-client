@@ -7,6 +7,7 @@ import {
   isReleasePlatformCompatible,
   loadPluginMarket,
   loadPluginMarketStats,
+  MAX_PLUGIN_BLOB_QUOTA_MB,
   pickPluginReleaseMetadata,
   PLATFORM_MODULES,
   PLUGIN_API_VERSION,
@@ -590,6 +591,63 @@ describe("marketplace index validation & v1 release selection", () => {
     ).toThrow(/Invalid release/)
   })
 
+  it("validates and carries blobQuotaMB through manifests and marketplace releases", () => {
+    const manifest = validatePluginManifest({
+      id: "community.blob-media",
+      name: "Blob Media",
+      version: "1.0.0",
+      apiVersion: 1,
+      kind: "feature",
+      entry: "index.js",
+      blobQuotaMB: MAX_PLUGIN_BLOB_QUOTA_MB,
+    })
+    expect(manifest.blobQuotaMB).toBe(512)
+
+    for (const blobQuotaMB of [0, 1.5, MAX_PLUGIN_BLOB_QUOTA_MB + 1, "64", null]) {
+      expect(() => validatePluginManifest({ ...manifest, blobQuotaMB })).toThrow(
+        PluginManifestError
+      )
+    }
+
+    const release = createMarketplaceReleaseFromManifest(manifest, {
+      platforms: ["web"],
+      zipUrl: "https://example.com/blob-media.zip",
+      sha256: "e".repeat(64),
+      size: 1024,
+      publishedAt: "2026-12-14T00:00:00Z",
+    })
+    const index = validateMarketplaceIndex({
+      schemaVersion: 1,
+      updatedAt: "2026-12-14T00:00:00Z",
+      plugins: [
+        {
+          id: manifest.id,
+          name: manifest.name,
+          trust: "verified",
+          versions: [release],
+        },
+      ],
+    })
+    expect(index.plugins[0]?.versions[0]?.blobQuotaMB).toBe(MAX_PLUGIN_BLOB_QUOTA_MB)
+
+    for (const blobQuotaMB of [0, 2.5, MAX_PLUGIN_BLOB_QUOTA_MB + 1, "512"]) {
+      expect(() =>
+        validateMarketplaceIndex({
+          schemaVersion: 1,
+          updatedAt: "2026-12-14T00:00:00Z",
+          plugins: [
+            {
+              id: manifest.id,
+              name: manifest.name,
+              trust: "verified",
+              versions: [{ ...release, blobQuotaMB }],
+            },
+          ],
+        })
+      ).toThrow(/Invalid release/)
+    }
+  })
+
   it("derives release entries cleanly from manifests and detects metadata drift", () => {
     const manifest = validatePluginManifest({
       id: "community.yuzu-jukebox",
@@ -602,6 +660,7 @@ describe("marketplace index validation & v1 release selection", () => {
       formFactors: ["desktop", "mobile"],
       hosts: ["music.163.com"],
       customHosts: true,
+      blobQuotaMB: 64,
       inject: ["ui", "http"],
       provides: ["jukebox.player@1"],
       requires: { "core.helper": "^1.0.0" },
@@ -615,6 +674,7 @@ describe("marketplace index validation & v1 release selection", () => {
       formFactors: ["desktop", "mobile"],
       hosts: ["music.163.com"],
       customHosts: true,
+      blobQuotaMB: 64,
       inject: ["ui", "http"],
       provides: ["jukebox.player@1"],
       requires: { "core.helper": "^1.0.0" },

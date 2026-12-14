@@ -25,6 +25,7 @@ import { ContributionOutlet, PluginSlotRegistry, slotRegistryPlugin } from "@ora
 import { NamespacedStorageService } from "@orahako/runtime-storage"
 import { uiRegistryPlugin } from "@orahako/runtime-ui"
 import {
+  createMemoryBlobStorage,
   defineDictionary,
   definePlugin,
   defineStore,
@@ -626,6 +627,7 @@ describe("@orahako/plugin-overview ownership, single store instantiation & keyed
     const storage = {
       local: createMemoryStorage(),
       secure: createMemoryStorage(),
+      blobs: createMemoryBlobStorage(),
     }
     const registry = new OverviewRegistry(slots, storage)
     runtime.context.set("overview", registry)

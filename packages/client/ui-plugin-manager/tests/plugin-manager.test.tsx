@@ -2539,6 +2539,155 @@ describe("@orahako/ui-plugin-manager", () => {
     }
   })
 
+  it("requires confirmation for blobQuotaMB and discloses it in plugin details", async () => {
+    const marketIndex = {
+      schemaVersion: 1,
+      updatedAt: "2026-12-14T00:00:00Z",
+      plugins: [
+        {
+          id: "community.local-album",
+          name: "本地相册",
+          summary: "在本地保存插件图片",
+          author: "community",
+          trust: "verified",
+          categories: ["toybox"],
+          versions: [
+            {
+              version: "1.0.0",
+              apiVersion: 1,
+              platforms: ["web"],
+              blobQuotaMB: 24,
+              zipUrl: "https://market.example.com/local-album.zip",
+              sha256: "0".repeat(64),
+              size: 128,
+              publishedAt: "2026-12-14T00:00:00Z",
+            },
+          ],
+        },
+      ],
+    }
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input) === "https://market.example.com/index.json") {
+        return new Response(JSON.stringify(marketIndex), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        })
+      }
+      return new Response("not found", { status: 404 })
+    })
+    vi.stubGlobal("fetch", fetchMock)
+
+    const host = new PluginHost(
+      {
+        appVersion: "0.17.0",
+        appBuild: "b-blob-quota",
+        composition: {
+          id: "test.pm.blob-quota",
+          version: 1,
+          defaults: {},
+          market: { indexUrl: "https://market.example.com/index.json" },
+          plugins: [
+            { id: slotRegistryPlugin.manifest.id, protected: true },
+            { id: uiRegistryPlugin.manifest.id, protected: true },
+            { id: routerRuntimePlugin.manifest.id, protected: true },
+            { id: i18nRegistryPlugin.manifest.id, protected: true },
+            { id: storageRuntimePlugin.manifest.id, protected: true },
+            { id: pluginManagerPlugin.manifest.id, protected: true },
+          ],
+        },
+        plugins: [
+          slotRegistryPlugin,
+          uiRegistryPlugin,
+          routerRuntimePlugin,
+          i18nRegistryPlugin,
+          storageRuntimePlugin,
+          pluginManagerPlugin,
+        ],
+      },
+      {
+        platformModules: { "@orahako/sdk": SdkNamespace },
+        packages: new PluginPackageStore({ backend: createMemoryPackageBackend() }),
+      }
+    )
+
+    const clickNode = async (node: MiniDomNode | undefined): Promise<void> => {
+      if (!node) throw new Error("expected clickable node")
+      await act(async () => {
+        const props = findReactProps(node)
+        const onMouseDown = props.onMouseDown as
+          | ((event: {
+              button: number
+              ctrlKey: boolean
+              defaultPrevented: boolean
+              preventDefault: () => void
+              currentTarget: { focus: () => void }
+            }) => void)
+          | undefined
+        onMouseDown?.({
+          button: 0,
+          ctrlKey: false,
+          defaultPrevented: false,
+          preventDefault() {},
+          currentTarget: { focus() {} },
+        })
+        const onClick = props.onClick
+        if (typeof onClick === "function") onClick()
+      })
+    }
+
+    const dom = mountDom()
+    try {
+      await host.bootstrap()
+      host.preferences.setMarketEnabled(true)
+      const pageEntry = host.ui!.findPage("orahako.plugin-manager", "plugins")!
+      await dom.render(
+        <DialogScopeProvider container={dom.container as never} scopedModal>
+          <ContributionOutlet entry={pageEntry} slots={host.slots} i18n={host.i18n} />
+        </DialogScopeProvider>
+      )
+      await act(async () => {
+        host.runtime.context
+          .get("router")!
+          .replace({ route: "plugins", params: { tab: "categories" } })
+      })
+      await vi.waitFor(() => expect(dom.container.textContent).toContain("本地相册"))
+
+      await clickNode(findButton(dom.container, "安装"))
+      expect(dom.container.textContent).toContain("24 MB")
+      expect(dom.container.textContent).toContain("该插件声明需要本地文件存储空间")
+      expect(
+        dom.container.findAll((node) => node.attributes.get("data-install-blob-quota") === "24")
+      ).toHaveLength(1)
+      expect(
+        fetchMock.mock.calls.some(([input]) => String(input).endsWith("/local-album.zip"))
+      ).toBe(false)
+
+      await clickNode(findButton(dom.container, "取消"))
+      host.runtime.context
+        .get("router")!
+        .push({ route: "plugin-detail", params: { id: "community.local-album" } })
+      const detailEntry = host.ui!.findPage("orahako.plugin-manager", "detail")!
+      await dom.render(
+        <DialogScopeProvider container={dom.container as never} scopedModal>
+          <ContributionOutlet entry={detailEntry} slots={host.slots} i18n={host.i18n} />
+        </DialogScopeProvider>
+      )
+      await vi.waitFor(() => {
+        expect(
+          dom.container.findAll((node) => node.attributes.get("data-detail-blob-quota") === "24")
+        ).toHaveLength(1)
+      })
+
+      expect(dom.container.textContent).toContain("本地文件存储配额")
+      expect(
+        dom.container.findAll((node) => node.attributes.get("data-release-blob-quota") === "24")
+      ).toHaveLength(1)
+    } finally {
+      await dom.unmount()
+      host.dispose()
+    }
+  })
+
   it("discloses customHosts in install confirmation dialog and plugin detail view", async () => {
     let blobCounter = 0
     vi.spyOn(URL, "createObjectURL").mockImplementation((blob) => {

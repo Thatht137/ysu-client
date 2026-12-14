@@ -1296,6 +1296,47 @@ describe("PluginHost boot, bundles, and recovery", () => {
     await host.dispose()
   })
 
+  it("clears plugin blobs when uninstalling an external plugin", async () => {
+    const pluginCode = "export default { apply() {} }"
+    vi.spyOn(URL, "createObjectURL").mockReturnValue(
+      `data:text/javascript;base64,${btoa(pluginCode)}`
+    )
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {})
+    const clearPluginBlobs = vi.fn(async (_id: string) => {})
+    const encoder = new TextEncoder()
+    const zipBytes = zipSync({
+      "manifest.json": encoder.encode(
+        JSON.stringify({
+          id: "ext.blob-cleanup",
+          name: "Blob cleanup",
+          version: "1.0.0",
+          apiVersion: 1,
+          kind: "feature",
+          entry: "index.js",
+        })
+      ),
+      "index.js": encoder.encode(pluginCode),
+    })
+    const host = new PluginHost(
+      {
+        appVersion: "0.17.0",
+        appBuild: "b-blob-cleanup",
+        composition: { id: "test.blob-cleanup", version: 1, defaults: {}, plugins: [] },
+        plugins: [],
+      },
+      {
+        platformModules: {},
+        packages: new PluginPackageStore({ backend: createMemoryPackageBackend() }),
+      }
+    )
+    host.runtime.context.set("storage", { clearPluginBlobs })
+
+    await host.install(zipBytes)
+    await host.uninstall("ext.blob-cleanup")
+    expect(clearPluginBlobs).toHaveBeenCalledExactlyOnceWith("ext.blob-cleanup")
+    await host.dispose()
+  })
+
   it("waits for plugin cleanup before revoking external module URLs on uninstall", async () => {
     const events: string[] = []
     const cleanupStarted = Promise.withResolvers<void>()

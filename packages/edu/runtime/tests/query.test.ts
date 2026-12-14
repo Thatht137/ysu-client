@@ -20,6 +20,7 @@ import {
 import { PluginRuntime } from "@orahako/kernel"
 import {
   Context,
+  createMemoryBlobStorage,
   createObservableSource,
   definePlugin,
   PLUGIN_API_VERSION,
@@ -44,6 +45,7 @@ function createTrackedStorage() {
   const storage: PluginStorageService = {
     local: wrap(localMap),
     secure: wrap(secureMap),
+    blobs: createMemoryBlobStorage(),
   }
   return { storage, localMap, secureMap }
 }

@@ -1,4 +1,13 @@
-import { AlertTriangle, ArrowRight, Check, Globe, Palette, Server, ShieldAlert } from "lucide-react"
+import {
+  AlertTriangle,
+  ArrowRight,
+  Check,
+  Globe,
+  HardDrive,
+  Palette,
+  Server,
+  ShieldAlert,
+} from "lucide-react"
 import { useState, type ReactNode } from "react"
 import type {
   MarketplacePlugin,
@@ -215,6 +224,7 @@ export function InstallConfirmDialog({
   const active = pending ?? rendered
   const hosts = active?.release.hosts ?? []
   const customHosts = active?.release.customHosts === true
+  const blobQuotaMB = active?.release.blobQuotaMB
   const hasNetworkDisclosure = hosts.length > 0 || customHosts
   const dialogDescriptionKey: TranslationKeyOf<PluginsDictionary> =
     hosts.length > 0 && customHosts
@@ -223,7 +233,9 @@ export function InstallConfirmDialog({
         ? "installDialogHostsDesc"
         : customHosts
           ? "installDialogCustomHostsDesc"
-          : "installDialogUnreviewedDesc"
+          : blobQuotaMB !== undefined
+            ? "installDialogBlobQuotaDesc"
+            : "installDialogUnreviewedDesc"
 
   return (
     <Dialog
@@ -286,6 +298,18 @@ export function InstallConfirmDialog({
               <p className="text-xs leading-relaxed text-muted-foreground">
                 {t("installDialogHostsNote")}
               </p>
+            </div>
+          )}
+          {blobQuotaMB !== undefined && (
+            <div
+              data-install-blob-quota={blobQuotaMB}
+              className="flex items-center gap-2.5 rounded-xl bg-muted/50 px-3 py-2.5 text-xs"
+            >
+              <HardDrive className="size-3.5 shrink-0 text-muted-foreground" />
+              <span className="text-foreground">{t("blobQuotaLabel")}</span>
+              <span className="ml-auto font-medium text-foreground">
+                {t("blobQuotaValue", { mb: blobQuotaMB })}
+              </span>
             </div>
           )}
           <DialogFooter>

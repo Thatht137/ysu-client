@@ -12,6 +12,7 @@ import type {
 } from "@orahako/academic-sdk"
 import { createWidgetService } from "@orahako/runtime-native"
 import {
+  createMemoryBlobStorage,
   createObservableSource,
   type PluginKeyValueStorage,
   type PluginNativeService,
@@ -65,6 +66,7 @@ describe("ClassReminderAndWidgetController on-demand calendar sync", () => {
     const storage: PluginStorageService = {
       local: localBackend,
       secure: createMemoryKv(),
+      blobs: createMemoryBlobStorage(),
     }
     const invokeCalls: Array<{ id: string; method: string; payload?: Record<string, unknown> }> = []
 

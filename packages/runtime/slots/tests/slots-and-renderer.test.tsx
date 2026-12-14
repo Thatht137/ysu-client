@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { PluginHost, PluginRuntime } from "@orahako/kernel"
 import {
+  createMemoryBlobStorage,
   createObservableSource,
   defineDictionary,
   definePlugin,
@@ -452,7 +453,7 @@ describe("PluginSlotRegistry & slotRegistryPlugin", () => {
             saved.delete(`${manifest.id}:${k}`)
           },
         }
-        return { local: kv, secure: kv }
+        return { local: kv, secure: kv, blobs: createMemoryBlobStorage() }
       },
     }
 

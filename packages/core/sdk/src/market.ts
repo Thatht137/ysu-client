@@ -2,6 +2,7 @@ import semver from "semver"
 import {
   isDeclaredHostArray,
   MANIFEST_RELEASE_METADATA_FIELDS,
+  MAX_PLUGIN_BLOB_QUOTA_MB,
   pickPluginReleaseMetadata,
   PLUGIN_API_VERSION,
   type PluginFormFactor,
@@ -489,6 +490,11 @@ export function validateMarketplaceIndex(input: unknown): MarketplaceIndex {
           !isNonEmptyStringArray(rawRelease.nativeCapabilities)) ||
         (rawRelease.hosts !== undefined && !isDeclaredHostArray(rawRelease.hosts)) ||
         (rawRelease.customHosts !== undefined && typeof rawRelease.customHosts !== "boolean") ||
+        (rawRelease.blobQuotaMB !== undefined &&
+          (typeof rawRelease.blobQuotaMB !== "number" ||
+            !Number.isInteger(rawRelease.blobQuotaMB) ||
+            rawRelease.blobQuotaMB < 1 ||
+            rawRelease.blobQuotaMB > MAX_PLUGIN_BLOB_QUOTA_MB)) ||
         (rawRelease.inject !== undefined && !isNonEmptyStringArray(rawRelease.inject)) ||
         (rawRelease.provides !== undefined && !isNonEmptyStringArray(rawRelease.provides)) ||
         (rawRelease.requires !== undefined && !isSemverRangeRecord(rawRelease.requires)) ||
@@ -519,6 +525,9 @@ export function validateMarketplaceIndex(input: unknown): MarketplaceIndex {
         ...(rawRelease.hosts ? { hosts: [...rawRelease.hosts] } : {}),
         ...(typeof rawRelease.customHosts === "boolean"
           ? { customHosts: rawRelease.customHosts }
+          : {}),
+        ...(typeof rawRelease.blobQuotaMB === "number"
+          ? { blobQuotaMB: rawRelease.blobQuotaMB }
           : {}),
         ...(rawRelease.inject ? { inject: [...rawRelease.inject] } : {}),
         ...(rawRelease.provides ? { provides: [...rawRelease.provides] } : {}),

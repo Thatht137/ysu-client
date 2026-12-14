@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest"
 import { PluginRuntime } from "@orahako/kernel"
 import {
+  createMemoryBlobStorage,
   definePlugin,
   defineStore,
   PLUGIN_API_VERSION,
@@ -424,6 +425,7 @@ describe("@orahako/runtime-ui", () => {
         setItem: async () => {},
         removeItem: async () => {},
       },
+      blobs: createMemoryBlobStorage(),
     })
 
     runtime.register(appearanceRuntimePlugin, "builtin")

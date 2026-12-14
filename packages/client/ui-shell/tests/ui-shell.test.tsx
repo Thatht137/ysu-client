@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { PluginHost } from "@orahako/kernel"
 import {
+  createMemoryBlobStorage,
   defineDictionary,
   definePlugin,
   PLUGIN_API_VERSION,
@@ -353,6 +354,7 @@ describe("@orahako/ui-shell unit helpers", () => {
     expect(validated.id).toBe(SHELL_PLUGIN_ID)
     expect(validated.kind).toBe("shell")
     expect(validated.required).toBe(true)
+    expect(validated.blobQuotaMB).toBe(32)
     expect(validated.inject).toEqual([
       "ui",
       "slots",
@@ -400,11 +402,11 @@ describe("@orahako/ui-shell unit helpers", () => {
     expect(buildCardStyleCss("solid", 100)).toBe("")
     store.dispose()
 
-    const media = new BackgroundMediaController({ isNative: () => false })
+    const media = new BackgroundMediaController({ blobs: createMemoryBlobStorage() })
     const sampleDataUrl =
       "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
-    const token = await media.save(sampleDataUrl)
-    expect(token).toBe("background-image.jpg")
+    const token = await media.saveDataUrl(sampleDataUrl)
+    expect(token).toBeTruthy()
     const savedUrl = media.urlSource.getSnapshot()
     expect(savedUrl).toBeTruthy()
 
@@ -419,7 +421,7 @@ describe("@orahako/ui-shell unit helpers", () => {
     // Saving a replacement image forces an update even though the storage token stays the same.
     const secondDataUrl =
       "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
-    await media.save(secondDataUrl)
+    await media.saveDataUrl(secondDataUrl)
     expect(urlChangeSpy).toHaveBeenCalledTimes(1)
     expect(media.urlSource.getSnapshot()).not.toBe(savedUrl)
     unsubMedia()
@@ -1295,6 +1297,7 @@ describe("Non-Academic Community Composition Integration (<OrahakoApp />)", () =
         setItem: async () => {},
         removeItem: async () => {},
       },
+      blobs: createMemoryBlobStorage(),
     })
     expect(store.source.getSnapshot().dynamicColorEnabled).toBe(false)
     store.actions.setBackgroundImage("data:image/png;base64,AAA")
@@ -1365,6 +1368,7 @@ describe("Non-Academic Community Composition Integration (<OrahakoApp />)", () =
         setItem: async () => {},
         removeItem: async () => {},
       },
+      blobs: createMemoryBlobStorage(),
     })
     await vi.waitFor(() => expect(migratedStore.hydrated.getSnapshot()).toBe(true))
     expect(migratedStore.source.getSnapshot()).toMatchObject({

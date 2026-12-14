@@ -18,7 +18,6 @@ const mocks = vi.hoisted(() => ({
   getDeviceInfo: vi.fn(),
   getLaunchUrl: vi.fn(),
   exitApp: vi.fn(),
-  mediaFsCall: vi.fn(),
 }))
 
 function invokeMock(method: string, payloadJson: string): Promise<string> {
@@ -50,13 +49,6 @@ function invokeMock(method: string, payloadJson: string): Promise<string> {
   if (method === "getLaunchUrl") return mocks.getLaunchUrl()
   if (method === "exitApp") {
     return Promise.resolve(mocks.exitApp()).then(() => "{}")
-  }
-  if (method === "mediaFsCall") {
-    const args = JSON.parse(payloadJson) as {
-      action: string
-      payload?: Record<string, unknown>
-    }
-    return mocks.mediaFsCall(args.action, JSON.stringify(args.payload ?? {}))
   }
   return Promise.reject(new Error(`Unknown mock method: ${method}`))
 }
@@ -410,7 +402,7 @@ describe("HTTP", () => {
   })
 })
 
-describe("app, device, and media filesystem", () => {
+describe("app and device", () => {
   it("delegates app and device operations through JSON proxy calls", async () => {
     mocks.getAppInfo.mockResolvedValue(
       JSON.stringify({
@@ -431,22 +423,5 @@ describe("app, device, and media filesystem", () => {
     await expect(bridge.app!.getLaunchUrl()).resolves.toEqual({ url: "orahako://exams" })
     await bridge.app!.exitApp()
     expect(mocks.exitApp).toHaveBeenCalledOnce()
-  })
-
-  it("writes, removes, and resolves media files in the app sandbox", async () => {
-    vi.spyOn(Date, "now").mockReturnValue(123)
-    mocks.mediaFsCall.mockResolvedValue(JSON.stringify({ uri: "" }))
-    const mediaFs = createHarmonyHostBridge().mediaFs!
-
-    await mediaFs.writeBase64("avatar/image.png", "aW1hZ2U=")
-    await mediaFs.deleteFile("avatar/image.png")
-    await expect(mediaFs.getFileUrl("avatar/image.png")).resolves.toBe(
-      "https://localhost/__orahako_media__/avatar/image.png?t=123"
-    )
-    expect(mocks.mediaFsCall.mock.calls).toEqual([
-      ["write", '{"path":"avatar/image.png","base64Data":"aW1hZ2U="}'],
-      ["remove", '{"path":"avatar/image.png"}'],
-      ["getUri", '{"path":"avatar/image.png"}'],
-    ])
   })
 })

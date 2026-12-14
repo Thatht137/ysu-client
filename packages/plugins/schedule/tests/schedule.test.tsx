@@ -38,6 +38,7 @@ import {
 import { NamespacedStorageService } from "@orahako/runtime-storage"
 import { uiRegistryPlugin } from "@orahako/runtime-ui"
 import {
+  createMemoryBlobStorage,
   createObservableSource,
   createTranslator,
   definePlugin,
@@ -590,8 +591,9 @@ describe("scheduleSettingsStore & schedulePatchesStore validation and persistenc
   it("persists settings to local storage, clamps numeric bounds, and persists patches to secure storage with dependency cascade", async () => {
     const local = createMemoryStorage()
     const secure = createMemoryStorage()
+    const storage = { local, secure, blobs: createMemoryBlobStorage() }
 
-    const settings = scheduleSettingsStore.create({ local, secure })
+    const settings = scheduleSettingsStore.create(storage)
     await vi.waitFor(() => expect(settings.hydrated.getSnapshot()).toBe(true))
 
     settings.actions.setCompactMode(true)
@@ -608,7 +610,7 @@ describe("scheduleSettingsStore & schedulePatchesStore validation and persistenc
     await vi.waitFor(() => expect(local.map.has("schedule-settings")).toBe(true))
     expect(secure.map.size).toBe(0)
 
-    const patches = schedulePatchesStore.create({ local, secure })
+    const patches = schedulePatchesStore.create(storage)
     await vi.waitFor(() => expect(patches.hydrated.getSnapshot()).toBe(true))
 
     const occurrences = expandScheduleCourses(sampleCourses, "2026-09-07", 20)
@@ -765,6 +767,7 @@ describe("scheduleSettingsStore & schedulePatchesStore validation and persistenc
     const migratedPatches = schedulePatchesStore.create({
       local: createMemoryStorage(),
       secure: legacyBackend,
+      blobs: createMemoryBlobStorage(),
     })
     await vi.waitFor(() => expect(migratedPatches.hydrated.getSnapshot()).toBe(true))
     expect(migratedPatches.source.getSnapshot().byScope[scope]).toEqual([patch1])

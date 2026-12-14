@@ -5,7 +5,6 @@ import type { HttpRequest, HttpResponse, PluginHttpService } from "./http"
 import type { PluginI18nService } from "./i18n"
 import type { PluginManifest } from "./manifest"
 import type { MarketplaceIndex } from "./market"
-import type { LocalMediaNativeFs } from "./media"
 import type { PluginHapticsService, PluginNativeService } from "./native"
 import type { PluginNavigationService } from "./navigation"
 import type { ObservableSource } from "./observable"
@@ -22,11 +21,43 @@ export interface PluginKeyValueStorage {
   removeItem(key: string): Promise<void>
 }
 
+export interface PluginBlobMeta {
+  readonly key: string
+  readonly size: number
+  readonly type: string
+  readonly updatedAt: number
+  readonly custom?: Readonly<Record<string, string | number | boolean>>
+}
+
+export interface PluginBlobPutOptions {
+  readonly type?: string
+  readonly custom?: Readonly<Record<string, string | number | boolean>>
+}
+
+export interface PluginBlobUsage {
+  readonly usedBytes: number
+  readonly quotaBytes: number
+  readonly count: number
+}
+
+export interface PluginBlobStorage {
+  put(
+    key: string,
+    data: Blob | ArrayBuffer | Uint8Array,
+    options?: PluginBlobPutOptions
+  ): Promise<PluginBlobMeta>
+  get(key: string): Promise<Blob | null>
+  stat(key: string): Promise<PluginBlobMeta | null>
+  delete(key: string): Promise<void>
+  list(prefix?: string): Promise<readonly PluginBlobMeta[]>
+  clear(): Promise<void>
+  usage(): Promise<PluginBlobUsage>
+}
+
 export interface PluginStorageService {
   readonly local: PluginKeyValueStorage
   readonly secure: PluginKeyValueStorage
-  /** Optional host-provided native filesystem adapter for binary media storage. */
-  readonly mediaFs?: LocalMediaNativeFs
+  readonly blobs: PluginBlobStorage
 }
 
 export interface PluginAssetService {

@@ -459,7 +459,12 @@ export const PluginsPage: SlotComponent<PluginsPageProps> = (props) => {
     if (!release) return
     if (!askConfirmFormFactor(plugin.name, release.formFactors)) return
     const hasDeclaredHosts = Boolean(release.hosts && release.hosts.length > 0)
-    if (hasDeclaredHosts || Boolean(release.customHosts) || plugin.trust === "unreviewed") {
+    if (
+      hasDeclaredHosts ||
+      Boolean(release.customHosts) ||
+      Boolean(release.blobQuotaMB) ||
+      plugin.trust === "unreviewed"
+    ) {
       setPendingInstall({ plugin, release, isUpdate })
       return
     }

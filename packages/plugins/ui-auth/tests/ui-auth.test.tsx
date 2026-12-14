@@ -30,6 +30,7 @@ import {
 import { NamespacedStorageService } from "@orahako/runtime-storage"
 import { uiRegistryPlugin } from "@orahako/runtime-ui"
 import {
+  createMemoryBlobStorage,
   definePlugin,
   PLUGIN_API_VERSION,
   registerNativeHostBridge,
@@ -458,7 +459,11 @@ describe("@orahako/plugin-ui-auth stores & rate limiter", () => {
   it("enforces 60s interval and 3-per-15m window limits in scoped local storage", async () => {
     const local = createMemoryStorage()
     const secure = createMemoryStorage()
-    const limiter = createLoginRateLimiter({ local, secure })
+    const limiter = createLoginRateLimiter({
+      local,
+      secure,
+      blobs: createMemoryBlobStorage(),
+    })
 
     const base = 1_700_000_000_000
     expect(limiter.checkRateLimit(base)).toEqual({
@@ -514,7 +519,11 @@ describe("@orahako/plugin-ui-auth stores & rate limiter", () => {
   it("persists remembered credentials per school in scoped secure storage", async () => {
     const local = createMemoryStorage()
     const secure = createMemoryStorage()
-    const store = rememberedCredentialsStore.create({ local, secure })
+    const store = rememberedCredentialsStore.create({
+      local,
+      secure,
+      blobs: createMemoryBlobStorage(),
+    })
 
     store.actions.save("demo", { username: "20260001", password: "secret" })
     expect(store.source.getSnapshot().bySchool.demo).toEqual({

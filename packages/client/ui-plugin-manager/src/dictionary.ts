@@ -87,12 +87,15 @@ export const pluginsDictionary = defineDictionary({
     updateDialogTitle: "更新“{name}”",
     installDialogHostsDesc: "该插件声明会访问以下外部站点：",
     installDialogCustomHostsDesc: "该插件声明会连接你自行配置的外部服务器。",
+    installDialogBlobQuotaDesc: "该插件声明需要本地文件存储空间，用于保存图片等文件。",
     installDialogHostsAndCustomDesc:
       "该插件声明会访问以下外部站点，并支持连接你自行配置的外部服务器：",
     installDialogUnreviewedDesc: "该插件尚未经过插件仓库审核，请确认信任来源后再继续。",
     installDialogHostsNote: "此列表由插件作者声明并经市场审核，不构成网络隔离沙箱。",
     customHostsLabel: "用户自定义外部服务器",
     customHostsHint: "实际地址由你在插件内自行填写，客户端直连，不经由宿主代理。",
+    blobQuotaLabel: "本地文件存储配额",
+    blobQuotaValue: "{mb} MB",
     installDialogCancel: "取消",
     installDialogConfirmInstall: "继续安装",
     installDialogConfirmUpdate: "继续更新",
@@ -104,6 +107,7 @@ export const pluginsDictionary = defineDictionary({
     detailExpandReadme: "展开完整介绍",
     detailCollapseReadme: "收起介绍",
     detailSectionHosts: "声明访问的站点",
+    detailSectionBlobQuota: "本地文件存储",
     detailSectionVersions: "可用版本",
     detailSectionInfo: "技术信息",
     detailVersionCurrent: "当前版本",
@@ -260,6 +264,8 @@ export const pluginsDictionary = defineDictionary({
     installDialogHostsDesc: "This plugin declares access to the following external hosts:",
     installDialogCustomHostsDesc:
       "This plugin declares that it connects to user-configured external servers.",
+    installDialogBlobQuotaDesc:
+      "This plugin declares local file storage for images and other files.",
     installDialogHostsAndCustomDesc:
       "This plugin declares access to the following external hosts and user-configured external servers:",
     installDialogUnreviewedDesc:
@@ -269,6 +275,8 @@ export const pluginsDictionary = defineDictionary({
     customHostsLabel: "User-configured external servers",
     customHostsHint:
       "Endpoints are entered by you inside the plugin and connect directly without the host proxy.",
+    blobQuotaLabel: "Local file storage quota",
+    blobQuotaValue: "{mb} MB",
     installDialogCancel: "Cancel",
     installDialogConfirmInstall: "Install",
     installDialogConfirmUpdate: "Update",
@@ -281,6 +289,7 @@ export const pluginsDictionary = defineDictionary({
     detailExpandReadme: "Read more",
     detailCollapseReadme: "Show less",
     detailSectionHosts: "Declared external hosts",
+    detailSectionBlobQuota: "Local file storage",
     detailSectionVersions: "Available versions",
     detailSectionInfo: "Technical details",
     detailVersionCurrent: "Installed",

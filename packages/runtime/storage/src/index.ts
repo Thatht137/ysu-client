@@ -1,10 +1,9 @@
 import {
   definePlugin,
-  getNativeHostBridge,
   PLUGIN_API_VERSION,
   PLUGIN_SERVICE_SCOPE,
   type Context,
-  type LocalMediaNativeFs,
+  type PluginBlobUsage,
   type PluginKeyValueStorage,
   type PluginManifest,
   type PluginStorageService,
@@ -16,6 +15,12 @@ import {
   type SecureStorageAdapterOptions,
   type WebStorageLike,
 } from "./adapters"
+import {
+  blobQuotaBytes,
+  createIndexedDbBlobBackend,
+  createNamespacedBlobStorage,
+  type PluginBlobBackend,
+} from "./blobs"
 
 export {
   createLocalStorageAdapter,
@@ -23,11 +28,19 @@ export {
   type SecureStorageAdapterOptions,
   type WebStorageLike,
 }
+export {
+  createIndexedDbBlobBackend,
+  createMemoryBlobBackend,
+  createNamespacedBlobStorage,
+  type PluginBlobBackend,
+  type PluginBlobBackendUsage,
+} from "./blobs"
 
 export interface ScopedStorageAdapters {
   readonly local?: PluginKeyValueStorage
   readonly secure?: PluginKeyValueStorage
-  readonly mediaFs?: LocalMediaNativeFs
+  readonly blobs?: PluginBlobBackend
+  readonly blobQuotaMB?: number
 }
 
 export function formatPluginStorageKey(pluginId: string, key: string): string {
@@ -54,41 +67,54 @@ function createNamespacedKeyValueStorage(
   }
 }
 
-/**
- * Constructs a `PluginStorageService` strictly namespaced under
- * `orahako-plugin:<pluginId>:<key>` for both `local` and `secure` backends.
- */
+/** Constructs key-value and binary storage strictly scoped to one plugin identity. */
 export function createScopedStorage(
   pluginId: string,
   adapters?: ScopedStorageAdapters
 ): PluginStorageService {
   const localBackend = adapters?.local ?? createLocalStorageAdapter()
   const secureBackend = adapters?.secure ?? createSecureStorageAdapter()
-  const mediaFs = adapters?.mediaFs ?? getNativeHostBridge().mediaFs
+  const blobBackend = adapters?.blobs ?? createIndexedDbBlobBackend()
   return {
     local: createNamespacedKeyValueStorage(pluginId, localBackend),
     secure: createNamespacedKeyValueStorage(pluginId, secureBackend),
-    mediaFs,
+    blobs: createNamespacedBlobStorage(
+      pluginId,
+      blobBackend,
+      blobQuotaBytes(adapters?.blobQuotaMB ?? 0)
+    ),
   }
 }
 
 export class NamespacedStorageService implements ScopedPluginService<PluginStorageService> {
   private readonly localBackend: PluginKeyValueStorage
   private readonly secureBackend: PluginKeyValueStorage
-  private readonly mediaFs: LocalMediaNativeFs | undefined
+  private readonly blobBackend: PluginBlobBackend
 
   constructor(adapters?: ScopedStorageAdapters) {
     this.localBackend = adapters?.local ?? createLocalStorageAdapter()
     this.secureBackend = adapters?.secure ?? createSecureStorageAdapter()
-    this.mediaFs = adapters?.mediaFs ?? getNativeHostBridge().mediaFs
+    this.blobBackend = adapters?.blobs ?? createIndexedDbBlobBackend()
   }
 
   [PLUGIN_SERVICE_SCOPE](_ctx: Context, manifest: PluginManifest): PluginStorageService {
     return createScopedStorage(manifest.id, {
       local: this.localBackend,
       secure: this.secureBackend,
-      mediaFs: this.mediaFs,
+      blobs: this.blobBackend,
+      blobQuotaMB: manifest.blobQuotaMB ?? 0,
     })
+  }
+
+  async clearPluginBlobs(pluginId: string): Promise<void> {
+    await this.blobBackend.clear(pluginId)
+  }
+
+  async getPluginBlobUsage(pluginId: string, quotaMB = 0): Promise<PluginBlobUsage> {
+    return {
+      ...(await this.blobBackend.usage(pluginId)),
+      quotaBytes: blobQuotaBytes(quotaMB),
+    }
   }
 }
 

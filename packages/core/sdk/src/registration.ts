@@ -7,7 +7,13 @@ import type { StoreDefinition } from "./store"
 
 /** Runtime helper shared by the UI, settings and slot registries. */
 export function isPluginStorageService(value: unknown): value is PluginStorageService {
-  return typeof value === "object" && value !== null && "local" in value && "secure" in value
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "local" in value &&
+    "secure" in value &&
+    "blobs" in value
+  )
 }
 
 /** Resolves the storage backend bound to the registering plugin identity. */

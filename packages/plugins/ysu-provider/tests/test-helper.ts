@@ -7,6 +7,7 @@ import type {
   SessionSnapshot,
 } from "@orahako/academic-sdk"
 import {
+  createMemoryBlobStorage,
   createObservableSource,
   type CookieEntry,
   type HttpRequest,
@@ -256,6 +257,7 @@ export function createTestContext(options: TestContextOptions = {}): TestContext
           secureStore.delete(key)
         },
       },
+      blobs: createMemoryBlobStorage(),
     },
     native: {
       isNative: options.isNative ?? false,

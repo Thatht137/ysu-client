@@ -110,6 +110,7 @@ export const manifest: PluginManifest = {
   entry: "index.js",
   providerIndependent: true,
   required: true,
+  blobQuotaMB: 16,
   provides: ["profile"],
   inject: ["ui", "slots", "router", "navigation", "i18n", "storage", "native"],
 }
@@ -151,10 +152,7 @@ export const uiProfilePlugin = definePlugin<
 
     ctx.i18n.register(profileDictionary)
     const store = profileStore.create(ctx.storage)
-    const media = new AvatarMediaController({
-      isNative: () => ctx.native.isNative,
-      ...(ctx.storage.mediaFs ? { nativeFs: ctx.storage.mediaFs } : {}),
-    })
+    const media = new AvatarMediaController({ blobs: ctx.storage.blobs })
     ctx.set("profile", { avatarUrl: media.urlSource })
 
     const unsubscribeStore = store.source.subscribe(() => {
@@ -328,7 +326,7 @@ export const uiProfilePlugin = definePlugin<
           hooks: {
             avatarUrl: media.urlSource,
           },
-          saveAvatarDataUrl: (dataUrl: string) => media.save(dataUrl),
+          saveAvatarDataUrl: (dataUrl: string) => media.saveDataUrl(dataUrl),
           removeAvatar: () => media.remove(),
         }),
       },

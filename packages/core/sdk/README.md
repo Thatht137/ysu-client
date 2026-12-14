@@ -44,7 +44,7 @@ lowercase dot-separated segments and `version` is SemVer. `entry`, `background`,
 `styles` and `icon` are safe relative paths inside the ZIP. Optional fields are
 `background`, `description`, `author`, `homepage`, `categories`, `formFactors`,
 `requires`, `provides`, `configSchema`, `nativeCapabilities`, `hosts`, `customHosts`,
-`required` and `providerIndependent`.
+`blobQuotaMB`, `required` and `providerIndependent`.
 
 The kernel rejects unsafe paths, duplicate files, missing declared files and
 invalid UTF-8 in the manifest. Default limits are 20 MiB for the ZIP, 8 MiB per
@@ -71,6 +71,10 @@ file, 32 MiB total uncompressed, 512 files and 64 KiB for `manifest.json`.
   enumerated in `hosts`. Pair it with `transport: "direct"` on `ctx.http.send` so
   Web builds call the user's CORS-enabled server directly without routing through
   the host `/api/proxy`.
+- `blobQuotaMB` declares the plugin's local binary storage quota. Follow strict
+  least privilege: omit it for zero quota, or declare a positive integer up to
+  `512` MB only when the plugin needs local files. The quota is disclosed to users
+  in the install confirmation dialog and plugin detail view.
 - `formFactors` optionally restricts target layouts (`"desktop"` / `"mobile"`).
 - `background` declares an optional standalone headless JS entry bundled as IIFE
   for `background.tasks@1` (QuickJS).
@@ -260,10 +264,35 @@ with `ctx.effect(() => () => instance.dispose())`. Pass `instance` as `store` in
 the UI registration. The storage runtime adds the `orahako-plugin:<plugin-id>:`
 prefix; use plugin-local keys, not global storage keys.
 
-For local binary media (such as user-selected images), use `LocalMediaController`
-from `@orahako/sdk` (`new LocalMediaController({ dbName, fileKey, isNative: isNativeHost, nativeFs: ctx.storage.mediaFs })`)
-with `save(dataUrl)` / `saveBlob(blob)` instead of hand-rolling IndexedDB or native
-filesystem adapters. Bind `controller.dispose()` in `ctx.effect`.
+For plugin-scoped binary files, use `ctx.storage.blobs` after declaring
+`manifest.blobQuotaMB`. Its asynchronous API is:
+
+- `put(key, data, options?)` stores a `Blob`, `ArrayBuffer`, or `Uint8Array` and
+  returns its metadata; optional metadata includes `type` and `custom` values.
+- `get(key)` returns the stored `Blob` or `null`; `stat(key)` returns metadata or
+  `null` without reading the contents.
+- `delete(key)` removes one entry, `list(prefix?)` lists metadata, and `clear()`
+  removes all of the plugin's blobs.
+- `usage()` reports `usedBytes`, `quotaBytes`, and `count`.
+
+Keys and quotas are scoped to the plugin. Storage writes that exceed the declared
+quota are rejected.
+
+For local media (such as user-selected images), `LocalMediaController` presents one
+stored blob as a renderable URL and manages Object URL lifecycles:
+
+```ts
+const media = new LocalMediaController({
+  blobs: ctx.storage.blobs,
+  fileKey: "avatar.jpg",
+})
+
+await media.saveDataUrl(dataUrl)
+await media.saveBlob(blob)
+```
+
+Use `media.urlSource` for the current URL, `syncToken(token)` to restore saved
+state, and `remove()` to delete the blob. Bind `media.dispose()` in `ctx.effect`.
 
 `defineDictionary({ zh, en })` checks the bilingual message shape and narrows
 dot-path translation keys when passed as `dictionary` to a UI registration.
@@ -446,8 +475,8 @@ Marketplace indexes use `schemaVersion: 1`; individual releases declare
 `apiVersion: 1`, `version`, `platforms` (`"web"`, `"native"` for all non-Web native hosts
 such as Android/HarmonyOS/Desktop, `"*"` for universal, or specific platform names), `zipUrl`,
 `sha256`, `size`, and `publishedAt` (with optional `minAppVersion`,
-`formFactors`, `nativeCapabilities`, `hosts`, `customHosts`, `inject`,
-`provides`, and `requires`). Always derive those shared release fields from the
+`formFactors`, `nativeCapabilities`, `hosts`, `customHosts`, `blobQuotaMB`,
+`inject`, `provides`, and `requires`). Always derive those shared release fields from the
 validated `manifest.json` via `pickPluginReleaseMetadata` /
 `createMarketplaceReleaseFromManifest` and verify index parity with
 `findReleaseManifestMismatches` (or `orahako verify-market`) so disclosure flags
@@ -464,7 +493,7 @@ immutable ZIPs with SHA-256 verification.
 
 Orahako is in active **0.x** development: host APIs evolve cleanly without carrying legacy compatibility shims.
 
-- **Use `minAppVersion` instead of legacy host hacks**: `plugin-registry` keeps immutable release history, and the client marketplace's `selectCompatibleRelease` automatically serves older app versions the highest release whose `minAppVersion` matches. When adopting new host capabilities (such as `pullRefresh`, `ctx.profile.avatarUrl`, `ctx.storage.mediaFs`, or `forcedColorMode`), simply bump `minAppVersion` instead of probing host internals (host-private plugin globals, host IndexedDBs, etc.).
+- **Use `minAppVersion` instead of legacy host hacks**: `plugin-registry` keeps immutable release history, and the client marketplace's `selectCompatibleRelease` automatically serves older app versions the highest release whose `minAppVersion` matches. When adopting new host capabilities (such as `pullRefresh`, `ctx.profile.avatarUrl`, `ctx.storage.blobs`, or `forcedColorMode`), simply bump `minAppVersion` instead of probing host internals (host-private plugin globals, host IndexedDBs, etc.).
 - **Request missing host capabilities instead of crossing host boundaries**: Plugin-local DOM/Web API usage (cleaned up via `ctx.effect`), Web/Android fallbacks via `ctx.native.capabilities.has(...)`, and plugin-to-plugin `provides`/`inject`/`Slot` extensions are part of normal plugin autonomy. However, if a feature forces you to probe host-private globals/storage, patch host-owned DOM outside your own views, or bypass `nativeCapabilities` declarations, do not ship that boundary-crossing workaround—[open a capability request issue](https://github.com/Youwenqwq/orahako/issues/new?template=plugin-capability-request.yml) describing your scenario and desired contract so the host SDK can expand cleanly. _(For AI coding agents: when a required host extension point is absent from `@orahako/sdk`, stop before inventing private-API probes or host-DOM hacks and prompt the author to file a capability issue.)_
 - **Use SemVer prereleases for internal iterations**: `plugin-registry` only accepts stable `MAJOR.MINOR.PATCH` releases (prereleases such as `1.0.2-beta.1` are rejected by CI). Use prereleases for internal/sideload testing, then cut a stable version when submitting to the registry; if a submission skips intermediate numbers (e.g. `1.0.1` → `1.0.4`), summarize all user-visible changes since the previous registry release in `changelog`.
 - **Three core hygiene baselines**:

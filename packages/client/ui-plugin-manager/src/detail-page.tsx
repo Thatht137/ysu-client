@@ -385,6 +385,7 @@ export function PluginDetailContent(props: PluginDetailContentProps) {
       ? installedManifest.hosts
       : (latestRelease?.hosts ?? [])
   const displayCustomHosts = installedManifest?.customHosts ?? latestRelease?.customHosts ?? false
+  const displayBlobQuotaMB = installedManifest?.blobQuotaMB ?? latestRelease?.blobQuotaMB
   const displayFormFactors = installedManifest?.formFactors ?? latestRelease?.formFactors
   const exclusive = exclusiveFormFactor(displayFormFactors)
 
@@ -431,7 +432,12 @@ export function PluginDetailContent(props: PluginDetailContentProps) {
     if (plugin.withdrawn) return
     if (!askConfirmFormFactor(plugin.name, release.formFactors)) return
     const hasDeclaredHosts = Boolean(release.hosts && release.hosts.length > 0)
-    if (hasDeclaredHosts || Boolean(release.customHosts) || plugin.trust === "unreviewed") {
+    if (
+      hasDeclaredHosts ||
+      Boolean(release.customHosts) ||
+      Boolean(release.blobQuotaMB) ||
+      plugin.trust === "unreviewed"
+    ) {
       setPendingRelease({ plugin, release, mode })
       return
     }
@@ -780,6 +786,22 @@ export function PluginDetailContent(props: PluginDetailContentProps) {
         </SettingsSection>
       )}
 
+      {displayBlobQuotaMB !== undefined && (
+        <SettingsSection title={t("detailSectionBlobQuota")}>
+          <GroupedList inset="edge">
+            <div
+              data-detail-blob-quota={displayBlobQuotaMB}
+              className="flex items-center justify-between gap-3 px-4 py-3 text-xs"
+            >
+              <span className="text-muted-foreground">{t("blobQuotaLabel")}</span>
+              <span className="font-medium text-foreground">
+                {t("blobQuotaValue", { mb: displayBlobQuotaMB })}
+              </span>
+            </div>
+          </GroupedList>
+        </SettingsSection>
+      )}
+
       {marketPlugin && compatibleReleases.length > 0 && (
         <SettingsSection title={t("detailSectionVersions")}>
           <GroupedList inset="edge">
@@ -797,6 +819,8 @@ export function PluginDetailContent(props: PluginDetailContentProps) {
                     : undefined
               const releaseCustomHosts =
                 release.customHosts ?? (isCurrent ? installedManifest?.customHosts : undefined)
+              const releaseBlobQuotaMB =
+                release.blobQuotaMB ?? (isCurrent ? installedManifest?.blobQuotaMB : undefined)
               const mode: "install" | "update" | "switch" = !installedVersion
                 ? "install"
                 : semver.gt(release.version, installedVersion)
@@ -833,7 +857,9 @@ export function PluginDetailContent(props: PluginDetailContentProps) {
                         {release.changelog}
                       </p>
                     )}
-                    {((releaseHosts && releaseHosts.length > 0) || releaseCustomHosts) && (
+                    {((releaseHosts && releaseHosts.length > 0) ||
+                      releaseCustomHosts ||
+                      releaseBlobQuotaMB !== undefined) && (
                       <div className="mt-2 flex flex-wrap gap-1">
                         {releaseHosts?.map((host) => (
                           <span
@@ -848,6 +874,14 @@ export function PluginDetailContent(props: PluginDetailContentProps) {
                           <span className="inline-flex items-center gap-1 rounded-md bg-primary/10 px-1.5 py-0.5 text-[11px] font-medium text-primary dark:bg-primary/16">
                             <Server className="size-3" />
                             {t("customHostsLabel")}
+                          </span>
+                        )}
+                        {releaseBlobQuotaMB !== undefined && (
+                          <span
+                            data-release-blob-quota={releaseBlobQuotaMB}
+                            className="inline-flex items-center rounded-md bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground"
+                          >
+                            {t("blobQuotaLabel")}: {t("blobQuotaValue", { mb: releaseBlobQuotaMB })}
                           </span>
                         )}
                       </div>

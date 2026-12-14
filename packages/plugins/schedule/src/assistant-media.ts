@@ -1,28 +1,14 @@
-import {
-  isNativeHost,
-  LocalMediaController,
-  type LocalMediaNativeFs,
-  type ObservableSource,
-} from "@orahako/sdk"
+import { LocalMediaController, type ObservableSource, type PluginBlobStorage } from "@orahako/sdk"
 
-const DB_NAME = "orahako-schedule-media"
 const ASSISTANT_KEY = "widget-assistant"
 
-/**
- * Persists the custom schedule widget assistant media via `@orahako/sdk`'s
- * shared `LocalMediaController` (native `mediaFs` in native hosts, IndexedDB on Web).
- */
+/** Persists the custom schedule widget assistant media in manifest-scoped blob storage. */
 export class AssistantMediaController {
   readonly urlSource: ObservableSource<string | null>
   private readonly controller: LocalMediaController
 
-  constructor(nativeFs?: LocalMediaNativeFs) {
-    this.controller = new LocalMediaController({
-      dbName: DB_NAME,
-      fileKey: ASSISTANT_KEY,
-      isNative: isNativeHost,
-      nativeFs,
-    })
+  constructor(blobs: PluginBlobStorage) {
+    this.controller = new LocalMediaController({ blobs, fileKey: ASSISTANT_KEY })
     this.urlSource = this.controller.urlSource
   }
 

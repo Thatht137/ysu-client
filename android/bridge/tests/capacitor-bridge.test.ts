@@ -16,10 +16,6 @@ const mocks = vi.hoisted(() => ({
   appAddListener: vi.fn(),
   appExit: vi.fn(),
   deviceGetInfo: vi.fn(),
-  writeFile: vi.fn(),
-  deleteFile: vi.fn(),
-  getUri: vi.fn(),
-  convertFileSrc: vi.fn(),
 }))
 
 const nativePlugin = {
@@ -39,27 +35,17 @@ const appPlugin = {
 }
 
 const devicePlugin = { getInfo: mocks.deviceGetInfo }
-const filesystemPlugin = {
-  writeFile: mocks.writeFile,
-  deleteFile: mocks.deleteFile,
-  getUri: mocks.getUri,
-}
 
 beforeEach(() => {
   vi.resetAllMocks()
   mocks.addNativeListener.mockResolvedValue({ remove: async () => {} })
   mocks.appAddListener.mockResolvedValue({ remove: async () => {} })
   mocks.clearCookies.mockResolvedValue(undefined)
-  mocks.convertFileSrc.mockImplementation(
-    (uri: string) => `capacitor://localhost/_capacitor_file_${uri}`
-  )
   Reflect.set(globalThis, "Capacitor", {
-    convertFileSrc: mocks.convertFileSrc,
     Plugins: {
       OrahakoNative: nativePlugin,
       App: appPlugin,
       Device: devicePlugin,
-      Filesystem: filesystemPlugin,
       CapacitorHttp: { request: mocks.httpRequest },
       CapacitorCookies: { clearAllCookies: mocks.clearCookies },
     },
@@ -301,7 +287,7 @@ describe("HTTP", () => {
   })
 })
 
-describe("app, device, and media filesystem", () => {
+describe("app and device", () => {
   it("delegates app operations without assimilating Capacitor's thenable plugin proxy", async () => {
     const proxyApp = new Proxy(appPlugin, {
       get(target, property) {
@@ -399,28 +385,5 @@ describe("app, device, and media filesystem", () => {
       sdkApiVersion: 35,
       webEngine: "WebView 132.0.6834.163",
     })
-  })
-
-  it("uses the app data directory and converts media URIs with cache busting", async () => {
-    const mediaFs = createCapacitorHostBridge().mediaFs!
-    mocks.writeFile.mockResolvedValue({ uri: "file:///data/media.png" })
-    mocks.deleteFile.mockResolvedValue(undefined)
-    mocks.getUri.mockResolvedValue({ uri: "file:///data/media.png" })
-    vi.spyOn(Date, "now").mockReturnValue(123456)
-
-    await mediaFs.writeBase64("media.png", "aGVsbG8=")
-    await mediaFs.deleteFile("media.png")
-    await expect(mediaFs.getFileUrl("media.png")).resolves.toBe(
-      "capacitor://localhost/_capacitor_file_file:///data/media.png?t=123456"
-    )
-
-    expect(mocks.writeFile).toHaveBeenCalledWith({
-      path: "media.png",
-      data: "aGVsbG8=",
-      directory: "DATA",
-      recursive: true,
-    })
-    expect(mocks.deleteFile).toHaveBeenCalledWith({ path: "media.png", directory: "DATA" })
-    expect(mocks.getUri).toHaveBeenCalledWith({ path: "media.png", directory: "DATA" })
   })
 })

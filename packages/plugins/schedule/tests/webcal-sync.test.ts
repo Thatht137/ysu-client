@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import type { ClassPeriod, Course, CurrentWeek, TermCalendar } from "@orahako/academic-sdk"
 import {
+  createMemoryBlobStorage,
   createObservableSource,
   type PluginKeyValueStorage,
   type PluginStorageService,
@@ -75,6 +76,7 @@ describe("WebcalFeedSyncController", () => {
     const storage: PluginStorageService = {
       local: localBackend,
       secure: createMemoryKv(),
+      blobs: createMemoryBlobStorage(),
     }
 
     const calls: Array<{ method: string; body: Record<string, unknown> }> = []
@@ -210,6 +212,7 @@ describe("WebcalFeedSyncController", () => {
     const storage: PluginStorageService = {
       local: createMemoryKv(),
       secure: createMemoryKv(),
+      blobs: createMemoryBlobStorage(),
     }
     const settings = scheduleSettingsStore.create(storage)
     await vi.waitFor(() => {
@@ -252,6 +255,7 @@ describe("WebcalFeedSyncController", () => {
     const storage: PluginStorageService = {
       local: createMemoryKv(),
       secure: createMemoryKv(),
+      blobs: createMemoryBlobStorage(),
     }
     const settings = scheduleSettingsStore.create(storage)
     await vi.waitFor(() => {
@@ -324,6 +328,7 @@ describe("WebcalFeedSyncController", () => {
     const storage: PluginStorageService = {
       local: createMemoryKv(),
       secure: createMemoryKv(),
+      blobs: createMemoryBlobStorage(),
     }
     const settings = scheduleSettingsStore.create(storage)
     await vi.waitFor(() => {

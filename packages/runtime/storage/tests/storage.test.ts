@@ -30,7 +30,10 @@ import {
   type PluginStorageService,
 } from "@orahako/sdk"
 import {
+  createIndexedDbBlobBackend,
   createLocalStorageAdapter,
+  createMemoryBlobBackend,
+  createNamespacedBlobStorage,
   createScopedStorage,
   createSecureStorageAdapter,
   formatPluginStorageKey,
@@ -299,5 +302,104 @@ describe("@orahako/runtime-storage", () => {
     const raw = await scoped.local.getItem("counter-state")
     expect(raw).not.toBeNull()
     expect(JSON.parse(raw!)).toEqual({ version: 1, state: { count: 1 } })
+  })
+
+  it("rejects blob writes without a declared quota and validates keys", async () => {
+    const scoped = createScopedStorage("plugin.undeclared", {
+      blobs: createMemoryBlobBackend(),
+    })
+
+    await expect(scoped.blobs.put("avatar", new Blob(["x"]))).rejects.toThrow(
+      'Plugin "plugin.undeclared" does not declare blobQuotaMB in manifest'
+    )
+    expect(await scoped.blobs.usage()).toEqual({ usedBytes: 0, quotaBytes: 0, count: 0 })
+
+    const declared = createScopedStorage("plugin.declared", {
+      blobs: createMemoryBlobBackend(),
+      blobQuotaMB: 1,
+    })
+    await expect(declared.blobs.put("", new Blob(["x"]))).rejects.toThrow("non-empty")
+  })
+
+  it("provides all blob operations when blobQuotaMB is declared", async () => {
+    const backend = createMemoryBlobBackend()
+    const scoped = createScopedStorage("plugin.media", { blobs: backend, blobQuotaMB: 1 })
+
+    await scoped.blobs.put("images/b.png", new TextEncoder().encode("bbb"), {
+      type: "image/png",
+      custom: { retained: true },
+    })
+    await scoped.blobs.put("images/a.png", new Blob(["aa"], { type: "image/png" }))
+    await scoped.blobs.put("notes.txt", new TextEncoder().encode("note").buffer)
+
+    expect(await (await scoped.blobs.get("images/b.png"))?.text()).toBe("bbb")
+    expect(await scoped.blobs.stat("images/b.png")).toMatchObject({
+      key: "images/b.png",
+      size: 3,
+      type: "image/png",
+      custom: { retained: true },
+    })
+    expect((await scoped.blobs.list("images/")).map((meta) => meta.key)).toEqual([
+      "images/a.png",
+      "images/b.png",
+    ])
+    expect(await scoped.blobs.usage()).toEqual({
+      usedBytes: 9,
+      quotaBytes: 1024 * 1024,
+      count: 3,
+    })
+
+    await scoped.blobs.delete("images/a.png")
+    expect(await scoped.blobs.stat("images/a.png")).toBeNull()
+    await scoped.blobs.clear()
+    expect(await scoped.blobs.list()).toEqual([])
+    expect(await scoped.blobs.usage()).toMatchObject({ usedBytes: 0, count: 0 })
+  })
+
+  it("enforces overwrite net-delta quota and serializes concurrent writes", async () => {
+    const blobs = createNamespacedBlobStorage("plugin.quota", createMemoryBlobBackend(), 10)
+    await blobs.put("avatar", new Blob(["12345678"]))
+    await blobs.put("avatar", new Blob(["1234567890"]))
+    expect(await blobs.usage()).toEqual({ usedBytes: 10, quotaBytes: 10, count: 1 })
+    await expect(blobs.put("extra", new Blob(["x"]))).rejects.toThrow(
+      'Plugin "plugin.quota" blob quota exceeded'
+    )
+
+    await blobs.clear()
+    const results = await Promise.allSettled([
+      blobs.put("first", new Blob(["1234567"])),
+      blobs.put("second", new Blob(["12345678"])),
+    ])
+    expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1)
+    expect(results.filter((result) => result.status === "rejected")).toHaveLength(1)
+    expect((await blobs.usage()).usedBytes).toBeLessThanOrEqual(10)
+  })
+
+  it("isolates plugins and supports administrative cleanup and usage queries", async () => {
+    const blobs = createMemoryBlobBackend()
+    const service = new NamespacedStorageService({ blobs })
+    const alpha = createScopedStorage("plugin.alpha", { blobs, blobQuotaMB: 1 })
+    const beta = createScopedStorage("plugin.beta", { blobs, blobQuotaMB: 1 })
+    await alpha.blobs.put("shared", new Blob(["alpha"]))
+    await beta.blobs.put("shared", new Blob(["beta"]))
+
+    expect(await (await alpha.blobs.get("shared"))?.text()).toBe("alpha")
+    expect(await (await beta.blobs.get("shared"))?.text()).toBe("beta")
+    expect(await service.getPluginBlobUsage("plugin.alpha", 2)).toEqual({
+      usedBytes: 5,
+      quotaBytes: 2 * 1024 * 1024,
+      count: 1,
+    })
+
+    await service.clearPluginBlobs("plugin.alpha")
+    expect(await alpha.blobs.get("shared")).toBeNull()
+    expect(await (await beta.blobs.get("shared"))?.text()).toBe("beta")
+  })
+
+  it("uses the memory backend when IndexedDB is unavailable", async () => {
+    const backend = createIndexedDbBlobBackend({ factory: undefined })
+    const blobs = createNamespacedBlobStorage("plugin.fallback", backend, 4)
+    await blobs.put("data", new Blob(["test"]))
+    expect(await (await blobs.get("data"))?.text()).toBe("test")
   })
 })

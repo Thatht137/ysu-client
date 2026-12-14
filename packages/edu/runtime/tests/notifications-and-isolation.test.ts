@@ -8,6 +8,7 @@ import {
 } from "@orahako/kernel"
 import * as SdkNamespace from "@orahako/sdk"
 import {
+  createMemoryBlobStorage,
   createObservableSource,
   definePlugin,
   PLUGIN_API_VERSION,
@@ -49,6 +50,7 @@ function createMemoryStoragePlugin() {
       const storage: PluginStorageService = {
         local: wrap(new Map()),
         secure: wrap(new Map()),
+        blobs: createMemoryBlobStorage(),
       }
       ctx.set("storage", storage)
     },
