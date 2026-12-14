@@ -86,6 +86,7 @@ struct Index {
       .domStorageAccess(true)
       .databaseAccess(true)
       .fileAccess(false)
+      .zoomAccess(false)
       .mixedMode(MixedMode.None)
       .javaScriptOnDocumentStart(this.bridgeScripts)
       .onControllerAttached(() => {
