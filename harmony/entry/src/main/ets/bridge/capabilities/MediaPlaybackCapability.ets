@@ -186,7 +186,7 @@ export class MediaPlaybackCapability implements NativeCapability {
     this.artworkUrl = this.optionalHttpUrl(payload['artworkUrl'], 'artworkUrl')
     this.artworkHeaders = this.stringRecord(payload['artworkHeaders'], 'artworkHeaders')
     this.deepLink = optionalString(payload, 'deepLink')
-    this.lyric = this.resolveLyricFromPayload(payload)
+    this.lyric = optionalString(payload, 'lyric')
     this.snapshot.durationMs = this.nonNegativeNumber(payload['durationMs'], 'durationMs') ?? 0
     this.initialPositionMs = this.nonNegativeNumber(payload['positionMs'], 'positionMs') ?? 0
     this.snapshot.positionMs = this.initialPositionMs
@@ -241,9 +241,7 @@ export class MediaPlaybackCapability implements NativeCapability {
       artworkChanged = true
     }
     if (this.hasKey(payload, 'deepLink')) this.deepLink = optionalString(payload, 'deepLink')
-    if (this.hasLyricUpdate(payload)) {
-      this.lyric = this.resolveLyricFromPayload(payload)
-    }
+    if (this.hasKey(payload, 'lyric')) this.lyric = optionalString(payload, 'lyric')
     const durationMs = this.nonNegativeNumber(payload['durationMs'], 'durationMs')
     if (durationMs !== undefined) this.snapshot.durationMs = durationMs
     const canNext = this.optionalBoolean(payload['canNext'], 'canNext')
@@ -963,38 +961,6 @@ export class MediaPlaybackCapability implements NativeCapability {
 
   private hasKey(payload: Record<string, Object>, key: string): boolean {
     return Object.keys(payload).indexOf(key) >= 0
-  }
-
-  private hasLyricUpdate(payload: Record<string, Object>): boolean {
-    if (this.hasKey(payload, 'lyric')) return true
-    const rawExtras = payload['extras']
-    if (rawExtras !== undefined && rawExtras !== null && typeof rawExtras === 'object' && !Array.isArray(rawExtras)) {
-      return this.hasKey(rawExtras as Record<string, Object>, 'lyricInfo')
-    }
-    return false
-  }
-
-  private resolveLyricFromPayload(payload: Record<string, Object>): string | undefined {
-    if (this.hasKey(payload, 'lyric')) {
-      return optionalString(payload, 'lyric')
-    }
-    const rawExtras = payload['extras']
-    if (rawExtras === undefined || rawExtras === null || typeof rawExtras !== 'object' || Array.isArray(rawExtras)) {
-      return undefined
-    }
-    const extras = rawExtras as Record<string, Object>
-    const rawLyricInfo = extras['lyricInfo']
-    if (typeof rawLyricInfo !== 'string') return undefined
-    try {
-      const parsed = JSON.parse(rawLyricInfo) as Record<string, Object>
-      const lyric = parsed['lyric']
-      if (typeof lyric === 'string' && lyric.trim().length > 0) {
-        return lyric
-      }
-    } catch {
-      // Ignore malformed OEM lyric payloads.
-    }
-    return undefined
   }
 
   private validateHttpUrl(url: string, field: string): void {
