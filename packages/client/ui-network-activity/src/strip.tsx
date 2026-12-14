@@ -1,5 +1,6 @@
 import { Loader2, X } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
+import { createPortal } from "react-dom"
 import type {
   DerivedComponentProps,
   NetworkActivityCategory,
@@ -18,7 +19,7 @@ import type { ActivitySettingsStore } from "./state"
 
 const SUMMARY_VISIBLE_MS = 4_000
 const COMPACT_DONE_MS = 950
-const COMPACT_ERROR_MS = 1_450
+const COMPACT_ERROR_MS = 3_000
 const TICK_MS = 100
 const MAX_VISIBLE_REQUESTS = 3
 
@@ -62,7 +63,7 @@ const COMPACT_DONE_STYLE = `
 [data-network-compact-done="ok"] {
   animation: orahako-net-done-lifecycle ${COMPACT_DONE_MS}ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
-[data-network-compact-done="error"] {
+[data-network-compact-done="error"]:not([data-network-error-open=""]) {
   animation: orahako-net-done-lifecycle ${COMPACT_ERROR_MS}ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 [data-network-compact-done-check] {
@@ -76,10 +77,25 @@ const COMPACT_DONE_STYLE = `
   transform-origin: center;
   animation: orahako-net-done-dot 180ms cubic-bezier(0.22, 1, 0.36, 1) 180ms forwards;
 }
+@keyframes orahako-net-popover-in {
+  0% {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.95);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+[data-network-error-popover] {
+  transform-origin: top left;
+  animation: orahako-net-popover-in 210ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
 @media (prefers-reduced-motion: reduce) {
   [data-network-compact-done],
   [data-network-compact-done-check],
-  [data-network-compact-done-dot] {
+  [data-network-compact-done-dot],
+  [data-network-error-popover] {
     animation: none;
     stroke-dashoffset: 0;
     opacity: 1;
@@ -180,6 +196,24 @@ function monotonicNow(): number {
   return typeof performance === "undefined" ? Date.now() : performance.now()
 }
 
+function collectUnresolvedFailedRecords(snapshot: NetworkActivitySnapshot): readonly FlowRow[] {
+  const sessionStart = snapshot.session?.startedAt ?? 0
+  const latestByTarget = new Map<string, FlowRow>()
+  for (const record of snapshot.history) {
+    if (record.startedAt < sessionStart) continue
+    const key = `${record.label ?? ""}::${record.category}::${record.method}`
+    latestByTarget.set(key, {
+      id: record.id,
+      category: record.category,
+      label: record.label,
+      startedAt: record.startedAt,
+      durationMs: record.durationMs,
+      outcome: record.outcome,
+    })
+  }
+  return Array.from(latestByTarget.values()).filter((item) => item.outcome === "error")
+}
+
 /** Byte progress for single-request tasks, request count for batches, plain label for indeterminate single tasks. */
 function taskLabel(t: Translator<NetworkActivityDictionary>, task: NetworkTask): string {
   const percent =
@@ -231,12 +265,22 @@ export const NetworkActivityStrip: SlotComponent<NetworkActivityStripProps> = (p
   const [summaryVisible, setSummaryVisible] = useState(false)
   const [compactDoneOutcome, setCompactDoneOutcome] = useState<"ok" | "error" | null>(null)
   const [compactDoneKey, setCompactDoneKey] = useState(0)
+  const [errorDetailsOpen, setErrorDetailsOpen] = useState(false)
+  const [errorPopoverPos, setErrorPopoverPos] = useState<{
+    readonly top: number
+    readonly left: number
+    readonly width: number
+  } | null>(null)
   const [debugDismissed, setDebugDismissed] = useState(false)
+  const errorTriggerWrapRef = useRef<HTMLSpanElement | null>(null)
+  const errorPopoverRef = useRef<HTMLDivElement | null>(null)
   const wasBusy = useRef(false)
   const session = snapshot.session
   const lastOutcome = snapshot.history[snapshot.history.length - 1]?.outcome
   const compactOutcome: "ok" | "error" | null =
     session && session.unresolvedFailed > 0 ? "error" : lastOutcome === "ok" ? "ok" : null
+  const failedRecords =
+    compactDoneOutcome === "error" ? collectUnresolvedFailedRecords(snapshot) : []
 
   useEffect(() => {
     if (!needsTick) return
@@ -250,6 +294,7 @@ export const NetworkActivityStrip: SlotComponent<NetworkActivityStripProps> = (p
       wasBusy.current = true
       setSummaryVisible(false)
       setCompactDoneOutcome(null)
+      setErrorDetailsOpen(false)
       setDebugDismissed(false)
       return
     }
@@ -258,19 +303,77 @@ export const NetworkActivityStrip: SlotComponent<NetworkActivityStripProps> = (p
     setSummaryVisible(true)
     const summaryTimer = setTimeout(() => setSummaryVisible(false), SUMMARY_VISIBLE_MS)
 
-    let compactTimer: ReturnType<typeof setTimeout> | undefined
     if (density === "compact" && showCompletionCheck && compactOutcome !== null) {
       setCompactDoneKey((k) => k + 1)
       setCompactDoneOutcome(compactOutcome)
-      const durationMs = compactOutcome === "error" ? COMPACT_ERROR_MS : COMPACT_DONE_MS
-      compactTimer = setTimeout(() => setCompactDoneOutcome(null), durationMs)
+      setErrorDetailsOpen(false)
     }
 
     return () => {
       clearTimeout(summaryTimer)
-      if (compactTimer !== undefined) clearTimeout(compactTimer)
     }
   }, [isBusy, density, showCompletionCheck, compactOutcome])
+
+  useEffect(() => {
+    if (compactDoneOutcome === null || errorDetailsOpen) return
+    const durationMs = compactDoneOutcome === "error" ? COMPACT_ERROR_MS : COMPACT_DONE_MS
+    const timer = setTimeout(() => setCompactDoneOutcome(null), durationMs)
+    return () => clearTimeout(timer)
+  }, [compactDoneOutcome, compactDoneKey, errorDetailsOpen])
+
+  useEffect(() => {
+    if (!errorDetailsOpen || typeof document === "undefined") {
+      setErrorPopoverPos(null)
+      return
+    }
+    const updatePosition = () => {
+      const triggerEl = errorTriggerWrapRef.current
+      if (
+        !triggerEl ||
+        typeof triggerEl.getBoundingClientRect !== "function" ||
+        typeof window === "undefined"
+      ) {
+        setErrorPopoverPos(null)
+        return
+      }
+      const rect = triggerEl.getBoundingClientRect()
+      const viewportWidth = window.innerWidth || 360
+      const margin = 12
+      const width = Math.min(264, Math.max(200, viewportWidth - margin * 2))
+      const left = Math.min(Math.max(margin, rect.left), viewportWidth - width - margin)
+      const top = rect.bottom + 8
+      setErrorPopoverPos({ top, left, width })
+    }
+    updatePosition()
+
+    const handlePointerDown = (event: Event) => {
+      const target = event.target
+      if (target instanceof Node) {
+        if (errorTriggerWrapRef.current?.contains(target)) return
+        if (errorPopoverRef.current?.contains(target)) return
+      }
+      setErrorDetailsOpen(false)
+      setCompactDoneOutcome(null)
+    }
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setErrorDetailsOpen(false)
+        setCompactDoneOutcome(null)
+      }
+    }
+    document.addEventListener("pointerdown", handlePointerDown, true)
+    document.addEventListener("keydown", handleKeyDown)
+    if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+      window.addEventListener("resize", updatePosition)
+    }
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown, true)
+      document.removeEventListener("keydown", handleKeyDown)
+      if (typeof window !== "undefined" && typeof window.removeEventListener === "function") {
+        window.removeEventListener("resize", updatePosition)
+      }
+    }
+  }, [errorDetailsOpen])
 
   if (!activePlacement) return null
 
@@ -292,28 +395,111 @@ export const NetworkActivityStrip: SlotComponent<NetworkActivityStripProps> = (p
     if (!hasActive) {
       if (compactDoneOutcome === null || !showCompletionCheck) return null
       const isError = compactDoneOutcome === "error"
-      return (
-        <span
-          key={compactDoneKey}
-          data-network-compact-done={compactDoneOutcome}
-          aria-hidden="true"
-          className={cn(
-            "pointer-events-none inline-flex shrink-0 items-center",
-            isError ? "text-destructive/90" : "text-foreground/80"
-          )}
-        >
-          <style data-network-compact-done-style="">{COMPACT_DONE_STYLE}</style>
-          <svg viewBox="0 0 16 16" className="size-3.5" fill="none">
-            <circle
-              cx="8"
-              cy="8"
-              r="6.25"
-              stroke="currentColor"
-              strokeOpacity={isError ? "0.38" : "0.28"}
-              strokeWidth="1.2"
-            />
-            {isError ? (
-              <>
+      if (isError) {
+        const primaryFailed = failedRecords[0]
+        const primaryLabel = primaryFailed
+          ? resolveActivityLabel(
+              t,
+              translateExternal,
+              locale,
+              primaryFailed.label,
+              primaryFailed.category
+            )
+          : null
+        const errorBadgeText =
+          showRequestLabel && primaryLabel
+            ? failedRecords.length > 1
+              ? t("errorBadge.multiple", {
+                  label: primaryLabel,
+                  count: locale === "zh" ? failedRecords.length : failedRecords.length - 1,
+                })
+              : t("errorBadge.single", { label: primaryLabel })
+            : null
+        const popoverCard = errorDetailsOpen ? (
+          <div
+            ref={errorPopoverRef}
+            role="dialog"
+            data-network-error-popover=""
+            style={
+              errorPopoverPos
+                ? {
+                    position: "fixed",
+                    top: `${errorPopoverPos.top}px`,
+                    left: `${errorPopoverPos.left}px`,
+                    width: `${errorPopoverPos.width}px`,
+                  }
+                : undefined
+            }
+            className={cn(
+              "z-50 rounded-xl bg-card/95 p-2.5 text-left text-xs text-foreground shadow-lg ring-1 ring-border/60 backdrop-blur-md",
+              !errorPopoverPos && "absolute top-full left-0 mt-1.5 w-60 max-w-[calc(100vw-2rem)]"
+            )}
+          >
+            <div className="mb-1.5 flex items-center justify-between gap-2 border-b border-border/40 pb-1.5">
+              <span className="font-medium text-foreground">{t("errorBadge.title")}</span>
+              <button
+                type="button"
+                aria-label={t("errorBadge.close")}
+                onClick={() => {
+                  setErrorDetailsOpen(false)
+                  setCompactDoneOutcome(null)
+                }}
+                className="inline-flex size-5 shrink-0 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              >
+                <X className="size-3.5" />
+              </button>
+            </div>
+            <div className="flex max-h-48 flex-col gap-1 overflow-auto">
+              {failedRecords.map((item) => (
+                <div
+                  key={item.id}
+                  data-network-error-item=""
+                  className="flex items-center justify-between gap-2 py-0.5 text-[11px]"
+                >
+                  <span className="min-w-0 flex-1 truncate text-foreground">
+                    {resolveActivityLabel(t, translateExternal, locale, item.label, item.category)}
+                  </span>
+                  <span className="shrink-0 text-muted-foreground tabular-nums">
+                    {formatDuration(item.durationMs)}
+                  </span>
+                  <span className="shrink-0 text-destructive">{t("status.error")}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : null
+        const canPortal =
+          errorPopoverPos !== null && typeof document !== "undefined" && Boolean(document.body)
+
+        return (
+          <span
+            ref={errorTriggerWrapRef}
+            key={compactDoneKey}
+            data-network-compact-done="error"
+            data-network-error-open={errorDetailsOpen ? "" : undefined}
+            className="relative inline-flex min-w-0 shrink-0 items-center"
+          >
+            <style data-network-compact-done-style="">{COMPACT_DONE_STYLE}</style>
+            <button
+              type="button"
+              data-network-error-trigger=""
+              aria-label={t("errorBadge.ariaLabel")}
+              aria-expanded={errorDetailsOpen}
+              onClick={() => setErrorDetailsOpen((open) => !open)}
+              className={cn(
+                "inline-flex max-w-[10.5rem] items-center gap-1 rounded-full px-1.5 py-0.5 text-[11px] leading-none text-destructive/90 transition-colors hover:bg-destructive/10 active:bg-destructive/15",
+                errorDetailsOpen && "bg-destructive/10"
+              )}
+            >
+              <svg viewBox="0 0 16 16" className="size-3.5 shrink-0" fill="none" aria-hidden="true">
+                <circle
+                  cx="8"
+                  cy="8"
+                  r="6.25"
+                  stroke="currentColor"
+                  strokeOpacity="0.38"
+                  strokeWidth="1.2"
+                />
                 <path
                   d="M8 4.8 V8.7"
                   pathLength={100}
@@ -329,18 +515,39 @@ export const NetworkActivityStrip: SlotComponent<NetworkActivityStripProps> = (p
                   fill="currentColor"
                   data-network-compact-done-dot=""
                 />
-              </>
-            ) : (
-              <path
-                d="M4.8 8.2 L7 10.4 L11.4 5.8"
-                pathLength={100}
-                stroke="currentColor"
-                strokeWidth="1.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                data-network-compact-done-check=""
-              />
-            )}
+              </svg>
+              {errorBadgeText && <span className="truncate">{errorBadgeText}</span>}
+            </button>
+            {popoverCard && (canPortal ? createPortal(popoverCard, document.body) : popoverCard)}
+          </span>
+        )
+      }
+      return (
+        <span
+          key={compactDoneKey}
+          data-network-compact-done="ok"
+          aria-hidden="true"
+          className="pointer-events-none inline-flex shrink-0 items-center text-foreground/80"
+        >
+          <style data-network-compact-done-style="">{COMPACT_DONE_STYLE}</style>
+          <svg viewBox="0 0 16 16" className="size-3.5" fill="none">
+            <circle
+              cx="8"
+              cy="8"
+              r="6.25"
+              stroke="currentColor"
+              strokeOpacity="0.28"
+              strokeWidth="1.2"
+            />
+            <path
+              d="M4.8 8.2 L7 10.4 L11.4 5.8"
+              pathLength={100}
+              stroke="currentColor"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              data-network-compact-done-check=""
+            />
           </svg>
         </span>
       )

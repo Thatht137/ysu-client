@@ -14,6 +14,13 @@ export const networkActivityDictionary = defineDictionary({
       error: "失败",
       aborted: "中止",
     },
+    errorBadge: {
+      single: "{label}失败",
+      multiple: "{label}等 {count} 项失败",
+      ariaLabel: "查看失败的网络请求",
+      title: "以下请求加载失败",
+      close: "关闭",
+    },
     debug: {
       title: "加载流",
       active: "{count} 个请求进行中",
@@ -65,6 +72,13 @@ export const networkActivityDictionary = defineDictionary({
       ok: "Done",
       error: "Failed",
       aborted: "Aborted",
+    },
+    errorBadge: {
+      single: "{label} failed",
+      multiple: "{label} +{count} failed",
+      ariaLabel: "Inspect failed network requests",
+      title: "Failed requests",
+      close: "Close",
     },
     debug: {
       title: "Load flow",

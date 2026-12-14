@@ -483,8 +483,51 @@ describe("@orahako/ui-network-activity", () => {
       })
       expect(dom.container.toHtml()).toContain('data-network-compact-done="error"')
       expect(dom.container.toHtml()).toContain("data-network-compact-done-dot")
+      expect(dom.container.toHtml()).toContain("拉取成绩单失败")
+
+      const findNode = (
+        root: MiniDomNode,
+        predicate: (node: MiniDomNode) => boolean
+      ): MiniDomNode | undefined => {
+        if (predicate(root)) return root
+        for (const child of root.childNodes) {
+          const found = findNode(child, predicate)
+          if (found) return found
+        }
+        return undefined
+      }
+      const clickNode = (node: MiniDomNode) => {
+        const propsKey = Object.keys(node).find((key) => key.startsWith("__reactProps$"))
+        const props = propsKey
+          ? (Reflect.get(node, propsKey) as { onClick?: () => void } | undefined)
+          : undefined
+        props?.onClick?.()
+      }
+
+      // Clicking the error badge opens the failure list popover and pauses auto-dismiss
+      const errorTrigger = findNode(dom.container, (node) =>
+        node.attributes.has("data-network-error-trigger")
+      )
+      expect(errorTrigger).toBeDefined()
       await act(async () => {
-        vi.advanceTimersByTime(1_500)
+        clickNode(errorTrigger!)
+      })
+      expect(dom.container.toHtml()).toContain('data-network-error-popover=""')
+      expect(dom.container.toHtml()).toContain("以下请求加载失败")
+      await act(async () => {
+        vi.advanceTimersByTime(5_000)
+      })
+      // Still visible while popover is open
+      expect(dom.container.toHtml()).toContain('data-network-error-popover=""')
+
+      // Closing the popover dismisses the error badge
+      const closeErrorBtn = findNode(
+        dom.container,
+        (node) => node.attributes.get("aria-label") === "关闭"
+      )
+      expect(closeErrorBtn).toBeDefined()
+      await act(async () => {
+        clickNode(closeErrorBtn!)
       })
       expect(dom.container.toHtml()).not.toContain("data-network-compact-done")
 
@@ -525,7 +568,7 @@ describe("@orahako/ui-network-activity", () => {
       })
       expect(dom.container.toHtml()).toContain('data-network-compact-done="error"')
       await act(async () => {
-        vi.advanceTimersByTime(2_500)
+        vi.advanceTimersByTime(3_100)
       })
       expect(dom.container.toHtml()).not.toContain("data-network-compact-done")
 
