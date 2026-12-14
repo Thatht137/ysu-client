@@ -14,7 +14,7 @@
   - Orahako 支持深色模式、自定义背景图与卡片样式（`data-shell-card-style`）。
   - 常规表面与文字使用语义 Token（`bg-background`、`bg-card`、`bg-muted`、`text-foreground`、`text-muted-foreground`、`border-border`），避免写死 `bg-white` / `bg-black` / `text-gray-*`（图片或暗色遮罩上为保对比度的文字除外）。
 - **复杂画布上的浮层**：悬浮在地图、图片等复杂背景之上的控件，优先用柔和磨砂面 + 极弱阴影（如 `bg-card/85 backdrop-blur-md shadow-sm`），避免生硬的实色白描边。
-- **分组与分割线**：设置项、信息列表、评论区优先用 `GroupedList`（仿 iOS 图标后缩进断线），避免手写通栏实线分割。
+- **分组、分割线与列表字重**：设置项、信息列表、评论区优先用 `GroupedList`（仿 iOS 图标后缩进断线），避免手写通栏实线分割；单行导航/配置项标题用 `text-[15px] font-normal`（桌面 `md:text-sm`），仅在下方有副文案的双行条目或实体卡片标题上用 `font-medium` 拉开层级。
 - **面向用户而非开发者**：界面是给用户使用的，不是给开发者写文档的。一切文案与信息展示从用户体验出发——用自然、简明的人话，去掉无信息增量的装饰文案、重复标题与多余图标，不向普通用户暴露内部协议、接口名、工程术语或原始调试数据（排障信息统一收口到 `debug.panels` 槽位）；所有可见文案与占位符均走词典 `t()`。视觉重心与数学对齐冲突时优先光学对齐。
 - **主题色与动态取色语义分工**（彩色主题与动态取色下 `--foreground` 与 `--primary` 会明显分化，需按视觉角色区分，优先复用 `@orahako/ui-primitives`）：
   1. **主操作 / 强激活 / 唯一焦点 → `bg-primary text-primary-foreground`**：主按钮、开关开启、进度条、选中筛选标签等（不用 `bg-foreground text-background` 替代）。

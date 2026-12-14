@@ -100,7 +100,7 @@ export const AboutPage: SlotComponent<AboutPageProps> = (props) => {
                 <GroupedListIcon>
                   <Code className="size-4" />
                 </GroupedListIcon>
-                <span className="flex-1 text-[15px] font-medium text-foreground">
+                <span className="flex-1 text-[15px] leading-snug font-normal text-foreground">
                   {props.repoLabel}
                 </span>
                 <ExternalLink className="size-4 shrink-0 text-muted-foreground/60" />

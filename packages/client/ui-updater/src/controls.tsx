@@ -232,7 +232,7 @@ export const UpdaterAboutSection: SlotComponent<UpdaterAboutSectionProps> = (pro
             <GroupedListIcon>
               <Download className="size-4" />
             </GroupedListIcon>
-            <span className="flex-1 text-left text-[15px] font-medium text-foreground">
+            <span className="flex-1 text-left text-[15px] leading-snug font-normal text-foreground">
               {t("installApp")}
             </span>
             <span className="text-xs text-muted-foreground">{t("installAppDesc")}</span>
@@ -249,7 +249,7 @@ export const UpdaterAboutSection: SlotComponent<UpdaterAboutSectionProps> = (pro
             <GroupedListIcon>
               <CircleFadingArrowUp className="size-4" />
             </GroupedListIcon>
-            <span className="flex-1 text-left text-[15px] font-medium text-foreground">
+            <span className="flex-1 text-left text-[15px] leading-snug font-normal text-foreground">
               {t("checkUpdate")}
             </span>
           </button>
@@ -267,7 +267,7 @@ export const UpdaterAboutSection: SlotComponent<UpdaterAboutSectionProps> = (pro
                 <GroupedListIcon>
                   <CircleFadingArrowUp className="size-4" />
                 </GroupedListIcon>
-                <span className="flex-1 text-left text-[15px] font-medium text-foreground">
+                <span className="flex-1 text-left text-[15px] leading-snug font-normal text-foreground">
                   {t("checkUpdate")}
                 </span>
               </button>
@@ -329,7 +329,7 @@ export const UpdaterAboutSection: SlotComponent<UpdaterAboutSectionProps> = (pro
               <GroupedListIcon>
                 <GitBranch className="size-4" />
               </GroupedListIcon>
-              <span className="flex-1 text-left text-[15px] font-medium text-foreground">
+              <span className="flex-1 text-left text-[15px] leading-snug font-normal text-foreground">
                 {t("channel")}
               </span>
               <span className="text-xs text-muted-foreground">{channelLabel}</span>
