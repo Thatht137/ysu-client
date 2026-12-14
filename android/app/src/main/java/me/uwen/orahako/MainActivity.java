@@ -22,6 +22,7 @@ import me.uwen.orahako.nativebridge.OrahakoNativePlugin;
 
 public class MainActivity extends BridgeActivity {
     private static final String TAG = "OrahakoHostBridge";
+    private boolean wasPaused = false;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -40,6 +41,30 @@ public class MainActivity extends BridgeActivity {
             if (webView != null) {
                 webView.setVerticalScrollBarEnabled(false);
                 webView.setHorizontalScrollBarEnabled(false);
+            }
+        }
+    }
+
+    @Override
+    public void onPause() {
+        wasPaused = true;
+        super.onPause();
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        if (wasPaused) {
+            wasPaused = false;
+            if (bridge != null) {
+                WebView webView = bridge.getWebView();
+                if (webView != null) {
+                    // Request a fresh surface pass after background GPU texture reclaim.
+                    webView.post(() -> {
+                        webView.invalidate();
+                        webView.postInvalidateOnAnimation();
+                    });
+                }
             }
         }
     }

@@ -229,29 +229,60 @@ export function attachNativeWebViewLifecycle(options: NativeWebViewLifecycleOpti
   }
   invokeWebView("check", { locale: options.getLocale() })
 
-  if (!supportsInitSafeArea) {
-    return () => {
-      disposed = true
+  let repaintFrameId: number | null = null
+  let restoreFrameId: number | null = null
+  const cancelPendingRepaint = (): void => {
+    if (typeof cancelAnimationFrame === "function") {
+      if (repaintFrameId !== null) cancelAnimationFrame(repaintFrameId)
+      if (restoreFrameId !== null) cancelAnimationFrame(restoreFrameId)
+    }
+    repaintFrameId = null
+    restoreFrameId = null
+    if (typeof document !== "undefined" && document.documentElement?.style) {
+      document.documentElement.style.removeProperty("opacity")
     }
   }
 
-  const handleResize = (): void => {
-    invokeWebView("initSafeArea")
-  }
+  const unsubscribeForeground = options.native.onForeground(() => {
+    if (disposed || typeof document === "undefined" || !document.documentElement?.style) return
+    if (typeof requestAnimationFrame !== "function") return
+    cancelPendingRepaint()
+    repaintFrameId = requestAnimationFrame(() => {
+      repaintFrameId = null
+      if (disposed) return
+      // Nudge the WebView compositor to submit a fresh frame after background GPU surface
+      // reclaim without triggering layout reflow or breaking fixed positioning.
+      document.documentElement.style.setProperty("opacity", "0.999")
+      restoreFrameId = requestAnimationFrame(() => {
+        restoreFrameId = null
+        document.documentElement.style.removeProperty("opacity")
+      })
+    })
+  })
+
+  const handleResize = supportsInitSafeArea
+    ? (): void => {
+        invokeWebView("initSafeArea")
+      }
+    : undefined
 
   const win =
-    options.targetWindow ??
-    (typeof window !== "undefined" && typeof window.addEventListener === "function"
-      ? window
-      : undefined)
+    handleResize !== undefined
+      ? (options.targetWindow ??
+        (typeof window !== "undefined" && typeof window.addEventListener === "function"
+          ? window
+          : undefined))
+      : undefined
 
-  if (win) {
+  if (win && handleResize) {
     win.addEventListener("resize", handleResize)
   }
 
   return () => {
     disposed = true
-    if (win) {
+    unsubscribeForeground()
+    cancelPendingRepaint()
+    if (win && handleResize) {
       win.removeEventListener("resize", handleResize)
     }
   }

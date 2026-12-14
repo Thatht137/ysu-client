@@ -535,36 +535,97 @@ describe("@orahako/ui-shell unit helpers", () => {
     const androidCalls: Array<{ id: string; method: string; payload?: Record<string, unknown> }> =
       []
     let androidResizeRegistered = false
-    const disposeAndroidWebView = attachNativeWebViewLifecycle({
-      native: {
-        ...mockNative,
-        capabilities: {
-          ...mockCapabilities,
-          list: () => [
-            { id: "native.webview", version: 1, methods: ["check", "setSystemBarAppearance"] },
-          ],
-          invoke: async <T,>(id: string, method: string, payload?: Record<string, unknown>) => {
-            androidCalls.push({ id, method, ...(payload !== undefined ? { payload } : {}) })
-            return {} as T
+    let triggerForeground: (() => void) | undefined
+    const prevDoc = globalThis.document
+    const prevRaf = globalThis.requestAnimationFrame
+    const prevCaf = globalThis.cancelAnimationFrame
+    const styleProps = new Map<string, string>()
+    const rafQueue = new Map<number, FrameRequestCallback>()
+    let nextRafId = 1
+
+    const globals = globalThis as Record<string, unknown>
+    globals.document = {
+      documentElement: {
+        style: {
+          setProperty: (k: string, v: string) => styleProps.set(k, v),
+          removeProperty: (k: string) => styleProps.delete(k),
+        },
+      },
+    }
+    globals.requestAnimationFrame = (cb: FrameRequestCallback) => {
+      const id = nextRafId++
+      rafQueue.set(id, cb)
+      return id
+    }
+    globals.cancelAnimationFrame = (id: number) => {
+      rafQueue.delete(id)
+    }
+
+    try {
+      const disposeAndroidWebView = attachNativeWebViewLifecycle({
+        native: {
+          ...mockNative,
+          onForeground: (listener) => {
+            triggerForeground = listener
+            return () => {
+              triggerForeground = undefined
+            }
+          },
+          capabilities: {
+            ...mockCapabilities,
+            list: () => [
+              { id: "native.webview", version: 1, methods: ["check", "setSystemBarAppearance"] },
+            ],
+            invoke: async <T,>(id: string, method: string, payload?: Record<string, unknown>) => {
+              androidCalls.push({ id, method, ...(payload !== undefined ? { payload } : {}) })
+              return {} as T
+            },
           },
         },
-      },
-      getLocale: () => "zh",
-      targetWindow: {
-        addEventListener() {
-          androidResizeRegistered = true
+        getLocale: () => "zh",
+        targetWindow: {
+          addEventListener() {
+            androidResizeRegistered = true
+          },
+          removeEventListener() {
+            androidResizeRegistered = false
+          },
         },
-        removeEventListener() {
-          androidResizeRegistered = false
-        },
-      },
-    })
+      })
 
-    expect(androidCalls).toEqual([
-      { id: "native.webview@1", method: "check", payload: { locale: "zh" } },
-    ])
-    expect(androidResizeRegistered).toBe(false)
-    disposeAndroidWebView()
+      expect(androidCalls).toEqual([
+        { id: "native.webview@1", method: "check", payload: { locale: "zh" } },
+      ])
+      expect(androidResizeRegistered).toBe(false)
+
+      // Returning to foreground nudges compositor opacity for one frame then clears it cleanly.
+      triggerForeground?.()
+      expect(rafQueue.size).toBe(1)
+      const [firstId, firstCb] = Array.from(rafQueue.entries())[0]!
+      rafQueue.delete(firstId)
+      firstCb(16)
+      expect(styleProps.get("opacity")).toBe("0.999")
+      expect(rafQueue.size).toBe(1)
+      const [secondId, secondCb] = Array.from(rafQueue.entries())[0]!
+      rafQueue.delete(secondId)
+      secondCb(32)
+      expect(styleProps.has("opacity")).toBe(false)
+
+      // Disposing mid-nudge cancels pending frame and restores opacity immediately.
+      triggerForeground?.()
+      const [midId, midCb] = Array.from(rafQueue.entries())[0]!
+      rafQueue.delete(midId)
+      midCb(48)
+      expect(styleProps.get("opacity")).toBe("0.999")
+      disposeAndroidWebView()
+      expect(styleProps.has("opacity")).toBe(false)
+      expect(rafQueue.size).toBe(0)
+      expect(triggerForeground).toBeUndefined()
+    } finally {
+      globals.document = prevDoc
+      globals.requestAnimationFrame = prevRaf
+      globals.cancelAnimationFrame = prevCaf
+    }
   })
 })
 
