@@ -347,6 +347,7 @@ export const onboardingPlugin = definePlugin({
               packageRuntime.setCloudHostingEnabled?.(enabled)
             },
             isNative: () => native.isNative,
+            isAndroid: () => native.platform === "android",
             onForeground: (listener) => native.onForeground(listener),
             hasProvider: (schoolId: string) => providers.hasProvider(schoolId),
             canImportPlugin: () => typeof packageRuntime.installPackage === "function",

@@ -458,6 +458,7 @@ export interface OnboardingWizardInject {
   readonly setUpdatesEnabled?: (enabled: boolean) => void
   readonly setCloudHostingEnabled?: (enabled: boolean) => void
   readonly isNative: () => boolean
+  readonly isAndroid?: () => boolean
   readonly onForeground: (listener: () => void) => () => void
   readonly hasProvider: (schoolId: string) => boolean
   readonly canImportPlugin?: () => boolean
@@ -613,6 +614,7 @@ export const OnboardingWizard: SlotComponent<OnboardingWizardProps> = (props) =>
   const activeStep: string = schoolLocked ? "permissions" : step
   const onPermissionsStep = visible && activeStep === "permissions"
   const native = isNative()
+  const showAndroidPermissions = props.isAndroid ? props.isAndroid() : native
   const showAnalyticsOption = props.hasAnalytics?.() ?? false
 
   useEffect(() => {
@@ -622,8 +624,12 @@ export const OnboardingWizard: SlotComponent<OnboardingWizardProps> = (props) =>
     const refreshPermissions = (): void => {
       const checks: Array<readonly [string, (() => Promise<boolean>) | undefined]> = [
         ["notifications", checkNotificationPermission],
-        ["exactAlarm", checkExactAlarmPermission],
-        ["battery", checkBatteryOptimization],
+        ...(showAndroidPermissions
+          ? ([
+              ["exactAlarm", checkExactAlarmPermission],
+              ["battery", checkBatteryOptimization],
+            ] as const)
+          : []),
       ]
       for (const [key, check] of checks) {
         if (!check) continue
@@ -661,6 +667,7 @@ export const OnboardingWizard: SlotComponent<OnboardingWizardProps> = (props) =>
     checkExactAlarmPermission,
     checkNotificationPermission,
     native,
+    showAndroidPermissions,
     onPermissionsStep,
     onForeground,
   ])
@@ -810,7 +817,7 @@ export const OnboardingWizard: SlotComponent<OnboardingWizardProps> = (props) =>
           },
         ]
       : []),
-    ...(native
+    ...(showAndroidPermissions
       ? [
           {
             id: "exactAlarm",

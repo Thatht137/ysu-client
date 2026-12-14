@@ -57,6 +57,7 @@ export interface NotificationSettingsInject {
     readonly slotsSnapshot: ObservableSource<PluginSlotRegistrySnapshot>
   }
   readonly isNative: () => boolean
+  readonly isAndroid?: () => boolean
   readonly hasBackgroundTasks?: () => boolean
   readonly onForeground: (listener: () => void) => () => void
   readonly checkBatteryOptimization: () => Promise<boolean | null>
@@ -93,14 +94,16 @@ export const NotificationSettingsPanel: SlotComponent<NotificationSettingsPanelP
   const [autoStartDialogOpen, setAutoStartDialogOpen] = useState(false)
 
   const native = props.isNative()
+  const isAndroid = props.isAndroid ? props.isAndroid() : native
   const activeProvider = providerSnap.provider
   const hasBackgroundTasks = props.hasBackgroundTasks ? props.hasBackgroundTasks() : true
   const hasPollingSettings =
     native && hasBackgroundTasks && hasSlice(activeProvider, "nativePolling")
-  const showExactAlarm = Boolean(props.requestExactAlarmPermission && exactAlarmGranted !== null)
-  const showBattery = batteryIgnored !== null
-  const showAutoStart = hasPollingSettings
-  const showPermissionsSection = native && (showExactAlarm || showBattery || showAutoStart)
+  const showExactAlarm =
+    isAndroid && Boolean(props.requestExactAlarmPermission && exactAlarmGranted !== null)
+  const showBattery = isAndroid && batteryIgnored !== null
+  const showAutoStart = isAndroid && hasPollingSettings
+  const showPermissionsSection = isAndroid && (showExactAlarm || showBattery || showAutoStart)
 
   const hasAppReminders = slotsSnapshot.contributions.some(
     (entry) => entry.slot === "settings.notifications.appReminders"
@@ -120,7 +123,7 @@ export const NotificationSettingsPanel: SlotComponent<NotificationSettingsPanelP
 
   const { checkBatteryOptimization, checkExactAlarmPermission, onForeground } = props
   useEffect(() => {
-    if (!native) return
+    if (!isAndroid) return
     let disposed = false
 
     const refreshSystemPermissions = () => {
@@ -156,7 +159,7 @@ export const NotificationSettingsPanel: SlotComponent<NotificationSettingsPanelP
       }
       removeForegroundListener()
     }
-  }, [native, checkBatteryOptimization, checkExactAlarmPermission, onForeground])
+  }, [isAndroid, checkBatteryOptimization, checkExactAlarmPermission, onForeground])
 
   if (!visible) {
     return (

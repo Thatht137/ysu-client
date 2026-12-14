@@ -9,10 +9,14 @@ import { pluginPageHref } from "./router"
 export function parseDeepLinkRoute(url: string, scheme: string): string | null {
   const normalizedScheme = scheme.trim().toLowerCase()
   if (!normalizedScheme) return null
+  const prefix = `${normalizedScheme}://`
+  if (!url.toLowerCase().startsWith(prefix)) return null
   try {
-    const parsed = new URL(url)
+    // Parse with a special scheme (`https:`) because Chromium/ArkWeb builds
+    // without StandardCompliantNonSpecialSchemeURLParsing parse `<custom>://route`
+    // as `host: "", pathname: "//route"` instead of `host: "route", pathname: ""`.
+    const parsed = new URL(`https://${url.slice(prefix.length)}`)
     if (
-      parsed.protocol !== `${normalizedScheme}:` ||
       parsed.username ||
       parsed.password ||
       parsed.port ||

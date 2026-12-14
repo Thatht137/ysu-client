@@ -2,7 +2,9 @@ import { common, Want, WantAgent, wantAgent } from '@kit.AbilityKit'
 import { avSession } from '@kit.AVSessionKit'
 import { backgroundTaskManager } from '@kit.BackgroundTasksKit'
 import { BusinessError } from '@kit.BasicServicesKit'
+import { image } from '@kit.ImageKit'
 import { media } from '@kit.MediaKit'
+import { rcp } from '@kit.RemoteCommunicationKit'
 import { NativeState } from '../NativeState'
 import { CapabilityDescriptor, NativeCapability, optionalString, requiredString } from './NativeCapability'
 
@@ -10,6 +12,8 @@ const CAPABILITY_ID: string = 'native.media-playback'
 const STATE_EVENT: string = 'state'
 const ACTION_EVENT: string = 'action'
 const STATE_EMIT_INTERVAL_MS: number = 1000
+const ARTWORK_MAX_DIMENSION: number = 512
+const ARTWORK_MAX_BYTES: number = 10 * 1024 * 1024
 // @SuppressWarnings syscap
 const SPEED_0_25: media.PlaybackSpeed = media.PlaybackSpeed.SPEED_FORWARD_0_25_X
 // @SuppressWarnings syscap
@@ -97,6 +101,11 @@ export class MediaPlaybackCapability implements NativeCapability {
   private artist?: string
   private album?: string
   private artworkUrl?: string
+  private artworkHeaders: Record<string, string> = {}
+  private artworkPixelMap: image.PixelMap | null = null
+  private artworkGeneration: number = 0
+  private activeArtworkSession: rcp.Session | null = null
+  private loadedArtworkKey?: string
   private deepLink?: string
   private canNext: boolean = false
   private canPrevious: boolean = false
@@ -132,6 +141,7 @@ export class MediaPlaybackCapability implements NativeCapability {
     if (this.disposed) return
     this.disposed = true
     ++this.generation
+    this.clearArtwork()
     this.stopBackgroundTask()
     const player = this.player
     this.player = null
@@ -173,6 +183,7 @@ export class MediaPlaybackCapability implements NativeCapability {
     this.artist = optionalString(payload, 'artist')
     this.album = optionalString(payload, 'album')
     this.artworkUrl = this.optionalHttpUrl(payload['artworkUrl'], 'artworkUrl')
+    this.artworkHeaders = this.stringRecord(payload['artworkHeaders'], 'artworkHeaders')
     this.deepLink = optionalString(payload, 'deepLink')
     this.snapshot.durationMs = this.nonNegativeNumber(payload['durationMs'], 'durationMs') ?? 0
     this.initialPositionMs = this.nonNegativeNumber(payload['positionMs'], 'positionMs') ?? 0
@@ -190,6 +201,7 @@ export class MediaPlaybackCapability implements NativeCapability {
     await this.ensureSession()
     this.syncControlCommands()
     await this.updateLaunchAbility()
+    this.refreshArtwork()
     await this.syncMetadata()
     this.snapshot.status = 'buffering'
     this.emitState(true)
@@ -216,8 +228,15 @@ export class MediaPlaybackCapability implements NativeCapability {
     if (this.hasKey(payload, 'title')) this.title = optionalString(payload, 'title')
     if (this.hasKey(payload, 'artist')) this.artist = optionalString(payload, 'artist')
     if (this.hasKey(payload, 'album')) this.album = optionalString(payload, 'album')
+    let artworkChanged = false
     if (this.hasKey(payload, 'artworkUrl')) {
-      this.artworkUrl = this.optionalHttpUrl(payload['artworkUrl'], 'artworkUrl')
+      const nextUrl = this.optionalHttpUrl(payload['artworkUrl'], 'artworkUrl')
+      if (nextUrl !== this.artworkUrl) artworkChanged = true
+      this.artworkUrl = nextUrl
+    }
+    if (this.hasKey(payload, 'artworkHeaders')) {
+      this.artworkHeaders = this.stringRecord(payload['artworkHeaders'], 'artworkHeaders')
+      artworkChanged = true
     }
     if (this.hasKey(payload, 'deepLink')) this.deepLink = optionalString(payload, 'deepLink')
     const durationMs = this.nonNegativeNumber(payload['durationMs'], 'durationMs')
@@ -231,6 +250,9 @@ export class MediaPlaybackCapability implements NativeCapability {
     await this.ensureSession()
     this.syncControlCommands()
     await this.updateLaunchAbility()
+    if (artworkChanged || (this.artworkUrl !== undefined && this.artworkPixelMap === null && this.activeArtworkSession === null)) {
+      this.refreshArtwork()
+    }
     await this.syncMetadata()
     this.snapshot.updatedAtMs = Date.now()
     this.emitState(true)
@@ -607,12 +629,169 @@ export class MediaPlaybackCapability implements NativeCapability {
     if (this.title !== undefined) metadata.title = this.title
     if (this.artist !== undefined) metadata.artist = this.artist
     if (this.album !== undefined) metadata.album = this.album
-    if (this.artworkUrl !== undefined) metadata.mediaImage = this.artworkUrl
+    if (this.artworkPixelMap !== null) {
+      metadata.mediaImage = this.artworkPixelMap
+    } else if (this.artworkUrl !== undefined && Object.keys(this.artworkHeaders).length === 0) {
+      metadata.mediaImage = this.artworkUrl
+    }
     if (this.snapshot.durationMs > 0) metadata.duration = this.snapshot.durationMs
     try {
       await session.setAVMetadata(metadata)
     } catch {
       // Metadata synchronization must not interrupt native playback.
+    }
+  }
+
+  private artworkCacheKey(url: string, headers: Record<string, string>): string {
+    const keys = Object.keys(headers).sort()
+    const pairs: string[] = []
+    for (const key of keys) {
+      pairs.push(`${key}:${headers[key]}`)
+    }
+    return `${url}\n${pairs.join('\n')}`
+  }
+
+  private refreshArtwork(): void {
+    const url = this.artworkUrl
+    if (url === undefined) {
+      this.clearArtwork()
+      return
+    }
+    const headers: Record<string, string> = {}
+    for (const key of Object.keys(this.artworkHeaders)) {
+      headers[key] = this.artworkHeaders[key]
+    }
+    const key = this.artworkCacheKey(url, headers)
+    if (key === this.loadedArtworkKey && (this.artworkPixelMap !== null || this.activeArtworkSession !== null)) {
+      return
+    }
+    this.clearArtwork()
+    const generation = ++this.artworkGeneration
+    this.loadedArtworkKey = key
+    this.loadArtworkPixelMap(url, headers, generation).catch(() => {})
+  }
+
+  private clearArtwork(): void {
+    ++this.artworkGeneration
+    this.loadedArtworkKey = undefined
+    const activeSession = this.activeArtworkSession
+    this.activeArtworkSession = null
+    if (activeSession !== null) {
+      try {
+        activeSession.close()
+      } catch {
+        // Ignore already closed sessions.
+      }
+    }
+    const existing = this.artworkPixelMap
+    this.artworkPixelMap = null
+    if (existing !== null) {
+      existing.release().catch(() => {})
+    }
+  }
+
+  private async loadArtworkPixelMap(
+    url: string,
+    headers: Record<string, string>,
+    generation: number,
+  ): Promise<void> {
+    let session: rcp.Session | null = null
+    let imageSource: image.ImageSource | null = null
+    let pixelMap: image.PixelMap | null = null
+    const chunks: Uint8Array[] = []
+    let receivedBytes = 0
+    let tooLarge = false
+    try {
+      const rcpHeaders: rcp.RequestHeaders = {}
+      for (const key of Object.keys(headers)) {
+        rcpHeaders[key] = headers[key]
+      }
+      const eventsHandler: rcp.HttpEventsHandler = {
+        onDataReceive: (data: ArrayBuffer): number => {
+          if (receivedBytes + data.byteLength > ARTWORK_MAX_BYTES) {
+            tooLarge = true
+            return 0
+          }
+          chunks.push(new Uint8Array(data).slice())
+          receivedBytes += data.byteLength
+          return data.byteLength
+        },
+      }
+      const configuration: rcp.SessionConfiguration = {
+        requestConfiguration: {
+          tracing: {
+            httpEventsHandler: eventsHandler,
+          },
+        },
+      }
+      session = rcp.createSession(configuration)
+      this.activeArtworkSession = session
+      const request = new rcp.Request(url, 'GET', rcpHeaders)
+      const response = await session.fetch(request)
+      if (this.disposed || generation !== this.artworkGeneration || tooLarge) return
+      if (response.statusCode < 200 || response.statusCode >= 300) return
+
+      let buffer: ArrayBuffer | null = null
+      if (chunks.length > 0 && receivedBytes > 0) {
+        const merged = new Uint8Array(receivedBytes)
+        let offset = 0
+        for (const chunk of chunks) {
+          merged.set(chunk, offset)
+          offset += chunk.byteLength
+        }
+        buffer = merged.buffer as ArrayBuffer
+      } else if (response.body && response.body.byteLength > 0 && response.body.byteLength <= ARTWORK_MAX_BYTES) {
+        buffer = response.body
+      }
+      if (buffer === null) return
+
+      imageSource = image.createImageSource(buffer)
+      const info = await imageSource.getImageInfo()
+      if (this.disposed || generation !== this.artworkGeneration) return
+      const width = info.size.width
+      const height = info.size.height
+      if (width <= 0 || height <= 0) return
+
+      const scale = Math.min(1, ARTWORK_MAX_DIMENSION / Math.max(width, height))
+      const desiredWidth = Math.max(1, Math.round(width * scale))
+      const desiredHeight = Math.max(1, Math.round(height * scale))
+      const decodingOptions: image.DecodingOptions = {
+        desiredSize: {
+          width: desiredWidth,
+          height: desiredHeight,
+        },
+      }
+      pixelMap = await imageSource.createPixelMap(decodingOptions)
+      if (this.disposed || generation !== this.artworkGeneration) {
+        pixelMap.release().catch(() => {})
+        pixelMap = null
+        return
+      }
+      const previous = this.artworkPixelMap
+      this.artworkPixelMap = pixelMap
+      pixelMap = null
+      if (previous !== null) {
+        previous.release().catch(() => {})
+      }
+      await this.syncMetadata()
+    } catch {
+      if (pixelMap !== null) {
+        pixelMap.release().catch(() => {})
+      }
+    } finally {
+      if (imageSource !== null) {
+        imageSource.release().catch(() => {})
+      }
+      if (session !== null) {
+        if (this.activeArtworkSession === session) {
+          this.activeArtworkSession = null
+        }
+        try {
+          session.close()
+        } catch {
+          // Ignore already closed sessions.
+        }
+      }
     }
   }
 

@@ -60,7 +60,10 @@ export default class EntryAbility extends UIAbility {
 
   onNewWant(want: Want, launchParam: AbilityConstant.LaunchParam): void {
     const url = this.deepLink(want)
-    if (url.length > 0) NativeState.dispatch('appUrlOpen', new UrlOpenEvent(url))
+    if (url.length > 0) {
+      NativeState.launchUrl = url
+      NativeState.dispatch('appUrlOpen', new UrlOpenEvent(url))
+    }
   }
 
   onForeground(): void {
@@ -74,6 +77,8 @@ export default class EntryAbility extends UIAbility {
   }
 
   private deepLink(want: Want): string {
+    const direct = want.parameters?.['deepLink']
+    if (typeof direct === 'string' && direct.length > 0) return direct
     const params = want.parameters?.['params']
     if (typeof params === 'string') {
       try {
@@ -83,6 +88,9 @@ export default class EntryAbility extends UIAbility {
       } catch (_) {
         // Fall through to the regular URI deep link.
       }
+    } else if (typeof params === 'object' && params !== null) {
+      const deepLink = (params as Record<string, Object>)['deepLink']
+      if (typeof deepLink === 'string' && deepLink.length > 0) return deepLink
     }
     return want.uri ?? ''
   }
