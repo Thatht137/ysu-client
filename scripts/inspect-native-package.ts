@@ -29,17 +29,20 @@ interface HarmonyAppIdentity {
 }
 
 const SIGNING_MATERIAL = /\.(?:p12|pfx|pem|cer|csr|jks|keystore|p7b)$/i
+const PWA_EXCLUDED_BASENAMES = new Set([
+  "pwa-shell.pack",
+  "sw.js",
+  "icon-192.png",
+  "icon-512.png",
+  "icon-maskable-192.png",
+  "icon-maskable-512.png",
+])
 const ANDROID_IGNORED_BASENAMES = new Set([
   ".ds_store",
   ".DS_Store",
   "CVS",
   "thumbs.db",
   "picasa.ini",
-  "sw.js",
-  "icon-192.png",
-  "icon-512.png",
-  "icon-maskable-192.png",
-  "icon-maskable-512.png",
 ])
 const CAPACITOR_GENERATED_WEB_FILES = new Set(["cordova.js", "cordova_plugins.js"])
 const textDecoder = new TextDecoder()
@@ -94,15 +97,20 @@ function readDistFiles(distDir: string): Map<string, Buffer> {
   return files
 }
 
-function isExcludedFromNativeWeb(format: NativePackageFormat, relative: string): boolean {
-  if (format === "hap") return relative === "types" || relative.startsWith("types/")
-
-  // Mirrors the project-specific and relevant default patterns in android/app/build.gradle.
+export function isExcludedFromNativeWeb(format: NativePackageFormat, relative: string): boolean {
   const segments = relative.split("/")
   const basename = segments.at(-1)!
+  if (format === "hap") {
+    return (
+      relative === "types" || relative.startsWith("types/") || PWA_EXCLUDED_BASENAMES.has(basename)
+    )
+  }
+
+  // Mirrors the project-specific and relevant default patterns in android/app/build.gradle.
   return (
     segments.some((segment) => segment.startsWith(".")) ||
     ANDROID_IGNORED_BASENAMES.has(basename) ||
+    PWA_EXCLUDED_BASENAMES.has(basename) ||
     basename.endsWith(".scc") ||
     basename.endsWith("~") ||
     basename.endsWith("pwa-shell.pack")

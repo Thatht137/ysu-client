@@ -177,15 +177,26 @@ describe("native package inspection", () => {
     expect(() => inspectFixture(fixture)).toThrow("_next/static/chunks/*.js")
   })
 
-  it("accepts matching HAP Web assets while excluding dist/types like sync-harmony", () => {
-    const fixture = makeFixture("hap")
+  it("accepts matching HAP Web assets while excluding dist/types and PWA assets like sync-harmony", () => {
+    const files = {
+      ...hapFiles(),
+      "resources/rawfile/web/icons/icon.svg": "<svg>kept</svg>",
+    }
+    const fixture = makeFixture("hap", files)
     const distDir = writeDist(fixture.root, {
       "index.html": "<h1>current</h1>",
       "_next/static/chunks/main.js": "console.log('hap')",
       "types/routes.d.ts": "export type Route = string",
+      "pwa-shell.pack": "pwa-cache",
+      "sw.js": "service-worker",
+      "icons/icon-192.png": "excluded",
+      "icons/icon-512.png": "excluded",
+      "icons/icon-maskable-192.png": "excluded",
+      "icons/icon-maskable-512.png": "excluded",
+      "icons/icon.svg": "<svg>kept</svg>",
     })
 
-    expect(inspectFixture(fixture, { distDir }).webFiles).toBe(2)
+    expect(inspectFixture(fixture, { distDir }).webFiles).toBe(3)
   })
 
   it("uses the real AAPT exclusions without excluding the whole icons directory", () => {
