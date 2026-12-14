@@ -340,22 +340,11 @@ export const uiShellPlugin = definePlugin<
         !fullscreen && pluginTabs.length > 1 && pluginTabs.some((tab) => tab.isActive)
       const showDesktopBack = showBack && !isDesktopSidebarEntry && !isVisiblePluginTab
 
-      const showMobileThemeToggle = Boolean(
-        activePage?.primary &&
-        appNav.some(
-          (item) =>
-            item.group === "account" &&
-            item.pluginId === activePage.pluginId &&
-            item.page === activePage.id
-        )
-      )
-
       return {
         activePage,
         pageTitle,
         showBack,
         showDesktopBack,
-        showMobileThemeToggle,
         fullscreen,
         routeKey,
         mainGroups,

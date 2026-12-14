@@ -16,6 +16,8 @@ import {
   type PluginManifest,
   type PluginNavigationContribution,
   type PluginNavigationDefinition,
+  type PluginNavigationGroupContribution,
+  type PluginNavigationGroupDefinition,
   type PluginPageContribution,
   type PluginShellContribution,
   type PluginThemeContribution,
@@ -41,6 +43,7 @@ export const UI_RUNTIME_PLUGIN_ID = "orahako.runtime.ui"
 const EMPTY_UI_SNAPSHOT: PluginUIServiceSnapshot = {
   pages: [],
   navigation: [],
+  navigationGroups: [],
   themes: [],
   shells: [],
 }
@@ -53,6 +56,7 @@ export class PluginUIRegistry
   private readonly pages = new Map<string, PluginPageContribution>()
   private readonly routes = new Map<string, string>()
   private readonly navigation = new Map<string, PluginNavigationContribution>()
+  private readonly navigationGroups = new Map<string, PluginNavigationGroupContribution>()
   private readonly themes = new Map<string, PluginThemeContribution>()
   private readonly shells = new Map<string, PluginShellContribution>()
   private cachedSnapshot: PluginUIServiceSnapshot = EMPTY_UI_SNAPSHOT
@@ -114,6 +118,10 @@ export class PluginUIRegistry
       registerPage: registerPageScoped as PluginUIService["registerPage"],
       registerNavigation: (item) =>
         trackPluginRegistration(ctx, () => this.registerNavigationInternal(manifest.id, item)),
+      registerNavigationGroup: (group) =>
+        trackPluginRegistration(ctx, () =>
+          this.registerNavigationGroupInternal(manifest.id, group)
+        ),
       registerTheme: (theme) =>
         trackPluginRegistration(ctx, () => this.registerThemeInternal(manifest.id, theme)),
       registerShell: registerShellScoped as PluginUIService["registerShell"],
@@ -130,6 +138,12 @@ export class PluginUIRegistry
             (a.order ?? 0) - (b.order ?? 0) ||
             (a.title ?? a.titleKey ?? a.id).localeCompare(b.title ?? b.titleKey ?? b.id) ||
             a.id.localeCompare(b.id)
+        ),
+        navigationGroups: Array.from(this.navigationGroups.values()).sort(
+          (a, b) =>
+            (a.order ?? 100) - (b.order ?? 100) ||
+            a.id.localeCompare(b.id) ||
+            a.pluginId.localeCompare(b.pluginId)
         ),
         themes: Array.from(this.themes.values()),
         shells: Array.from(this.shells.values()),
@@ -297,6 +311,23 @@ export class PluginUIRegistry
       pluginId,
     }
     return this.registerSimple(this.navigation, key, registered)
+  }
+
+  private registerNavigationGroupInternal(
+    pluginId: string,
+    group: PluginNavigationGroupDefinition
+  ): () => void {
+    const normalizedId = group.id.trim()
+    if (!normalizedId) {
+      throw new Error("Plugin navigation group id must not be empty")
+    }
+    const key = `${pluginId}:${normalizedId}`
+    const registered: PluginNavigationGroupContribution = {
+      ...group,
+      id: normalizedId,
+      pluginId,
+    }
+    return this.registerSimple(this.navigationGroups, key, registered)
   }
 
   private registerThemeInternal(pluginId: string, theme: PluginThemeDefinition): () => void {

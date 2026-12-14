@@ -508,6 +508,19 @@ describe("@orahako/ui-profile", () => {
           icon: DummyIcon,
           group: "extras",
         })
+        ctx.ui.registerNavigationGroup({
+          id: "toybox",
+          title: "玩具箱",
+          order: 35,
+          layout: "grid",
+        })
+        ctx.ui.registerNavigation({
+          id: "toy-item",
+          title: "Mini Toy",
+          page: "tool",
+          icon: DummyIcon,
+          group: "toybox",
+        })
         ctx.slots.inject("profile.accountActions", () =>
           ctx.slots.register({ id: "logout-btn", slot: "profile.accountActions" }, () => (
             <div>CUSTOM_ACCOUNT_ACTION</div>
@@ -575,9 +588,63 @@ describe("@orahako/ui-profile", () => {
     await dom.render(<OrahakoApp host={host} />)
     expect(router.current.getSnapshot().href).toBe("/?plugin=orahako.profile&page=me")
     expect(dom.container.textContent).toContain("个人资料")
+    expect(dom.container.textContent).toContain("偏好设置")
     expect(dom.container.textContent).toContain("Campus Tool")
+    expect(dom.container.textContent).toContain("玩具箱")
+    expect(dom.container.textContent).toContain("Mini Toy")
     expect(dom.container.textContent).toContain("CUSTOM_ACCOUNT_ACTION")
     expect(dom.container.textContent).toContain("v0.16.0 (b42)")
+
+    // Collapsing and expanding a group toggles its items cleanly
+    const findNodeByAttrValue = (
+      root: MiniNode,
+      attr: string,
+      value: string
+    ): MiniNode | undefined => {
+      if (root.attributes.get(attr) === value) return root
+      for (const child of root.childNodes) {
+        const found = findNodeByAttrValue(child, attr, value)
+        if (found) return found
+      }
+      return undefined
+    }
+    const toySection = findNodeByAttrValue(dom.container, "data-me-group", "toybox")
+    expect(toySection?.attributes.get("data-me-group-layout")).toBe("grid")
+    const toyToggle = toySection?.findByAttr("data-me-group-toggle")
+    expect(toyToggle).toBeDefined()
+    await act(async () => {
+      toyToggle!.click()
+    })
+    expect(dom.container.textContent).not.toContain("Mini Toy")
+    await act(async () => {
+      findNodeByAttrValue(dom.container, "data-me-group", "toybox")!
+        .findByAttr("data-me-group-toggle")!
+        .click()
+    })
+    expect(dom.container.textContent).toContain("Mini Toy")
+
+    // Right-clicking / long-pressing a nav item pins it to the top shortcut bar and unpins on repeat
+    expect(dom.container.findByAttr("data-me-pinned-bar")).toBeUndefined()
+    const toolAnchor = findNodeByAttrValue(
+      dom.container,
+      "data-me-nav-item",
+      "example.profile-ext:tool"
+    )
+    expect(toolAnchor).toBeDefined()
+    const onContextMenu = reactProps(toolAnchor!).onContextMenu as
+      ((event: { preventDefault: () => void }) => void) | undefined
+    await act(async () => {
+      onContextMenu?.({ preventDefault: () => {} })
+    })
+    expect(dom.container.findByAttr("data-me-pinned-bar")).toBeDefined()
+    expect(dom.container.findByAttr("data-me-pinned-chip")).toBeDefined()
+    const pinnedChip = dom.container.findByAttr("data-me-pinned-chip")!
+    const chipContextMenu = reactProps(pinnedChip).onContextMenu as
+      ((event: { preventDefault: () => void }) => void) | undefined
+    await act(async () => {
+      chipContextMenu?.({ preventDefault: () => {} })
+    })
+    expect(dom.container.findByAttr("data-me-pinned-bar")).toBeUndefined()
 
     // 2. Render Avatar page cleanly
     await act(async () => {

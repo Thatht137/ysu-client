@@ -1209,6 +1209,7 @@ describe("PluginHost boot, bundles, and recovery", () => {
     const snapshot = (): PluginUIServiceSnapshot => ({
       pages,
       navigation: [],
+      navigationGroups: [],
       themes: [],
       shells: [],
     })

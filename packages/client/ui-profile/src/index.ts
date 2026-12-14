@@ -27,7 +27,7 @@ import {
 } from "./pages/acknowledgments-page"
 import { AvatarPage } from "./pages/avatar-page"
 import { DebugPage, debugPageChildren, type RuntimeDiagnosticsSnapshot } from "./pages/debug-page"
-import { MePage, mePageChildren, type ProfileNavGroup } from "./pages/me-page"
+import { MeHeaderActions, MePage, mePageChildren, type ProfileNavGroup } from "./pages/me-page"
 import { SidebarProfileFooter } from "./sidebar-footer"
 import { profileStore, type ProfileStoreState } from "./store"
 
@@ -117,7 +117,17 @@ export const manifest: PluginManifest = {
 
 type AppNavigationEntry = PluginNavigationContribution & PluginAppNavigationDefinition
 
-const KNOWN_GROUP_ORDER = ["main", "academic", "platform", "fees", "extras", "plugins"]
+const KNOWN_GROUP_ORDER = [
+  "main",
+  "academic",
+  "platform",
+  "fees",
+  "life",
+  "tools",
+  "fun",
+  "extras",
+  "plugins",
+]
 
 export const uiProfilePlugin = definePlugin<
   readonly ["ui", "slots", "router", "navigation", "i18n", "storage", "native"],
@@ -191,6 +201,12 @@ export const uiProfilePlugin = definePlugin<
           return translateLocal("me.sectionPlatforms")
         case "fees":
           return translateLocal("me.sectionFees")
+        case "life":
+          return translateLocal("me.sectionLife")
+        case "tools":
+          return translateLocal("me.sectionTools")
+        case "fun":
+          return translateLocal("me.sectionFun")
         case "extras":
         case "plugins":
           return translateLocal("me.sectionExtras")
@@ -203,7 +219,15 @@ export const uiProfilePlugin = definePlugin<
       const appItems = ctx.navigation
         .forScope<AppNavigationEntry>("app")
         .filter((item) => item.group !== "account" && item.group !== "main")
-      const pages = ctx.ui.getSnapshot().pages
+      const uiSnapshot = ctx.ui.getSnapshot()
+      const pages = uiSnapshot.pages
+      const groupMetaById = new Map<string, (typeof uiSnapshot.navigationGroups)[number]>()
+      for (const groupMeta of uiSnapshot.navigationGroups) {
+        const normalizedId = groupMeta.id === "plugins" ? "extras" : groupMeta.id
+        if (!groupMetaById.has(normalizedId)) {
+          groupMetaById.set(normalizedId, groupMeta)
+        }
+      }
 
       const normalizedGroups = new Map<string, AppNavigationEntry[]>()
       for (const item of appItems) {
@@ -216,19 +240,34 @@ export const uiProfilePlugin = definePlugin<
         }
       }
 
-      const sortedKeys = Array.from(normalizedGroups.keys()).sort((a, b) => {
-        const aIdx = KNOWN_GROUP_ORDER.indexOf(a)
-        const bIdx = KNOWN_GROUP_ORDER.indexOf(b)
-        const aRank = aIdx >= 0 ? aIdx : 100
-        const bRank = bIdx >= 0 ? bIdx : 100
-        return aRank - bRank || a.localeCompare(b)
-      })
+      const groupRank = (groupKey: string): number => {
+        const registeredOrder = groupMetaById.get(groupKey)?.order
+        if (registeredOrder !== undefined) return registeredOrder
+        const knownIndex = KNOWN_GROUP_ORDER.indexOf(groupKey)
+        return knownIndex >= 0 ? knownIndex : 100
+      }
+
+      const sortedKeys = Array.from(normalizedGroups.keys()).sort(
+        (a, b) => groupRank(a) - groupRank(b) || a.localeCompare(b)
+      )
 
       return sortedKeys.map((groupKey) => {
         const entries = normalizedGroups.get(groupKey) ?? []
+        const meta = groupMetaById.get(groupKey)
+        const title = meta
+          ? resolveContributionText({
+              dictionary: meta.dictionary,
+              key: meta.titleKey,
+              literal: meta.title ?? groupTitleFor(groupKey, locale),
+              locale,
+              pluginId: meta.pluginId,
+              i18n: ctx.i18n,
+            })
+          : groupTitleFor(groupKey, locale)
         return {
           group: groupKey,
-          title: groupTitleFor(groupKey, locale),
+          title,
+          layout: meta?.layout ?? "list",
           items: entries.map((item) => {
             const targetPage = pages.find(
               (candidate) => candidate.pluginId === item.pluginId && candidate.id === item.page
@@ -286,6 +325,7 @@ export const uiProfilePlugin = definePlugin<
           hooks: {
             avatarUrl: media.urlSource,
             navRevision: ctx.navigation.state,
+            uiSnapshot: ctx.ui.state,
           },
           appVersion,
           appBuild,
@@ -310,6 +350,33 @@ export const uiProfilePlugin = definePlugin<
         }),
       },
       MePage
+    )
+
+    ctx.slots.inject("shell.header.actions", () =>
+      ctx.slots.register(
+        {
+          id: "me-header-actions",
+          slot: "shell.header.actions",
+          page: "me",
+          order: 10,
+          dictionary: profileDictionary,
+          inject: () => ({
+            hooks: {
+              navRevision: ctx.navigation.state,
+            },
+            hasPluginsPage: () => ctx.navigation.resolve("plugins") !== undefined,
+            pluginsHref: ctx.router.href({ route: "plugins" }),
+            navigateToPlugins: () => {
+              ctx.router.push({ route: "plugins" })
+            },
+            settingsHref: ctx.router.href({ route: "settings" }),
+            navigateToSettings: () => {
+              ctx.router.push({ route: "settings" })
+            },
+          }),
+        },
+        MeHeaderActions
+      )
     )
 
     ctx.ui.registerPage(

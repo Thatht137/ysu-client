@@ -77,7 +77,6 @@ export interface ResolvedShellChrome {
   readonly pageTitle: string
   readonly showBack: boolean
   readonly showDesktopBack: boolean
-  readonly showMobileThemeToggle: boolean
   readonly fullscreen: boolean
   readonly routeKey: string
   readonly mainGroups: readonly ShellSidebarGroup[]
@@ -790,7 +789,6 @@ export const DefaultShell: SlotComponent<DefaultShellProps> = (props) => {
     hasBackground,
     isGlassCards: cardStyle === "glass",
   })
-  const showMobileThemeToggle = chrome.showMobileThemeToggle
   const pagePullRefresh = chrome.activePage?.pullRefresh
   const [refreshing, setRefreshing] = useState(false)
   const refreshingRef = useRef(false)
@@ -1096,9 +1094,7 @@ export const DefaultShell: SlotComponent<DefaultShellProps> = (props) => {
                   </Button>
                 </div>
               )}
-              <div
-                className={cn("flex items-center", showMobileThemeToggle ? "" : "hidden md:flex")}
-              >
+              <div className="hidden items-center md:flex">
                 <Button
                   type="button"
                   data-shell-theme-toggle=""

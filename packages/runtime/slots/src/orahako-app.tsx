@@ -40,6 +40,7 @@ const STATIC_EMPTY_SLOTS_SOURCE: ObservableSource<PluginSlotRegistrySnapshot> = 
 const STATIC_EMPTY_UI: PluginUIServiceSnapshot = {
   pages: [],
   navigation: [],
+  navigationGroups: [],
   themes: [],
   shells: [],
 }

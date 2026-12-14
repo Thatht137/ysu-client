@@ -45,7 +45,18 @@ export interface ShellMobileTab {
   readonly onNavigate: () => void
 }
 
-const KNOWN_GROUP_ORDER = ["main", "academic", "platform", "fees", "extras", "plugins", "account"]
+const KNOWN_GROUP_ORDER = [
+  "main",
+  "academic",
+  "platform",
+  "fees",
+  "life",
+  "tools",
+  "fun",
+  "extras",
+  "plugins",
+  "account",
+]
 
 function navParamsMatch(
   paramsSpec: Readonly<Record<string, string | number>> | undefined,

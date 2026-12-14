@@ -120,6 +120,7 @@ describe("@orahako/runtime-ui", () => {
     expect(ui.getSnapshot()).toEqual({
       pages: [],
       navigation: [],
+      navigationGroups: [],
       themes: [],
       shells: [],
     })

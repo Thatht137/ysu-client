@@ -92,6 +92,22 @@ export interface PluginPageContribution {
 
 export type PluginNavigationGroup = string
 
+export type PluginNavigationGroupLayout = "list" | "grid"
+
+export interface PluginNavigationGroupDefinition {
+  readonly id: PluginNavigationGroup
+  readonly title?: string
+  readonly titleKey?: string
+  readonly dictionary?: unknown
+  readonly order?: number
+  /** Preferred layout in navigation surfaces such as the Me page ("list" by default). */
+  readonly layout?: PluginNavigationGroupLayout
+}
+
+export interface PluginNavigationGroupContribution extends PluginNavigationGroupDefinition {
+  readonly pluginId: string
+}
+
 export type PluginNavigationParams = Readonly<Record<string, string | number>>
 
 interface PluginNavigationBase {
@@ -213,6 +229,7 @@ export interface PluginShellContribution {
 export interface PluginUIServiceSnapshot {
   readonly pages: readonly PluginPageContribution[]
   readonly navigation: readonly PluginNavigationContribution[]
+  readonly navigationGroups: readonly PluginNavigationGroupContribution[]
   readonly themes: readonly PluginThemeContribution[]
   readonly shells: readonly PluginShellContribution[]
 }
@@ -245,6 +262,7 @@ export interface PluginUIService {
     }
   ): () => void
   registerNavigation(item: PluginNavigationDefinition): () => void
+  registerNavigationGroup(group: PluginNavigationGroupDefinition): () => void
   registerTheme(theme: PluginThemeDefinition): () => void
   registerShell<
     Dict = undefined,
