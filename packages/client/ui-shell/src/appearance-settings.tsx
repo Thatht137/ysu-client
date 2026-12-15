@@ -1,5 +1,6 @@
 import {
   ChevronRight,
+  Droplet,
   Image as ImageIcon,
   LayoutTemplate,
   Palette,
@@ -24,6 +25,7 @@ import type {
 } from "@orahako/sdk"
 import "./slots-declare"
 import type { ShellDictionary } from "./dictionary"
+import { formatDynamicSwatchColor } from "./dynamic-color"
 import type { AppearanceStoreInstance } from "./store"
 
 export interface AppearanceSettingsInject {
@@ -40,6 +42,8 @@ export interface AppearanceSettingsInject {
   readonly getActiveTheme: () => string
   readonly themeHref: string
   readonly navigateToTheme: () => void
+  readonly dynamicColorHref: string
+  readonly navigateToDynamicColor: () => void
   readonly backgroundHref: string
   readonly navigateToBackground: () => void
   readonly pullRefreshHref: string
@@ -64,6 +68,11 @@ export const AppearanceSettingsSection: SlotComponent<AppearanceSettingsProps> =
   const preference = props.usePreference()
   const appearance = props.useAppearance()
   const pullRefreshMode = useStore((s) => s.pullRefreshMode)
+  const dynamicColorEnabled = useStore((s) => s.dynamicColorEnabled)
+  const dynamicColorSource = useStore((s) => s.dynamicColorSource)
+  const customDynamicColor = useStore((s) => s.customDynamicColor)
+  const backgroundPalette = useStore((s) => s.backgroundPalette)
+  const backgroundSeedIndex = useStore((s) => s.backgroundSeedIndex)
   const colorMode = appearance.colorMode
   const activeTheme = preference.activeTheme ?? getActiveTheme()
   const pullRefreshLabel =
@@ -97,6 +106,19 @@ export const AppearanceSettingsSection: SlotComponent<AppearanceSettingsProps> =
       ) ??
     shellItems[0]?.value ??
     ""
+
+  const dynamicColorLabel = !dynamicColorEnabled
+    ? t("dynamicColor.off")
+    : dynamicColorSource === "custom" && customDynamicColor
+      ? customDynamicColor.toUpperCase()
+      : t("dynamicColor.followBackground")
+  const dynamicColorDot = dynamicColorEnabled
+    ? dynamicColorSource === "custom" && customDynamicColor
+      ? customDynamicColor
+      : backgroundPalette[backgroundSeedIndex]
+        ? formatDynamicSwatchColor(backgroundPalette[backgroundSeedIndex])
+        : undefined
+    : undefined
 
   const customThemes = uiSnapshot.themes.filter((theme) => theme.css.trim().length > 0)
   const activeThemeName =
@@ -166,6 +188,30 @@ export const AppearanceSettingsSection: SlotComponent<AppearanceSettingsProps> =
           <span className="flex-1 text-[15px] md:text-sm">{t("appearance.customTheme")}</span>
           <span className="max-w-[45%] truncate text-xs text-muted-foreground">
             {activeThemeName}
+          </span>
+          <ChevronRight className="size-4 shrink-0 text-muted-foreground/70" />
+        </a>
+      )}
+
+      {isDefaultShellActive && (
+        <a
+          href={props.dynamicColorHref}
+          onClick={(event) => handleSpaClick(event, props.navigateToDynamicColor)}
+          className="flex min-w-0 items-center gap-3 py-3 transition-colors active:bg-muted/60"
+          data-settings-dynamic-color-link=""
+        >
+          <GroupedListIcon>
+            <Droplet className="size-4" />
+          </GroupedListIcon>
+          <span className="flex-1 text-[15px] md:text-sm">{t("appearance.dynamicColorEntry")}</span>
+          <span className="flex max-w-[45%] shrink-0 items-center gap-1.5 truncate text-xs text-muted-foreground">
+            {dynamicColorDot && (
+              <span
+                className="size-2.5 shrink-0 rounded-full ring-1 ring-foreground/10"
+                style={{ backgroundColor: dynamicColorDot }}
+              />
+            )}
+            <span className="truncate">{dynamicColorLabel}</span>
           </span>
           <ChevronRight className="size-4 shrink-0 text-muted-foreground/70" />
         </a>

@@ -196,9 +196,8 @@ export const appearanceStore = defineStore({
         backgroundBlurAmount: 20,
         cardStyle: "solid",
         cardOpacity: 100,
-        dynamicColorEnabled: false,
-        dynamicColorSource: "background",
-        customDynamicColor: "",
+        dynamicColorEnabled:
+          prev.dynamicColorSource === "background" ? false : prev.dynamicColorEnabled,
         backgroundPalette: [],
         backgroundSeedIndex: 0,
       }))

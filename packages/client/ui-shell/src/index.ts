@@ -45,6 +45,7 @@ import {
 } from "./nav-helpers"
 import { PAGE_TRANSITION_STYLE, resolvePageOutletTransitionMode } from "./page-transition"
 import { BackgroundPage } from "./pages/background-page"
+import { DynamicColorPage } from "./pages/dynamic-color-page"
 import { PullRefreshPage, type PullRefreshPageInject } from "./pages/pull-refresh-page"
 import { buildThemePreviewDocument, ThemePage } from "./pages/theme-page"
 import {
@@ -507,9 +508,28 @@ export const uiShellPlugin = definePlugin<
 
     ctx.ui.registerPage(
       {
+        id: "dynamic-color",
+        route: "dynamic-color",
+        title: "动态配色",
+        titleKey: "dynamicColor.title",
+        requiresProvider: false,
+        parent: "settings",
+        dictionary: shellDictionary,
+        store,
+        inject: () => ({
+          hooks: {
+            backgroundUrl: media.urlSource,
+          },
+        }),
+      },
+      DynamicColorPage
+    )
+
+    ctx.ui.registerPage(
+      {
         id: "background",
         route: "background",
-        title: "背景图设置",
+        title: "背景设置",
         titleKey: "background.title",
         requiresProvider: false,
         parent: "settings",
@@ -571,6 +591,10 @@ export const uiShellPlugin = definePlugin<
             themeHref: ctx.router.href({ route: "theme" }),
             navigateToTheme: () => {
               ctx.router.push({ route: "theme" })
+            },
+            dynamicColorHref: ctx.router.href({ route: "dynamic-color" }),
+            navigateToDynamicColor: () => {
+              ctx.router.push({ route: "dynamic-color" })
             },
             backgroundHref: ctx.router.href({ route: "background" }),
             navigateToBackground: () => {

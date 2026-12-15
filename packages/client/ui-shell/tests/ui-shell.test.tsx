@@ -48,6 +48,7 @@ import {
   srgbToOklch,
   uiShellPlugin,
 } from "../src"
+import { oklchToHex } from "../src/dynamic-color"
 
 class MiniNode {
   readonly nodeType: number
@@ -168,6 +169,8 @@ class MiniNode {
     return { width: 288, height: 64 }
   }
 
+  focus(): void {}
+
   closest(): null {
     return null
   }
@@ -218,6 +221,29 @@ class MiniNode {
       .join("")
     return `<${tag}${attrs}>${inner}</${tag}>`
   }
+}
+
+function getReactProps<T extends Record<string, unknown>>(node: MiniNode | undefined): T {
+  if (!node) throw new Error("Expected React node")
+  const record = node as unknown as Record<string, unknown>
+  for (const [key, value] of Object.entries(record)) {
+    if (key.startsWith("__reactProps$") && typeof value === "object" && value !== null) {
+      return value as T
+    }
+  }
+  throw new Error("No React props found on node")
+}
+
+function changeReactInput(node: MiniNode | undefined, value: string): void {
+  getReactProps<{
+    onChange: (event: { target: { value: string } }) => void
+  }>(node).onChange({ target: { value } })
+}
+
+function endReactSlider(node: MiniNode | undefined): void {
+  getReactProps<{ onKeyDown: (event: { key: string; preventDefault: () => void }) => void }>(
+    node
+  ).onKeyDown({ key: "End", preventDefault() {} })
 }
 
 function mountShellDom() {
@@ -948,7 +974,12 @@ describe("Non-Academic Community Composition Integration (<OrahakoApp />)", () =
     expect(router.current.getSnapshot().href).toBe("/?plugin=orahako.settings&page=settings")
     expect(dom.container.textContent).toContain("深浅模式")
     expect(dom.container.textContent).toContain("默认主题")
-    expect(dom.container.textContent).toContain("背景图")
+    expect(dom.container.textContent).toContain("背景")
+    expect(dom.container.textContent).toContain("动态配色")
+    expect(dom.container.textContent).toContain("已关闭")
+    expect(dom.container.findByAttr("data-settings-dynamic-color-link")?.getAttribute("href")).toBe(
+      "/?route=dynamic-color"
+    )
     expect(dom.container.textContent).toContain("自定义头像")
     expect(dom.container.textContent).toContain("社区偏好")
     expect(dom.container.findByAttr("data-settings-theme-link")?.getAttribute("href")).toBe(
@@ -966,6 +997,50 @@ describe("Non-Academic Community Composition Integration (<OrahakoApp />)", () =
     expect(dom.container.toHtml()).toContain("sandbox")
     expect(dom.container.toHtml()).toContain(":root { --primary: oklch(0.7 0.2 350); }")
 
+    await act(async () => {
+      router.push({ route: "dynamic-color" })
+    })
+    expect(router.current.getSnapshot().href).toBe("/?plugin=orahako.shell&page=dynamic-color")
+    expect(dom.container.findByAttr("data-page", "dynamic-color")).toBeDefined()
+    expect(dom.container.findByAttr("data-dynamic-color-preview")).toBeDefined()
+    expect(dom.container.findByAttr("data-dynamic-color-custom")).toBeDefined()
+    expect(
+      dom.container.findByAttr("data-dynamic-color-picker-swatch")?.style.backgroundColor
+    ).toBe("#e46b8e")
+    expect(dom.container.findByAttr("role", "dialog")).toBeUndefined()
+
+    await act(async () => {
+      changeReactInput(dom.container.findByAttr("data-dynamic-color-hex"), "#3b82d6")
+    })
+    expect(
+      dom.container.findByAttr("data-dynamic-color-picker-swatch")?.style.backgroundColor
+    ).toBe("#3b82d6")
+    expect(
+      getReactProps<{ value: string }>(dom.container.findByAttr("data-dynamic-color-native-picker"))
+        .value
+    ).toBe("#3b82d6")
+
+    await act(async () => {
+      endReactSlider(dom.container.findByAttr("data-dynamic-color-hue"))
+    })
+    const hueChroma = Number(
+      dom.container.findByAttr("data-dynamic-color-chroma-value")?.textContent
+    )
+    expect(dom.container.findByAttr("data-dynamic-color-hue-value")?.textContent).toBe("359°")
+    expect(
+      dom.container.findByAttr("data-dynamic-color-picker-swatch")?.style.backgroundColor
+    ).toBe(oklchToHex(0.58, hueChroma / 100, 359))
+    expect(dom.container.findByAttr("data-dynamic-color-chroma-track")?.style.background).toBe(
+      "linear-gradient(to right, oklch(0.58 0.05 359), oklch(0.58 0.20 359))"
+    )
+
+    await act(async () => {
+      endReactSlider(dom.container.findByAttr("data-dynamic-color-chroma"))
+    })
+    expect(
+      dom.container.findByAttr("data-dynamic-color-picker-swatch")?.style.backgroundColor
+    ).toBe(oklchToHex(0.58, 0.2, 359))
+
     // 4. Navigate to bridged category detail page -> renders `Community Preferences` panel via `settings.category.panel`!
     await act(async () => {
       router.push("/?plugin=orahako.settings&page=category&category=community-prefs")
@@ -977,10 +1052,13 @@ describe("Non-Academic Community Composition Integration (<OrahakoApp />)", () =
       router.push({ route: "background" })
     })
     expect(router.current.getSnapshot().href).toBe("/?plugin=orahako.shell&page=background")
-    expect(dom.container.textContent).toContain("背景图设置")
+    expect(dom.container.textContent).toContain("背景设置")
     expect(dom.container.textContent).toContain("毛玻璃遮罩")
-    expect(dom.container.textContent).toContain("动态配色")
-    expect(dom.container.findByAttr("data-dynamic-color-custom")).toBeDefined()
+    expect(dom.container.textContent).toContain("卡片样式")
+    expect(dom.container.findByAttr("data-page", "background")).toBeDefined()
+    expect(dom.container.textContent).not.toContain("动态配色")
+    expect(dom.container.findByAttr("data-dynamic-color-custom")).toBeUndefined()
+    expect(dom.container.findByAttr("role", "dialog")).toBeUndefined()
 
     await act(async () => {
       router.push({ route: "me" })
@@ -1443,9 +1521,17 @@ describe("Non-Academic Community Composition Integration (<OrahakoApp />)", () =
 
     store.actions.setBackgroundPalette(palette, 0)
     store.actions.resetBackground()
+    expect(store.source.getSnapshot().dynamicColorEnabled).toBe(true)
+    expect(store.source.getSnapshot().dynamicColorSource).toBe("custom")
+    expect(store.source.getSnapshot().customDynamicColor).toBe("#ec4899")
+    expect(store.source.getSnapshot().backgroundPalette).toEqual([])
+
+    store.actions.setBackgroundPalette(palette, 1)
+    store.actions.setBackgroundSeedIndex(1)
+    store.actions.resetBackground()
     expect(store.source.getSnapshot().dynamicColorEnabled).toBe(false)
     expect(store.source.getSnapshot().dynamicColorSource).toBe("background")
-    expect(store.source.getSnapshot().customDynamicColor).toBe("")
+    expect(store.source.getSnapshot().customDynamicColor).toBe("#ec4899")
     expect(store.source.getSnapshot().backgroundPalette).toEqual([])
     store.dispose()
 
