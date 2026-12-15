@@ -31,6 +31,7 @@ export const ONBOARDING_PLUGIN_ID = "orahako.onboarding"
 const DEFAULT_MARKET_URL = "https://orahako.welain.com/api/plugins"
 const PROVIDER_CATEGORY = "provider"
 const PROVIDER_PLUGIN_SUFFIX = ".provider"
+const DEMO_SCHOOL_ID = "demo"
 
 export interface OnboardingPluginConfig extends PluginConfig {
   readonly schools?: readonly OnboardingSchoolChoice[]
@@ -61,11 +62,15 @@ function resolveRuntimeMarketUrl(
   return configuredUrl ?? DEFAULT_MARKET_URL
 }
 
+function schoolIdFromProviderPluginId(pluginId: string): string | undefined {
+  if (!pluginId.endsWith(PROVIDER_PLUGIN_SUFFIX)) return undefined
+  const schoolId = pluginId.slice(0, -PROVIDER_PLUGIN_SUFFIX.length)
+  return schoolId.length > 0 ? schoolId : undefined
+}
+
 function resolveProviderSchoolId(plugin: MarketplacePlugin): string | undefined {
   if (!plugin.categories.includes(PROVIDER_CATEGORY)) return undefined
-  if (!plugin.id.endsWith(PROVIDER_PLUGIN_SUFFIX)) return undefined
-  const schoolId = plugin.id.slice(0, -PROVIDER_PLUGIN_SUFFIX.length)
-  return schoolId.length > 0 ? schoolId : undefined
+  return schoolIdFromProviderPluginId(plugin.id)
 }
 
 function mergeDiscoveredSchools(
@@ -156,14 +161,9 @@ export const onboardingPlugin = definePlugin({
     let discoveryGeneration = 0
     const store = onboardingStore.create(storage)
 
-    const configuredSchools: readonly OnboardingSchoolChoice[] =
-      config.schools && config.schools.length > 0
-        ? config.schools
-        : providers.listProviders().map((id) => ({
-            id,
-            name: id,
-            builtin: true,
-          }))
+    const configuredSchools: readonly OnboardingSchoolChoice[] = config.schools?.length
+      ? config.schools
+      : []
 
     const schools = createObservableSource<readonly OnboardingSchoolChoice[]>(configuredSchools)
     const schoolsLoading = createObservableSource(false)
@@ -171,6 +171,8 @@ export const onboardingPlugin = definePlugin({
     const preview = createObservableSource(false)
     let importedSchools: OnboardingSchoolChoice[] = []
     let discoveredMarketPlugins: readonly MarketplacePlugin[] = []
+    let installedProviderManifests: ReadonlyMap<string, PluginManifest> = new Map()
+    let installedMetadataGeneration = 0
 
     const resolveExtraSteps = (): readonly string[] => {
       const seen = new Set<string>()
@@ -206,10 +208,49 @@ export const onboardingPlugin = definePlugin({
     const unsubscribeSlots = slots.subscribe(syncExtraSteps)
 
     const syncSchools = (): void => {
+      const registeredSchools = providers
+        .listProviders()
+        .filter((id) => id !== DEMO_SCHOOL_ID)
+        .map((id): OnboardingSchoolChoice => {
+          const bundleId = `${id}${PROVIDER_PLUGIN_SUFFIX}`
+          const manifest = installedProviderManifests.get(bundleId)
+          return {
+            id,
+            name: manifest?.name ?? id,
+            bundleId: manifest?.id ?? bundleId,
+            ...(configuredSchools.length === 0 ? { builtin: true } : {}),
+            ...(manifest ? { local: true } : {}),
+          }
+        })
       schools.set(
-        mergeDiscoveredSchools(configuredSchools, importedSchools, discoveredMarketPlugins)
+        mergeDiscoveredSchools(
+          configuredSchools,
+          [...importedSchools, ...registeredSchools],
+          discoveredMarketPlugins
+        )
       )
     }
+
+    const refreshInstalledProviders = async (): Promise<void> => {
+      if (!packageRuntime.listInstalled) return
+      const generation = ++installedMetadataGeneration
+      try {
+        const installed = await packageRuntime.listInstalled()
+        if (disposed || generation !== installedMetadataGeneration) return
+        installedProviderManifests = new Map(
+          installed
+            .filter(({ manifest }) => manifest.kind === PROVIDER_CATEGORY)
+            .map(({ manifest }) => [manifest.id, manifest])
+        )
+        syncSchools()
+      } catch {
+        // Registered providers remain usable when package metadata is unavailable.
+      }
+    }
+
+    const unsubscribeProviders = providers.subscribe(syncSchools)
+    syncSchools()
+    void refreshInstalledProviders()
 
     const discoverSchools = async (): Promise<void> => {
       if (disposed) return
@@ -244,7 +285,21 @@ export const onboardingPlugin = definePlugin({
       }
       const beforeIds = new Set(providers.listProviders())
       const manifest = await packageRuntime.installPackage(file)
-      const addedSchoolIds = providers.listProviders().filter((id) => !beforeIds.has(id))
+      if (manifest.kind === PROVIDER_CATEGORY) {
+        ++installedMetadataGeneration
+        installedProviderManifests = new Map(installedProviderManifests).set(manifest.id, manifest)
+      }
+      const registeredIds = providers.listProviders().filter((id) => id !== DEMO_SCHOOL_ID)
+      const addedSchoolIds = registeredIds.filter((id) => !beforeIds.has(id))
+      const manifestSchoolId =
+        manifest.kind === PROVIDER_CATEGORY ? schoolIdFromProviderPluginId(manifest.id) : undefined
+      if (
+        manifestSchoolId &&
+        registeredIds.includes(manifestSchoolId) &&
+        !addedSchoolIds.includes(manifestSchoolId)
+      ) {
+        addedSchoolIds.push(manifestSchoolId)
+      }
       if (!disposed && addedSchoolIds.length > 0) {
         const addedSet = new Set(addedSchoolIds)
         importedSchools = [
@@ -388,6 +443,7 @@ export const onboardingPlugin = definePlugin({
     ctx.effect(() => () => {
       disposed = true
       unsubscribeSlots()
+      unsubscribeProviders()
       store.dispose()
     })
   },

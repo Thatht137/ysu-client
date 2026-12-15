@@ -364,6 +364,48 @@ const ZMU_NAME = "遵义医科大学教务"
 
 let marketSequence = 0
 
+interface TestProvider {
+  readonly id: string
+  readonly name: string
+  readonly schoolId: string
+}
+
+function testProviderManifest(provider: TestProvider): PluginManifest {
+  return {
+    id: provider.id,
+    name: provider.name,
+    version: "1.0.0",
+    apiVersion: PLUGIN_API_VERSION,
+    kind: "provider",
+    entry: "index.js",
+    inject: ["providers"],
+  }
+}
+
+function testProviderPlugin(provider: TestProvider) {
+  return definePlugin({
+    manifest: testProviderManifest(provider),
+    inject: ["providers"] as const,
+    apply(ctx) {
+      ctx.providers.registerProvider(provider.schoolId, () =>
+        defineSchoolProvider({
+          id: provider.schoolId,
+          name: provider.name,
+          timeZone: "Asia/Shanghai",
+          slices: {},
+          async initialize() {},
+          async reset() {},
+          async logout() {},
+          async dispose() {},
+          async relogin() {
+            return false
+          },
+        })
+      )
+    },
+  })
+}
+
 function providerPlugin(
   id: string,
   name: string,
@@ -426,6 +468,7 @@ function createOnboardingEnv(options: {
   analyticsEndpoint?: string
   enableMarketPreference?: boolean
   installPackage?: (input: Uint8Array | ArrayBuffer | Blob) => Promise<PluginManifest>
+  preinstalledProviders?: readonly TestProvider[]
 }) {
   const dom = mountMiniDom()
   const localBackend = createMemoryStorage(options.persisted)
@@ -482,11 +525,19 @@ function createOnboardingEnv(options: {
   let marketEnabledState = false
   let updatesEnabledState = true
   let cloudHostingEnabledState = true
+  const preinstalledProviders = options.preinstalledProviders ?? []
   const packageRuntime: PluginPackageRuntime = {
     installFromUrl: vi.fn(),
     applyPluginBundle,
     assetUrl: () => undefined,
     nativeCapabilities: () => [],
+    listInstalled: async () =>
+      preinstalledProviders.map((provider) => ({
+        manifest: testProviderManifest(provider),
+        installedAt: 0,
+        fileCount: 1,
+        byteSize: 0,
+      })),
     getUpdatesEnabled: () => updatesEnabledState,
     setUpdatesEnabled: (enabled: boolean) => {
       updatesEnabledState = enabled
@@ -578,6 +629,10 @@ function createOnboardingEnv(options: {
   ]) {
     runtime.register(p, "builtin")
     runtime.start(p.manifest.id)
+  }
+  for (const provider of preinstalledProviders) {
+    runtime.register(testProviderPlugin(provider), "external")
+    runtime.start(provider.id)
   }
 
   const setAnalyticsConsentSpy = vi.fn()
@@ -706,6 +761,40 @@ describe("@orahako/plugin-onboarding", () => {
     ])
     expect(env.dom.container.textContent).toContain(ZMU_NAME)
     expect(env.dom.container.textContent).toContain("在线插件")
+  })
+
+  it("merges pre-installed and dynamic providers after configured schools and excludes demo", async () => {
+    const env = createOnboardingEnv({
+      preinstalledProviders: [
+        { id: "zju.provider", name: "浙江大学", schoolId: "zju" },
+        { id: "orahako.demo.provider", name: "演示大学", schoolId: "demo" },
+      ],
+    })
+    activeUnmount = env.cleanup
+
+    await vi.waitFor(() =>
+      expect(env.injected.hooks.schools.getSnapshot()).toEqual([
+        YSU_SCHOOL,
+        { id: "zju", name: "浙江大学", bundleId: "zju.provider", local: true },
+      ])
+    )
+
+    const dynamicProvider = {
+      id: "nku.provider",
+      name: "南开大学",
+      schoolId: "nku",
+    }
+    env.runtime.register(testProviderPlugin(dynamicProvider), "external")
+    env.runtime.start(dynamicProvider.id)
+
+    expect(env.injected.hooks.schools.getSnapshot()).toEqual([
+      YSU_SCHOOL,
+      { id: "zju", name: "浙江大学", bundleId: "zju.provider", local: true },
+      { id: "nku", name: "nku", bundleId: "nku.provider" },
+    ])
+    expect(env.injected.hooks.schools.getSnapshot().map((school) => school.id)).not.toContain(
+      "demo"
+    )
   })
 
   it("keeps configured schools and exposes a retry when market discovery fails", async () => {
@@ -1134,13 +1223,24 @@ describe("@orahako/plugin-onboarding", () => {
     expect(env.dom.container.textContent).toContain("已导入“本地大学”")
 
     // Clicking import again skips the warning dialog since "不再提醒" was saved.
+    await clickButton(env.dom.container, "燕山大学")
     await clickButton(env.dom.container, "导入自定义插件")
     expect(clickSpy).toHaveBeenCalledTimes(2)
     expect(
       findAll(env.dom.container, (node) => node.attributes.has("data-onboarding-sideload-dialog"))
     ).toHaveLength(0)
 
-    // Confirming activates the locally imported school without calling online market bundle install.
+    // Re-importing the same installed provider still recognizes and selects its school.
+    await act(async () => {
+      const onChange = getReactProps(fileInput).onChange as
+        ((e: { target: { files: Blob[]; value: string } }) => void) | undefined
+      onChange?.({ target: { files: [fakeZip], value: "local-u.zip" } })
+    })
+    await vi.waitFor(() => expect(installPackage).toHaveBeenCalledTimes(2))
+    expect(env.dom.container.textContent).toContain("已导入“本地大学”，请确认后继续")
+    expect(env.dom.container.textContent).not.toContain("未包含新的学校服务")
+
+    // Confirming activates the re-selected local school without calling online market bundle install.
     await clickButton(env.dom.container, "确认并继续")
     expect(env.applyPluginBundle).not.toHaveBeenCalled()
     expect(env.runtime.context.get("provider")?.getSnapshot().schoolId).toBe("local-u")
