@@ -10,7 +10,7 @@ import {
   type Ref,
   type RefObject,
 } from "react"
-import { ArrowLeft, GraduationCap, Moon, RefreshCw, Settings, Sun } from "lucide-react"
+import { ArrowLeft, Moon, RefreshCw, Settings, Sun } from "lucide-react"
 import {
   BackLayerProvider,
   Button,
@@ -55,6 +55,7 @@ import {
   type SlotComponent,
 } from "@orahako/sdk"
 import "./slots-declare"
+import { OrahakoBrandMark } from "./brand-mark"
 import type { ShellDictionary } from "./dictionary"
 import type { ShellMobileTab, ShellSidebarGroup, ShellSidebarItem } from "./nav-helpers"
 import { buildDynamicColorCss, parseHexToDynamicColorSeed } from "./dynamic-color"
@@ -99,6 +100,7 @@ export interface DefaultShellInject {
   readonly saveImage?: SaveImageHandler
   readonly fetchImage?: FetchImageHandler
   readonly getAppName: (locale: PluginLocale) => string
+  readonly appIconUrl?: string
   readonly getStartupPreference: () => string
   readonly resolveChrome: (
     location: RouteLocation,
@@ -863,7 +865,19 @@ export const DefaultShell: SlotComponent<DefaultShellProps> = (props) => {
           />
           <SidebarHeader>
             <div className="flex items-center gap-2 px-2 py-3 transition-opacity duration-200 ease-linear group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0">
-              <GraduationCap className="size-6 shrink-0 transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)]" />
+              {props.appIconUrl ? (
+                <img
+                  src={props.appIconUrl}
+                  alt=""
+                  data-shell-app-icon=""
+                  className="size-7 shrink-0 rounded-lg object-cover ring-1 ring-border/60"
+                />
+              ) : (
+                <OrahakoBrandMark
+                  data-shell-brand-mark=""
+                  className="size-7 shrink-0 text-primary transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)]"
+                />
+              )}
               <span className="font-semibold group-data-[collapsible=icon]:hidden">{appName}</span>
             </div>
           </SidebarHeader>

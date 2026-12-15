@@ -801,7 +801,11 @@ describe("Non-Academic Community Composition Integration (<OrahakoApp />)", () =
           {
             id: SHELL_PLUGIN_ID,
             protected: true,
-            config: { appName: "社区盒", appNameEn: "CommunityBox" },
+            config: {
+              appName: "社区盒",
+              appNameEn: "CommunityBox",
+              appIconUrl: "https://example.com/orahako-icon.png",
+            },
           },
           { id: SETTINGS_PLUGIN_ID, protected: true },
           {
@@ -861,6 +865,10 @@ describe("Non-Academic Community Composition Integration (<OrahakoApp />)", () =
     expect(dom.container.toHtml()).toContain('data-community-gate="pass"')
     expect(dom.container.textContent).toContain("社区盒")
     expect(dom.container.textContent).toContain("FORUM_BOARD:社区广场")
+    expect(dom.container.findByAttr("data-shell-app-icon")?.getAttribute("src")).toBe(
+      "https://example.com/orahako-icon.png"
+    )
+    expect(dom.container.findByAttr("data-shell-brand-mark")).toBeUndefined()
     const sidebarMenuButton = dom.container.findByAttr("data-sidebar", "menu-button")
     expect(sidebarMenuButton?.getAttribute("class")).toContain(
       "group-data-[collapsible=icon]:hover:translate-x-0"

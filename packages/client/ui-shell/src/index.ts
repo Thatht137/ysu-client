@@ -18,6 +18,7 @@ import {
 import "./slots-declare"
 import { AppearanceSettingsSection } from "./appearance-settings"
 import { BackgroundMediaController, isRenderableBackgroundUrl } from "./background-media"
+import { OrahakoBrandMark } from "./brand-mark"
 import { DefaultShell, defaultShellChildren, type ResolvedShellChrome } from "./default-shell"
 import { shellDictionary } from "./dictionary"
 import {
@@ -80,6 +81,7 @@ export {
   MAX_SIDEBAR_WIDTH,
   MIN_SIDEBAR_WIDTH,
   normalizeHexColor,
+  OrahakoBrandMark,
   PAGE_TRANSITION_STYLE,
   parseHexToDynamicColorSeed,
   resolveActivePageForLocation,
@@ -114,6 +116,7 @@ const STATIC_PREFERENCE_SOURCE: ObservableSource<PluginHostPreferenceSnapshot> =
 export interface ShellPluginConfig {
   readonly appName?: string
   readonly appNameEn?: string
+  readonly appIconUrl?: string
   readonly [key: string]: unknown
 }
 
@@ -172,6 +175,7 @@ export const uiShellPlugin = definePlugin<
     properties: {
       appName: { type: "string" },
       appNameEn: { type: "string" },
+      appIconUrl: { type: "string" },
     },
     additionalProperties: false,
   },
@@ -462,6 +466,7 @@ export const uiShellPlugin = definePlugin<
               }
             : {}),
           getAppName,
+          appIconUrl: config.appIconUrl,
           getStartupPreference: () =>
             ctx.packageRuntime.preferenceState?.getSnapshot().startupPage ??
             ctx.packageRuntime.getStartupPage?.() ??
