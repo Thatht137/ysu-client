@@ -882,7 +882,7 @@ export const DefaultShell: SlotComponent<DefaultShellProps> = (props) => {
                             asChild
                             isActive={item.isActive}
                             tooltip={item.title}
-                            className="py-3 transition-[transform,colors,opacity] duration-200 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:translate-x-1 active:scale-[0.98] data-[active=true]:shadow-sm [&_svg]:transition-transform [&_svg]:duration-200 hover:[&_svg]:scale-110 data-[active=true]:[&_svg]:scale-110"
+                            className="py-3 transition-[transform,colors,opacity] duration-200 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:translate-x-1 group-data-[collapsible=icon]:hover:translate-x-0 active:scale-[0.98] data-[active=true]:shadow-sm [&_svg]:transition-transform [&_svg]:duration-200 hover:[&_svg]:scale-110 data-[active=true]:[&_svg]:scale-110"
                           >
                             <a
                               href={item.href}
@@ -916,7 +916,7 @@ export const DefaultShell: SlotComponent<DefaultShellProps> = (props) => {
                               asChild
                               isActive={item.isActive}
                               tooltip={item.title}
-                              className="py-3 transition-[transform,colors,opacity] duration-200 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:translate-x-1 active:scale-[0.98] data-[active=true]:shadow-sm [&_svg]:transition-transform [&_svg]:duration-200 hover:[&_svg]:scale-110 data-[active=true]:[&_svg]:scale-110"
+                              className="py-3 transition-[transform,colors,opacity] duration-200 ease-[cubic-bezier(0.34,1.56,0.64,1)] hover:translate-x-1 group-data-[collapsible=icon]:hover:translate-x-0 active:scale-[0.98] data-[active=true]:shadow-sm [&_svg]:transition-transform [&_svg]:duration-200 hover:[&_svg]:scale-110 data-[active=true]:[&_svg]:scale-110"
                             >
                               <a
                                 href={item.href}

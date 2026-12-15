@@ -861,6 +861,13 @@ describe("Non-Academic Community Composition Integration (<OrahakoApp />)", () =
     expect(dom.container.toHtml()).toContain('data-community-gate="pass"')
     expect(dom.container.textContent).toContain("社区盒")
     expect(dom.container.textContent).toContain("FORUM_BOARD:社区广场")
+    const sidebarMenuButton = dom.container.findByAttr("data-sidebar", "menu-button")
+    expect(sidebarMenuButton?.getAttribute("class")).toContain(
+      "group-data-[collapsible=icon]:hover:translate-x-0"
+    )
+    expect(
+      dom.container.findByAttr("data-slot", "sidebar-content")?.getAttribute("class")
+    ).toContain("group-data-[collapsible=icon]:overflow-y-auto")
     expect(dom.container.textContent).toContain("COMMUNITY_BANNER")
     expect(dom.container.findByAttr("data-shell-banners")?.getAttribute("class")).toContain(
       "empty:hidden"
