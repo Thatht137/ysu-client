@@ -6,8 +6,9 @@
 
 ## 任务文档路由（动手前必读）
 
-| 你要做的任务                                         | 必读文档                                                   |
+| 任务类型                                             | 必读文档                                                   |
 | ---------------------------------------------------- | ---------------------------------------------------------- |
+| 评估 Issue / PR 边界、产品取舍或社区回复             | [docs/DECISION_PLAYBOOK.md](docs/DECISION_PLAYBOOK.md)     |
 | 写新页面、改 UI/UX、组件样式或交互审计               | [docs/UI_GUIDELINES.md](docs/UI_GUIDELINES.md)             |
 | 开发/修改内外部插件、manifest、Store、Slot、ZIP 打包 | [packages/core/sdk/README.md](packages/core/sdk/README.md) |
 | 调整包边界、Bundle 组合、运行时服务或内核            | [PLUGIN_ARCHITECTURE.md](PLUGIN_ARCHITECTURE.md)           |
@@ -56,12 +57,13 @@ scripts/deploy-website.sh                    # 构建 APP_BASE_PATH=/app 并部�
 - **外部 ZIP 与 Android**：外部 ZIP 必须声明 `apiVersion: 1`，ESM 仅允许相对路径与 `PLATFORM_MODULES`；不要提交 `dist/`、插件打包中间产物或 `website/public/app/`。新原生能力需同步 Kotlin 工厂、`native-companion.json`、模块 manifest、composition 白名单与插件清单。
 - **改动与性能纪律**：
   - 新增缓存、in-flight Promise、定时器或模块级单例时，必须同步在 `reset` / `dispose` / 卸载路径成对清理；崩溃恢复与持久化边界不得为省 I/O 改为异步微任务。
-  - 不为基准脚本或测试在生产代码中新增无真实调用方的 API；写依赖兼容前先核对 `node_modules` 锁定版本类型，0.x 重构契约时直接收紧必填项并删旧别名。
+  - 不为基准脚本或测试在生产代码中新增无真实调用方的 API；写依赖兼容前先核对 `node_modules` 锁定版本类型，0.x 重构契约时直接收紧必填项并删旧别名；若确需保留临时迁移或 polyfill，注明原因并建立对应 Issue 挂钩后续正式版清理。
+  - 宿主能力不足时优先补齐宿主/SDK 通用原语，不在插件侧写 workaround；原生层只提供通用能力、不感知具体业务语义；特定学校 Provider 的提示文案与配置由 Provider 自行声明，不写死在主仓。
   - 外置/移除模块或改名后全仓库检索清理残留（含源码、测试与文档）；同包重复 UI 区块及时抽取共享组件；清理疑似冗余逻辑前用单测复核时序意图。
 
-## 交付与提交前必检红线
+## 交付与提交前必检清单
 
-1. **只提交自己改动的文件**：工作区存在无关未提交改动时，绝不顺手 `git add -A` 或带入无关文件。
+1. **只提交自己改动的文件，不擅自推送**：工作区存在无关未提交改动时，绝不顺手 `git add -A` 或带入无关文件；默认本地按逻辑分批整理 commit，未经明确允许不自动 `git push`（尤其是 UI 与真机交互改动，先实测验收再推）。
 2. **先跑验证再交付**：至少运行受影响的 `pnpm run test`、`pnpm run typecheck`、`pnpm run format:check`；涉及架构/公共导出/包边界时加跑 `pnpm run verify-architecture` 与 `pnpm run lint`；涉及 Android 时跑 `verifyNativeComposition testDebugUnitTest`。
 3. **范围不偷懒**：做全局审计或统一样式改造时，覆盖全部内置插件以及移动端 + 桌面端，不以局部样本代替全局。
 4. **插件发版勿忘版本号**：外部插件有实质改动准备发布时，记得同步递增 `manifest.json` 版本号并跑打包校验。
