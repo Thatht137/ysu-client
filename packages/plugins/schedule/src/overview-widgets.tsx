@@ -145,6 +145,17 @@ function OverviewScheduleQueryState({
   )
 }
 
+function selectLiveWeekQueries(
+  provider: ProviderRuntimeSnapshot["provider"],
+  currentWeek: OverviewQueryLike,
+  termCalendar: OverviewQueryLike
+): readonly OverviewQueryLike[] {
+  const timetable = provider?.slices.timetable
+  if (timetable?.getCurrentWeek) return [currentWeek]
+  if (timetable?.getTermCalendar) return [termCalendar]
+  return []
+}
+
 function handleSpaClick(event: MouseEvent<HTMLAnchorElement>, navigate: () => void): void {
   if (
     event.defaultPrevented ||
@@ -354,7 +365,13 @@ export const CourseProgressWidget: SlotComponent<CourseProgressWidgetProps> = (p
   const termCalendarQuery = props.useTermCalendar()
   const periodsQuery = props.usePeriods()
   const patchesState = useStore()
-  const timeZone = providerSnap.provider?.slices.timetable?.scheduleRules?.timeZone
+  const timetable = providerSnap.provider?.slices.timetable
+  const timeZone = timetable?.scheduleRules?.timeZone
+  const liveWeekQueries = selectLiveWeekQueries(
+    providerSnap.provider,
+    currentWeekQuery,
+    termCalendarQuery
+  )
 
   const rawWeek = currentWeekQuery.data ?? null
   const rawCalendar = termCalendarQuery.data
@@ -439,7 +456,11 @@ export const CourseProgressWidget: SlotComponent<CourseProgressWidgetProps> = (p
     t,
   })
 
-  const queries: readonly OverviewQueryLike[] = [scheduleQuery, currentWeekQuery, periodsQuery]
+  const queries: readonly OverviewQueryLike[] = [
+    scheduleQuery,
+    ...liveWeekQueries,
+    ...(timetable?.getClassPeriods ? [periodsQuery] : []),
+  ]
   const settled = queries.every((q) => q.data !== undefined && q.error === null)
   if (settled && !activeItem) {
     return null
@@ -456,10 +477,7 @@ export const CourseProgressWidget: SlotComponent<CourseProgressWidgetProps> = (p
       : t("overview.hoursOnly", { hours })
   }
 
-  const noLiveWeek =
-    (currentWeekQuery.data !== undefined || termCalendarQuery.data !== undefined) &&
-    overview.liveWeek === null &&
-    !activeItem
+  const noLiveWeek = overview.liveWeek === null && !activeItem
 
   const activeHeaderKey = activeItem?.ongoing
     ? activeItem.category === "exam"
@@ -583,6 +601,11 @@ export const TodayCoursesWidget: SlotComponent<TodayCoursesWidgetProps> = (props
   const patchesState = useStore()
   const compact = useIsMobile()
   const timeZone = providerSnap.provider?.slices.timetable?.scheduleRules?.timeZone
+  const liveWeekQueries = selectLiveWeekQueries(
+    providerSnap.provider,
+    currentWeekQuery,
+    termCalendarQuery
+  )
 
   const [activityCourse, setActivityCourse] = useState<Course | null>(null)
   const [activityWeek, setActivityWeek] = useState(1)
@@ -718,10 +741,7 @@ export const TodayCoursesWidget: SlotComponent<TodayCoursesWidgetProps> = (props
     )
   }, [overview, todayExtraEntries])
 
-  const noLiveWeek =
-    (currentWeekQuery.data !== undefined || termCalendarQuery.data !== undefined) &&
-    overview.liveWeek === null &&
-    todayExtraEntries.length === 0
+  const noLiveWeek = overview.liveWeek === null && todayExtraEntries.length === 0
 
   const openCourse = (course: Course): void => {
     const occurrence = scheduleOccurrence(course)
@@ -731,7 +751,7 @@ export const TodayCoursesWidget: SlotComponent<TodayCoursesWidgetProps> = (props
   }
 
   const listContent = (
-    <OverviewScheduleQueryState queries={[scheduleQuery, currentWeekQuery]} t={t}>
+    <OverviewScheduleQueryState queries={[scheduleQuery, ...liveWeekQueries]} t={t}>
       {noLiveWeek ? (
         <p className="text-sm text-muted-foreground">{t("overview.queryState.unavailableShort")}</p>
       ) : unifiedTodayItems.length === 0 ? (

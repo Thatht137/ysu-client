@@ -533,6 +533,40 @@ const sampleWeek: CurrentWeek = {
   weekStartDate: "2026-09-07",
 }
 
+function readyQuery<T>(data: T) {
+  return {
+    status: "success" as const,
+    data,
+    error: null,
+    isLoading: false,
+    isRefreshing: false,
+    isStale: false,
+    updatedAt: null,
+    refresh: async () => data,
+  }
+}
+
+function idleQuery<T>() {
+  return {
+    status: "idle" as const,
+    data: undefined,
+    error: null,
+    isLoading: false,
+    isRefreshing: false,
+    isStale: false,
+    updatedAt: null,
+    refresh: async () => undefined,
+  }
+}
+
+function loadingQuery<T>() {
+  return {
+    ...idleQuery<T>(),
+    status: "loading" as const,
+    isLoading: true,
+  }
+}
+
 const sampleExams: Exam[] = [
   {
     name: "英语分级考",
@@ -1863,16 +1897,6 @@ describe("computeClassAlarms & ClassReminderAndWidgetController", () => {
     ])
 
     const zh = createTranslator(scheduleDictionary, () => "zh")
-    const readyQuery = <T,>(data: T) => ({
-      status: "success" as const,
-      data,
-      error: null,
-      isLoading: false,
-      isRefreshing: false,
-      isStale: false,
-      updatedAt: now.getTime(),
-      refresh: async () => undefined,
-    })
 
     const sharedProps = {
       owner: SCHEDULE_PLUGIN_ID,
@@ -1887,6 +1911,10 @@ describe("computeClassAlarms & ClassReminderAndWidgetController", () => {
           id: "ysu",
           slices: {
             timetable: {
+              getSchedule: async () => [],
+              getCurrentWeek: async () => sampleWeek,
+              getTermCalendar: async () => sampleCalendar,
+              getClassPeriods: async () => samplePeriods,
               scheduleRules: { timeZone: "Asia/Shanghai" },
             },
           },
@@ -1960,6 +1988,127 @@ describe("computeClassAlarms & ClassReminderAndWidgetController", () => {
     expect(todayHtml).toContain("高等数学期末考试")
     expect(todayHtml).toContain("东区 B201 · 座位 32")
     expect(todayHtml).toContain("考试")
+  })
+
+  it("converges overview widgets when optional live-week and period methods are unavailable", () => {
+    const now = new Date("2026-09-07T08:30:00+08:00")
+    const zh = createTranslator(scheduleDictionary, () => "zh")
+    const examEntry: ScheduleEntry = {
+      id: "exam:calculus",
+      sourceId: "exams",
+      sourcePluginId: "orahako.exams",
+      category: "exam",
+      title: "高等数学期末考试",
+      date: "2026-09-07",
+      weekDay: 1,
+      time: { startMinute: 9 * 60, endMinute: 11 * 60 },
+      remindable: true,
+      route: "exams",
+    }
+    const providerSnapshot = (timetable: Record<string, unknown>) => ({
+      status: "ready" as const,
+      schoolId: "external",
+      provider: {
+        id: "external",
+        slices: {
+          timetable: {
+            getSchedule: async () => [],
+            scheduleRules: { timeZone: "Asia/Shanghai" },
+            ...timetable,
+          },
+        },
+      },
+      error: null,
+      generation: 1,
+    })
+    const baseProps = {
+      owner: SCHEDULE_PLUGIN_ID,
+      locale: "zh" as const,
+      t: zh,
+      useStore: () => ({ byScope: {} }),
+      useClockTick: () => now.getTime(),
+      useProvider: () => providerSnapshot({}),
+      useSession: () => ({
+        activeSchoolId: "external",
+        credential: null,
+        username: "20250001",
+        isAuthenticated: true,
+        sessionExpired: false,
+        hasHydrated: true,
+        artifacts: {},
+      }),
+      usePatchesHydrated: () => true,
+      useCustomizations: () => ({ overridesByScope: {}, customItems: [] }),
+      useCustomizationsHydrated: () => true,
+      useScheduleState: () => ({ entries: [examEntry], allEntries: [examEntry], sources: [] }),
+      useSchedule: () => readyQuery<Course[]>([]),
+      useCurrentWeek: () => idleQuery<CurrentWeek>(),
+      useTermCalendar: () => idleQuery<TermCalendar>(),
+      usePeriods: () => idleQuery<ClassPeriod[]>(),
+      scheduleHref: "/?route=schedule",
+      openSchedule: vi.fn(),
+      routeHref: (route: string) => `/?route=${route}`,
+      openRoute: vi.fn(),
+      mobileBridge: {
+        hasMobileSupport: () => false,
+        getCurrentLesson: vi.fn(),
+        getSigninContext: vi.fn(),
+        signIn: vi.fn(),
+      },
+    }
+    const ProgressComp = CourseProgressWidget as unknown as ComponentType<Record<string, unknown>>
+    const TodayComp = TodayCoursesWidget as unknown as ComponentType<Record<string, unknown>>
+
+    const calendarOnlyProps = {
+      ...baseProps,
+      useProvider: () =>
+        providerSnapshot({
+          getTermCalendar: async () => sampleCalendar,
+          getClassPeriods: async () => samplePeriods,
+        }),
+      useTermCalendar: () => readyQuery(sampleCalendar),
+      usePeriods: () => readyQuery(samplePeriods),
+    }
+    const calendarProgressHtml = renderToStaticMarkup(<ProgressComp {...calendarOnlyProps} />)
+    expect(calendarProgressHtml).toContain("高等数学")
+    expect(calendarProgressHtml).not.toContain("正在加载")
+    const calendarTodayHtml = renderToStaticMarkup(<TodayComp {...calendarOnlyProps} />)
+    expect(calendarTodayHtml).toContain("高等数学")
+    expect(calendarTodayHtml).not.toContain("正在加载")
+
+    const unsupportedProgressHtml = renderToStaticMarkup(<ProgressComp {...baseProps} />)
+    expect(unsupportedProgressHtml).toContain("高等数学期末考试")
+    expect(unsupportedProgressHtml).not.toContain("正在加载")
+    const unsupportedTodayHtml = renderToStaticMarkup(<TodayComp {...baseProps} />)
+    expect(unsupportedTodayHtml).toContain("高等数学期末考试")
+    expect(unsupportedTodayHtml).not.toContain("正在加载")
+
+    const emptyProps = {
+      ...baseProps,
+      useScheduleState: () => ({ entries: [], allEntries: [], sources: [] }),
+    }
+    expect(renderToStaticMarkup(<ProgressComp {...emptyProps} />)).toBe("")
+    const emptyTodayHtml = renderToStaticMarkup(<TodayComp {...emptyProps} />)
+    expect(emptyTodayHtml).toContain("暂不可用")
+    expect(emptyTodayHtml).not.toContain("正在加载")
+
+    const currentWeekLoadingProps = {
+      ...baseProps,
+      useProvider: () => providerSnapshot({ getCurrentWeek: async () => sampleWeek }),
+      useCurrentWeek: () => loadingQuery<CurrentWeek>(),
+    }
+    expect(renderToStaticMarkup(<ProgressComp {...currentWeekLoadingProps} />)).toContain(
+      "正在加载"
+    )
+    expect(renderToStaticMarkup(<TodayComp {...currentWeekLoadingProps} />)).toContain("正在加载")
+
+    const calendarLoadingProps = {
+      ...baseProps,
+      useProvider: () => providerSnapshot({ getTermCalendar: async () => sampleCalendar }),
+      useTermCalendar: () => loadingQuery<TermCalendar>(),
+    }
+    expect(renderToStaticMarkup(<ProgressComp {...calendarLoadingProps} />)).toContain("正在加载")
+    expect(renderToStaticMarkup(<TodayComp {...calendarLoadingProps} />)).toContain("正在加载")
   })
 
   it("detects Live Update support without breaking on reduced Android 10; K user agent", async () => {

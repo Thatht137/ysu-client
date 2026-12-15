@@ -1,4 +1,4 @@
-import { act } from "react"
+import { act, type ComponentType } from "react"
 import { createRoot } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
@@ -13,8 +13,12 @@ import {
 } from "@orahako/academic-runtime"
 import {
   defineSchoolProvider,
+  type CurrentWeek,
   type OverviewWidgetContribution,
+  type ProviderRuntimeSnapshot,
+  type QuerySnapshot,
   type SchoolProvider,
+  type TermCalendar,
 } from "@orahako/academic-sdk"
 import { PluginRuntime } from "@orahako/kernel"
 import { StatelessHttpService } from "@orahako/runtime-http"
@@ -26,6 +30,7 @@ import { NamespacedStorageService } from "@orahako/runtime-storage"
 import { uiRegistryPlugin } from "@orahako/runtime-ui"
 import {
   createMemoryBlobStorage,
+  createTranslator,
   defineDictionary,
   definePlugin,
   defineStore,
@@ -39,8 +44,10 @@ import {
   OVERVIEW_PROFILE_WIDGET_ID,
   OVERVIEW_WEEK_SUMMARY_WIDGET_ID,
   OverviewRegistry,
+  overviewDictionary,
   overviewPlugin,
   resolveOverviewWidgetText,
+  WeekSummaryWidget,
 } from "../src"
 
 class MiniDomNode {
@@ -241,6 +248,152 @@ function createMemoryStorage(): PluginKeyValueStorage {
     },
   }
 }
+
+describe("WeekSummaryWidget optional live-week sources", () => {
+  const zh = createTranslator(overviewDictionary, () => "zh")
+  const Widget = WeekSummaryWidget as unknown as ComponentType<Record<string, unknown>>
+
+  function readyQuery<T>(data: T): QuerySnapshot<T> {
+    return {
+      status: "success",
+      data,
+      error: null,
+      isLoading: false,
+      isRefreshing: false,
+      isStale: false,
+      updatedAt: null,
+      refresh: async () => data,
+    }
+  }
+
+  function idleQuery<T>(): QuerySnapshot<T> {
+    return {
+      status: "idle",
+      data: undefined,
+      error: null,
+      isLoading: false,
+      isRefreshing: false,
+      isStale: false,
+      updatedAt: null,
+      refresh: async () => undefined,
+    }
+  }
+
+  function loadingQuery<T>(): QuerySnapshot<T> {
+    return {
+      ...idleQuery<T>(),
+      status: "loading",
+      isLoading: true,
+    }
+  }
+
+  function renderWidget({
+    hasCurrentWeek,
+    hasTermCalendar,
+    currentWeek,
+    termCalendar,
+  }: {
+    readonly hasCurrentWeek: boolean
+    readonly hasTermCalendar: boolean
+    readonly currentWeek: QuerySnapshot<CurrentWeek>
+    readonly termCalendar: QuerySnapshot<TermCalendar>
+  }): string {
+    const provider = defineSchoolProvider({
+      id: "external-school",
+      name: "External School",
+      timeZone: "Asia/Shanghai",
+      slices: {
+        timetable: {
+          getSchedule: async () => [],
+          ...(hasCurrentWeek ? { getCurrentWeek: async () => ({ week: 1, weekday: 1 }) } : {}),
+          ...(hasTermCalendar
+            ? {
+                getTermCalendar: async () => ({
+                  semester: "2026-2027-1",
+                  startDate: "2026-09-07",
+                  totalWeeks: 20,
+                  teachingWeeks: 18,
+                  isInUse: true,
+                }),
+              }
+            : {}),
+        },
+      },
+      async initialize() {},
+      async reset() {},
+      async logout() {},
+      async dispose() {},
+      async relogin() {
+        return true
+      },
+    })
+    const providerSnapshot: ProviderRuntimeSnapshot = {
+      status: "ready",
+      schoolId: provider.id,
+      provider,
+      error: null,
+      generation: 1,
+    }
+
+    return renderToStaticMarkup(
+      <Widget
+        owner={OVERVIEW_PLUGIN_ID}
+        locale="zh"
+        t={zh}
+        useCurrentWeek={() => currentWeek}
+        useTermCalendar={() => termCalendar}
+        useProvider={() => providerSnapshot}
+      />
+    )
+  }
+
+  it("uses the term calendar without getCurrentWeek and shows unavailable when neither exists", () => {
+    const calendar = readyQuery<TermCalendar>({
+      semester: "2026-2027-1",
+      startDate: "2026-09-07",
+      totalWeeks: 20,
+      teachingWeeks: 18,
+      isInUse: true,
+    })
+    const calendarFallback = renderWidget({
+      hasCurrentWeek: false,
+      hasTermCalendar: true,
+      currentWeek: idleQuery(),
+      termCalendar: calendar,
+    })
+    expect(calendarFallback).toMatch(/第 \d+ 周/)
+    expect(calendarFallback).not.toContain("正在加载")
+
+    const unavailable = renderWidget({
+      hasCurrentWeek: false,
+      hasTermCalendar: false,
+      currentWeek: idleQuery(),
+      termCalendar: idleQuery(),
+    })
+    expect(unavailable).toContain("暂不可用")
+    expect(unavailable).not.toContain("正在加载")
+  })
+
+  it("keeps loading state for the supported live-week source", () => {
+    const currentWeekLoading = renderWidget({
+      hasCurrentWeek: true,
+      hasTermCalendar: true,
+      currentWeek: loadingQuery(),
+      termCalendar: idleQuery(),
+    })
+    expect(currentWeekLoading).toContain("正在加载")
+    expect(currentWeekLoading).not.toContain("暂不可用")
+
+    const calendarLoading = renderWidget({
+      hasCurrentWeek: false,
+      hasTermCalendar: true,
+      currentWeek: idleQuery(),
+      termCalendar: loadingQuery(),
+    })
+    expect(calendarLoading).toContain("正在加载")
+    expect(calendarLoading).not.toContain("暂不可用")
+  })
+})
 
 describe("@orahako/plugin-overview ownership, single store instantiation & keyed slot rendering", () => {
   it("delegates registered widgets into overview.widget keyed slot, instantiates StoreDefinition once, filters by slice & supportedPlugins, and removes widgets on plugin stop", async () => {

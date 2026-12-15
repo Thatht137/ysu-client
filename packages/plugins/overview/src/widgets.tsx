@@ -290,7 +290,13 @@ export const WeekSummaryWidget: SlotComponent<WeekSummaryWidgetProps> = (props) 
   const termCalendar = props.useTermCalendar()
   const provider = props.useProvider()
   const compact = useIsMobile()
-  const timeZone = provider.provider?.slices.timetable?.scheduleRules?.timeZone
+  const timetable = provider.provider?.slices.timetable
+  const timeZone = timetable?.scheduleRules?.timeZone
+  const liveWeekQueries: readonly OverviewQueryLike[] = timetable?.getCurrentWeek
+    ? [currentWeek]
+    : timetable?.getTermCalendar
+      ? [termCalendar]
+      : []
 
   const schedule = computeOverviewSchedule({
     courses: [],
@@ -310,7 +316,7 @@ export const WeekSummaryWidget: SlotComponent<WeekSummaryWidgetProps> = (props) 
         className="flex min-w-0 flex-col gap-0.5"
       >
         <span className="sr-only">{t("widgets.weekSummary.termLabel")}</span>
-        <OverviewQueryState queries={[currentWeek]} t={t} compact>
+        <OverviewQueryState queries={liveWeekQueries} t={t} compact>
           <span className="text-[15px] leading-snug font-semibold text-foreground tabular-nums">
             {effectiveWeek !== undefined
               ? t("widgets.weekSummary.currentWeek", { week: effectiveWeek })
@@ -335,7 +341,7 @@ export const WeekSummaryWidget: SlotComponent<WeekSummaryWidgetProps> = (props) 
       className="flex min-w-0 flex-col gap-0.5"
     >
       <span className="sr-only">{t("widgets.weekSummary.termLabel")}</span>
-      <OverviewQueryState queries={[currentWeek]} t={t} compact>
+      <OverviewQueryState queries={liveWeekQueries} t={t} compact>
         <span className="text-lg leading-snug font-semibold text-foreground tabular-nums">
           {effectiveWeek !== undefined
             ? t("widgets.weekSummary.currentWeek", { week: effectiveWeek })
