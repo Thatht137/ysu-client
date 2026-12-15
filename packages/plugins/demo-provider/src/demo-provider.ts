@@ -82,6 +82,7 @@ export function createDemoProvider(options?: CreateDemoProviderOptions): SchoolP
   }
 
   const authSlice: AuthSlice = {
+    captchaMode: "on-demand",
     async prepareLogin(): Promise<void> {},
     resetLoginSession(): void {
       pendingMfaUsername = null

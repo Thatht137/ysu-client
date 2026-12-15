@@ -44,7 +44,7 @@ export interface CasAuthApi {
   submitMFACode(challenge: MFAChallenge, code: string): Promise<string>
   discoverMFAMethods(signal?: AbortSignal): Promise<readonly MfaMethodDescriptor[]>
   initiateQrMFA(method?: string): Promise<QrMfaContext>
-  pollQrMFA(uuid: string, lastErrcode?: number, signal?: AbortSignal): Promise<QrMfaPollResult>
+  pollQrMFA(uuid: string, signal?: AbortSignal): Promise<QrMfaPollResult>
   completeQrMFA(code: string, state: string, method?: string): Promise<string>
   isAuthenticated(): Promise<boolean>
   saveCredential(credential: string, username?: string): void
@@ -201,13 +201,9 @@ export function createCasAuth(ctx: YSUContext, cas: CASProtocol): CasAuthApi {
     }
   }
 
-  async function pollQrMFA(
-    uuid: string,
-    lastErrcode?: number,
-    signal?: AbortSignal
-  ): Promise<QrMfaPollResult> {
+  async function pollQrMFA(uuid: string, signal?: AbortSignal): Promise<QrMfaPollResult> {
     try {
-      return await cas.pollQrMFA(uuid, lastErrcode, signal)
+      return await cas.pollQrMFA(uuid, signal)
     } catch (e) {
       throw mapCASError(e)
     }

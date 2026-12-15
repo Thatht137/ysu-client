@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react"
 import { toast } from "sonner"
 import { AuthCredentialFields, AuthSubmitButton, MfaFlow } from "@orahako/academic-kit"
 import {
@@ -20,7 +20,7 @@ import { type AuthLoginMethodOwner } from "./slots"
 import type { AuthUiDictionary } from "./dictionary"
 import {
   formatRateLimitMessage,
-  type RateLimitResult,
+  getProviderRateLimitDetails,
   type RememberedCredentialEntry,
   type RememberedCredentialsStoreInstance,
 } from "./stores"
@@ -317,8 +317,6 @@ export interface LoginPageInject {
     remembered: RememberedCredentialEntry | null
   ) => void
   readonly redirectAfterLogin: () => void
-  readonly checkRateLimit: () => RateLimitResult
-  readonly recordLoginAttempt: () => void
 }
 
 export type LoginPageProps = DerivedComponentProps<
@@ -335,6 +333,13 @@ function isCaptchaError(error: unknown): boolean {
     return error.code === "NEED_CAPTCHA" || error.code === "AUTH_CAPTCHA_REQUIRED"
   }
   return false
+}
+
+function resolveCaptchaDisplayUrl(rawUrl: string | null): string | null {
+  if (!rawUrl) return null
+  if (rawUrl.startsWith("data:") || rawUrl.startsWith("blob:")) return rawUrl
+  const separator = rawUrl.includes("?") ? "&" : "?"
+  return `${rawUrl}${separator}_=${Date.now()}`
 }
 
 function GeometricBrandMark({ className }: { readonly className?: string }) {
@@ -580,6 +585,8 @@ export const LoginPage: SlotComponent<LoginPageProps> = (props) => {
   const providerSnap = props.useProvider()
   const rememberHydrated = props.useRememberHydrated()
   const loginMethodsSnapshot = props.useLoginMethods()
+  const activeAuth = getSlice(providerSnap.provider, "auth")
+  const captchaMode = activeAuth?.captchaMode ?? "on-demand"
 
   const activeSchoolId = session.activeSchoolId ?? providerSnap.schoolId ?? ""
   const schoolDisplayName = providerSnap.provider?.name ?? ""
@@ -601,7 +608,10 @@ export const LoginPage: SlotComponent<LoginPageProps> = (props) => {
   const [remember, setRemember] = useState(false)
   const [captcha, setCaptcha] = useState("")
   const [captchaUrl, setCaptchaUrl] = useState<string | null>(null)
+  const [captchaLoading, setCaptchaLoading] = useState(false)
+  const [captchaError, setCaptchaError] = useState(false)
   const [needsCaptcha, setNeedsCaptcha] = useState(false)
+  const captchaRequestGenerationRef = useRef(0)
   const [loading, setLoading] = useState(false)
   const [loginSucceeded, setLoginSucceeded] = useState(false)
   const [countdown, setCountdown] = useState(0)
@@ -688,11 +698,70 @@ export const LoginPage: SlotComponent<LoginPageProps> = (props) => {
   )
 
   useEffect(() => {
+    captchaRequestGenerationRef.current += 1
     setStep("credentials")
     setStepDirection("initial")
     setLoginMethod(WEB_LOGIN_METHOD)
     setMethodBusy(false)
+    setUsername("")
+    setPassword("")
+    setRemember(false)
+    setNeedsCaptcha(false)
+    setCaptcha("")
+    setCaptchaUrl(null)
+    setCaptchaLoading(false)
+    setCaptchaError(false)
+    setCountdown(0)
+    setMfaProvider(null)
+    setMfaMethods(undefined)
   }, [activeSchoolId])
+
+  useEffect(() => {
+    const generation = ++captchaRequestGenerationRef.current
+    if (!activeSchoolId || loginMethod !== WEB_LOGIN_METHOD) return
+
+    const auth = getSlice(providerSnap.provider, "auth")
+    const mode = auth?.captchaMode ?? "on-demand"
+    if (mode === "none") {
+      setNeedsCaptcha(false)
+      setCaptcha("")
+      setCaptchaUrl(null)
+      setCaptchaLoading(false)
+      setCaptchaError(false)
+      return
+    }
+    if (mode !== "always" || !auth) return
+
+    setNeedsCaptcha(true)
+    setCaptcha("")
+    setCaptchaUrl(null)
+    setCaptchaLoading(true)
+    setCaptchaError(false)
+
+    void (async () => {
+      try {
+        await auth.resetLoginSession()
+        await auth.prepareLogin()
+        const rawUrl = (await auth.getCaptchaUrl?.()) ?? null
+        if (generation !== captchaRequestGenerationRef.current) return
+        const displayUrl = resolveCaptchaDisplayUrl(rawUrl)
+        setCaptchaUrl(displayUrl)
+        setCaptchaError(displayUrl === null)
+      } catch {
+        if (generation !== captchaRequestGenerationRef.current) return
+        setCaptchaUrl(null)
+        setCaptchaError(true)
+      } finally {
+        if (generation === captchaRequestGenerationRef.current) setCaptchaLoading(false)
+      }
+    })()
+
+    return () => {
+      if (captchaRequestGenerationRef.current === generation) {
+        captchaRequestGenerationRef.current += 1
+      }
+    }
+  }, [activeSchoolId, providerSnap.provider, providerSnap.generation, loginMethod])
 
   useEffect(() => {
     if (loginMethod !== WEB_LOGIN_METHOD && !loginMethods.includes(loginMethod)) {
@@ -754,31 +823,73 @@ export const LoginPage: SlotComponent<LoginPageProps> = (props) => {
     return props.canRemember && remember ? { username: user, password: pass } : null
   }
 
-  function refreshCaptchaDisplay(activeProvider: SchoolProvider) {
-    const auth = getSlice(activeProvider, "auth")
-    const rawUrl = auth?.getCaptchaUrl?.() ?? null
+  async function handleRefreshCaptcha() {
+    const generation = ++captchaRequestGenerationRef.current
     setNeedsCaptcha(true)
-    setCaptchaUrl(rawUrl?.startsWith("data:") ? rawUrl : rawUrl ? `${rawUrl}?${Date.now()}` : null)
+    setCaptcha("")
+    setCaptchaLoading(true)
+    setCaptchaError(false)
+
+    try {
+      const activeProvider = activeSchoolId ? await resolveActiveProvider() : null
+      const auth = getSlice(activeProvider, "auth")
+      if (!activeProvider || !auth || generation !== captchaRequestGenerationRef.current) return
+
+      let rawUrl: string | null
+      if (auth.refreshCaptcha) {
+        rawUrl = await auth.refreshCaptcha()
+      } else {
+        await auth.prepareLogin()
+        rawUrl = (await auth.getCaptchaUrl?.()) ?? null
+      }
+      if (generation !== captchaRequestGenerationRef.current) return
+      const displayUrl = resolveCaptchaDisplayUrl(rawUrl)
+      setCaptchaUrl(displayUrl)
+      setCaptchaError(displayUrl === null)
+    } catch {
+      if (generation !== captchaRequestGenerationRef.current) return
+      setCaptchaUrl(null)
+      setCaptchaError(true)
+    } finally {
+      if (generation === captchaRequestGenerationRef.current) setCaptchaLoading(false)
+    }
   }
 
   async function handleCheckCaptcha() {
-    if (!username || !activeSchoolId) return
-    const activeProvider = await resolveActiveProvider()
-    const auth = getSlice(activeProvider, "auth")
-    if (!activeProvider || !auth) return
+    if (captchaMode !== "on-demand" || !username || !activeSchoolId) return
+    const generation = ++captchaRequestGenerationRef.current
+    setCaptchaError(false)
+
     try {
+      const activeProvider = await resolveActiveProvider()
+      const auth = getSlice(activeProvider, "auth")
+      if (!activeProvider || !auth || generation !== captchaRequestGenerationRef.current) return
+      if ((auth.captchaMode ?? "on-demand") !== "on-demand") return
+
       await auth.resetLoginSession()
       await auth.prepareLogin()
       const captchaNeeded = (await auth.checkCaptchaNeeded?.(username)) ?? false
-      if (captchaNeeded) {
-        refreshCaptchaDisplay(activeProvider)
-      } else {
+      if (generation !== captchaRequestGenerationRef.current) return
+      if (!captchaNeeded) {
         setNeedsCaptcha(false)
         setCaptcha("")
         setCaptchaUrl(null)
+        return
       }
+
+      setNeedsCaptcha(true)
+      setCaptchaLoading(true)
+      const rawUrl = (await auth.getCaptchaUrl?.()) ?? null
+      if (generation !== captchaRequestGenerationRef.current) return
+      const displayUrl = resolveCaptchaDisplayUrl(rawUrl)
+      setCaptchaUrl(displayUrl)
+      setCaptchaError(displayUrl === null)
     } catch {
-      // Ignore background captcha probe failures until explicit submit.
+      if (generation === captchaRequestGenerationRef.current && needsCaptcha) {
+        setCaptchaError(true)
+      }
+    } finally {
+      if (generation === captchaRequestGenerationRef.current) setCaptchaLoading(false)
     }
   }
 
@@ -795,7 +906,7 @@ export const LoginPage: SlotComponent<LoginPageProps> = (props) => {
     setStep("credentials")
   }
 
-  async function doLogin(skipRateLimitCheck: boolean) {
+  async function doLogin(skipRateLimit: boolean) {
     const activeProvider = activeSchoolId ? await resolveActiveProvider() : null
     const auth = getSlice(activeProvider, "auth")
     if (!activeProvider || !auth) {
@@ -805,9 +916,6 @@ export const LoginPage: SlotComponent<LoginPageProps> = (props) => {
 
     setLoading(true)
     try {
-      if (!skipRateLimitCheck) {
-        props.recordLoginAttempt()
-      }
       if (!needsCaptcha) {
         await auth.resetLoginSession()
         await auth.prepareLogin()
@@ -817,7 +925,7 @@ export const LoginPage: SlotComponent<LoginPageProps> = (props) => {
         username,
         password,
         ...(needsCaptcha ? { captcha } : {}),
-        skipRateLimit: skipRateLimitCheck,
+        skipRateLimit,
       })
 
       if (res.authenticated && res.credential) {
@@ -844,11 +952,37 @@ export const LoginPage: SlotComponent<LoginPageProps> = (props) => {
     } catch (err) {
       performHaptic("reject")
       if (isCaptchaError(err)) {
-        toast.error(t("login.errorCaptchaRequired"))
-        await handleCheckCaptcha()
-      } else {
         const message = err instanceof Error ? err.message : ""
-        toast.error(message || t("login.errorLoginFailed"))
+        toast.error(message || t("login.errorCaptchaRequired"))
+        setNeedsCaptcha(true)
+        setCaptcha("")
+        await handleRefreshCaptcha()
+      } else {
+        const limit = getProviderRateLimitDetails(err)
+        if (limit) {
+          toast.error(
+            formatRateLimitMessage(
+              limit,
+              t,
+              "login.errorRateLimitWindow",
+              "login.errorRateLimitInterval"
+            ),
+            {
+              action: {
+                label: t("login.skipRateLimit"),
+                onClick: () => void doLogin(true),
+              },
+            }
+          )
+          setCountdown(Math.ceil(limit.retryAfterMs / 1000))
+        } else {
+          const message = err instanceof Error ? err.message : ""
+          toast.error(message || t("login.errorLoginFailed"))
+          if (needsCaptcha || auth.captchaMode === "always") {
+            setCaptcha("")
+            await handleRefreshCaptcha()
+          }
+        }
       }
     } finally {
       setLoading(false)
@@ -863,29 +997,6 @@ export const LoginPage: SlotComponent<LoginPageProps> = (props) => {
       return
     }
     blurActiveElement()
-
-    const limit = props.checkRateLimit()
-    if (!limit.allowed) {
-      toast.error(
-        formatRateLimitMessage(
-          limit,
-          t,
-          "login.errorRateLimitWindow",
-          "login.errorRateLimitInterval"
-        ),
-        {
-          action: {
-            label: t("login.skipRateLimit"),
-            onClick: () => {
-              void doLogin(true)
-            },
-          },
-        }
-      )
-      setCountdown(Math.ceil(limit.retryAfterMs / 1000))
-      return
-    }
-
     await doLogin(false)
   }
 
@@ -1034,7 +1145,11 @@ export const LoginPage: SlotComponent<LoginPageProps> = (props) => {
                       <h1 className="text-2xl font-semibold tracking-tight">
                         {t("login.heading")}
                       </h1>
-                      <p className="mt-1.5 text-sm text-muted-foreground">{t("login.subtitle")}</p>
+                      {activeAuth?.loginUi?.subtitle ? (
+                        <p className="mt-1.5 text-sm text-muted-foreground">
+                          {activeAuth.loginUi.subtitle}
+                        </p>
+                      ) : null}
                     </div>
 
                     <form onSubmit={(event) => void handleSubmit(event)} className="space-y-6">
@@ -1046,12 +1161,15 @@ export const LoginPage: SlotComponent<LoginPageProps> = (props) => {
                         captcha={captcha}
                         needsCaptcha={needsCaptcha}
                         captchaUrl={captchaUrl}
+                        captchaLoading={captchaLoading}
+                        captchaError={captchaError}
+                        loginUi={activeAuth?.loginUi}
                         disabled={loading}
                         onUsernameChange={setUsername}
                         onPasswordChange={setPassword}
                         onCaptchaChange={setCaptcha}
                         onUsernameBlur={() => void handleCheckCaptcha()}
-                        onCaptchaRefresh={() => void handleCheckCaptcha()}
+                        onCaptchaRefresh={() => void handleRefreshCaptcha()}
                       />
 
                       {/* Remember password */}

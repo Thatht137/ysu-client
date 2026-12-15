@@ -42,6 +42,22 @@ export interface MfaRequiredDetails {
   challenge?: Partial<MfaChallenge>
 }
 
+export interface RateLimitDetails {
+  readonly retryAfterMs: number
+  readonly reason?: "interval" | "window"
+}
+
+export type AuthCaptchaMode = "none" | "on-demand" | "always"
+
+export interface AuthLoginUi {
+  /** Optional header subtitle/notice shown above the login form; omitted when unset. */
+  readonly subtitle?: string
+  readonly usernameLabel?: string
+  readonly usernamePlaceholder?: string
+  readonly passwordLabel?: string
+  readonly passwordPlaceholder?: string
+}
+
 export interface MfaChallenge {
   method: MfaMethod
   methodCode: string
@@ -69,12 +85,11 @@ export interface QrMfaContext {
 export interface QrMfaPollResult {
   status: "waiting" | "scanned" | "confirmed" | "expired"
   code?: string
-  errcode?: number
 }
 
 export interface QrMfaProvider {
   initiateQrMfa(method?: MfaMethod): Promise<QrMfaContext>
-  pollQrMfa(uuid: string, lastErrcode?: number, signal?: AbortSignal): Promise<QrMfaPollResult>
+  pollQrMfa(uuid: string, signal?: AbortSignal): Promise<QrMfaPollResult>
   completeQrMfa(code: string, state: string, method?: MfaMethod): Promise<string>
 }
 

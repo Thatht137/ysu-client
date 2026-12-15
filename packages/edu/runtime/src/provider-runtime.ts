@@ -278,11 +278,12 @@ export class ProviderRuntime implements ProviderRuntimeService {
 
     const entry = { provider, generation, operation, silent, promise }
     this.inflightRelogin = entry
-    void promise.finally(() => {
+    const clearInflight = () => {
       if (this.inflightRelogin === entry) {
         this.inflightRelogin = null
       }
-    })
+    }
+    void promise.then(clearInflight, clearInflight)
     return promise
   }
 

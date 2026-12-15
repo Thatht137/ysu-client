@@ -1,7 +1,15 @@
-import { act } from "react"
+import { act, type ReactNode } from "react"
 import { createRoot } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, describe, expect, it, vi } from "vitest"
+
+const toastMocks = vi.hoisted(() => ({
+  error: vi.fn(),
+  info: vi.fn(),
+  success: vi.fn(),
+}))
+
+vi.mock("sonner", () => ({ toast: toastMocks }))
 import {
   DEFAULT_TTL_MS,
   LONG_TTL_MS,
@@ -15,6 +23,7 @@ import {
   defineSchoolProvider,
   ProviderError,
   ProviderErrorCode,
+  type AuthSlice,
   type AuthStatus,
   type SchoolProvider,
 } from "@orahako/academic-sdk"
@@ -43,11 +52,8 @@ import { Card, CardContent, TooltipProvider } from "@orahako/ui-primitives"
 import {
   AUTH_UI_PLUGIN_ID,
   authUiPlugin,
-  createLoginRateLimiter,
   formatRateLimitMessage,
   formatRetryDuration,
-  RATE_LIMIT_INTERVAL_MS,
-  RATE_LIMIT_WINDOW_MS,
   rememberedCredentialsStore,
   REMEMBERED_PASSWORD_ARTIFACT,
   REMEMBERED_USERNAME_ARTIFACT,
@@ -141,7 +147,13 @@ class MiniDomNode {
   }
 }
 
-function mountMiniDom() {
+interface MiniDomHarness {
+  readonly container: MiniDomNode
+  render(node: ReactNode): Promise<void>
+  unmount(): Promise<void>
+}
+
+function mountMiniDom(): MiniDomHarness {
   const prevWindow = globalThis.window
   const prevDocument = globalThis.document
   const prevHtmlElement = (globalThis as Record<string, unknown>).HTMLElement
@@ -249,6 +261,9 @@ afterEach(async () => {
     activeUnmount = undefined
     await fn()
   }
+  toastMocks.error.mockClear()
+  toastMocks.info.mockClear()
+  toastMocks.success.mockClear()
 })
 
 function createMemoryStorage(): PluginKeyValueStorage & { readonly map: Map<string, string> } {
@@ -272,6 +287,7 @@ function setupAuthRuntime(options?: {
   reloginResult?: boolean
   relogin?: () => Promise<boolean>
   canRemember?: boolean
+  auth?: Partial<AuthSlice>
 }) {
   const localBackend = createMemoryStorage()
   const secureBackend = createMemoryStorage()
@@ -329,6 +345,7 @@ function setupAuthRuntime(options?: {
           username: input.username,
         }),
         submitMfaCode: async () => "mfa-ticket",
+        ...options?.auth,
       },
       studentProfile: {
         getStudentInfo: async () => ({
@@ -455,65 +472,61 @@ function setupAuthRuntime(options?: {
   }
 }
 
-describe("@orahako/plugin-ui-auth stores & rate limiter", () => {
-  it("enforces 60s interval and 3-per-15m window limits in scoped local storage", async () => {
-    const local = createMemoryStorage()
-    const secure = createMemoryStorage()
-    const limiter = createLoginRateLimiter({
-      local,
-      secure,
-      blobs: createMemoryBlobStorage(),
-    })
+async function renderLoginPage(dom: MiniDomHarness, runtime: PluginRuntime): Promise<void> {
+  const slots = runtime.context.get("slots") as PluginSlotRegistry
+  const ui = runtime.context.get("ui")!
+  const i18n = runtime.context.get("i18n") as PluginI18nRegistryService
+  const session = runtime.context.get("session")!
+  await vi.waitFor(() => expect(session.getSnapshot().hasHydrated).toBe(true))
+  const loginPage = ui
+    .getSnapshot()
+    .pages.find((page) => page.pluginId === AUTH_UI_PLUGIN_ID && page.id === "login")!
+  await dom.render(<ContributionOutlet entry={loginPage} slots={slots} i18n={i18n} />)
+}
 
-    const base = 1_700_000_000_000
-    expect(limiter.checkRateLimit(base)).toEqual({
-      allowed: true,
-      retryAfterMs: 0,
-      reason: null,
+async function fillLoginCredentials(
+  dom: MiniDomHarness,
+  username: string,
+  password: string
+): Promise<void> {
+  const usernameInput = findNodes(
+    dom.container,
+    (node) => getReactProps(node).id === "orahako-login-username"
+  )[0]!
+  const passwordInput = findNodes(
+    dom.container,
+    (node) => getReactProps(node).id === "orahako-login-password"
+  )[0]!
+  await act(async () => {
+    ;(getReactProps(usernameInput).onChange as (event: { target: { value: string } }) => void)({
+      target: { value: username },
     })
+    ;(getReactProps(passwordInput).onChange as (event: { target: { value: string } }) => void)({
+      target: { value: password },
+    })
+  })
+}
 
-    limiter.recordLoginAttempt(base)
-    const intervalBlocked = limiter.checkRateLimit(base + 15_000)
-    expect(intervalBlocked).toEqual({
-      allowed: false,
-      retryAfterMs: RATE_LIMIT_INTERVAL_MS - 15_000,
-      reason: "interval",
+async function submitLogin(dom: MiniDomHarness): Promise<void> {
+  const form = findNodes(dom.container, (node) => node.tagName === "FORM")[0]!
+  await act(async () => {
+    ;(getReactProps(form).onSubmit as (event: { preventDefault(): void }) => void)({
+      preventDefault() {},
     })
+  })
+}
+
+describe("@orahako/plugin-ui-auth stores", () => {
+  it("formats provider-declared interval and window retry durations", () => {
+    const translate = (key: string, params?: Readonly<Record<string, string | number>>) =>
+      `${key}:${JSON.stringify(params)}`
     expect(
-      formatRateLimitMessage(
-        intervalBlocked,
-        (key, params) => `${key}:${JSON.stringify(params)}`,
-        "win",
-        "int"
-      )
+      formatRateLimitMessage({ retryAfterMs: 45_000, reason: "interval" }, translate, "win", "int")
     ).toBe('int:{"seconds":45}')
-
-    // Second and third attempts spaced > 1 min apart -> hits 3-per-15m window limit
-    limiter.recordLoginAttempt(base + 70_000)
-    limiter.recordLoginAttempt(base + 140_000)
-
-    const windowBlocked = limiter.checkRateLimit(base + 200_000)
-    expect(windowBlocked).toEqual({
-      allowed: false,
-      retryAfterMs: RATE_LIMIT_WINDOW_MS - 200_000,
-      reason: "window",
-    })
-    expect(formatRetryDuration(windowBlocked.retryAfterMs)).toEqual({
-      minutes: 11,
-      seconds: 40,
-    })
-
-    // After 15 minutes from first attempt, window re-opens
-    expect(limiter.checkRateLimit(base + RATE_LIMIT_WINDOW_MS + 1)).toEqual({
-      allowed: true,
-      retryAfterMs: 0,
-      reason: null,
-    })
-
-    await vi.waitFor(async () => {
-      expect(await local.getItem("login-rate-limit")).not.toBeNull()
-    })
-    limiter.dispose()
+    expect(
+      formatRateLimitMessage({ retryAfterMs: 700_000, reason: "window" }, translate, "win", "int")
+    ).toBe('win:{"minutes":11,"seconds":"40"}')
+    expect(formatRetryDuration(700_000)).toEqual({ minutes: 11, seconds: 40 })
   })
 
   it("persists remembered credentials per school in scoped secure storage", async () => {
@@ -902,6 +915,8 @@ describe("@orahako/plugin-ui-auth startup observer, login gate & slot contributi
     expect(loginHtml).not.toContain("切换学校")
     expect(loginHtml).toContain("记住密码")
     expect(loginHtml).toContain("orahako-login-password")
+    expect(loginHtml).toContain("请输入账号")
+    expect(loginHtml).not.toContain("使用校园统一身份认证账号登录")
     expect(loginHtml).not.toContain('role="tablist"')
     expect(loginHtml).toContain(`type="${"pass"}word"`)
     expect(loginHtml).toContain(`autoComplete="current-${"pass"}word"`)
@@ -1108,15 +1123,13 @@ describe("@orahako/plugin-ui-auth startup observer, login gate & slot contributi
     })
     expect(dom.container.textContent).toContain("登录账号")
 
-    // Re-enter MFA step via form submit (advance clock past 60s rate-limit interval)
-    const nowSpy = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 65_000)
+    // Re-enter MFA step immediately; ui-auth no longer applies a local login rate limit.
     const formAgain = findNodes(dom.container, (n) => n.tagName === "FORM")[0]!
     await act(async () => {
       const onSubmit = getReactProps(formAgain).onSubmit as
         ((e: { preventDefault(): void }) => void) | undefined
       onSubmit?.({ preventDefault() {} })
     })
-    nowSpy.mockRestore()
     await vi.waitFor(() => {
       expect(dom.container.textContent).toContain("二次验证")
     })
@@ -1284,5 +1297,463 @@ describe("@orahako/plugin-ui-auth startup observer, login gate & slot contributi
     activeUnmount = undefined
     await dom.unmount()
     env.runtime.dispose()
+  })
+})
+
+describe("provider-declared login UI, captcha lifecycle, and rate limiting", () => {
+  it("eagerly shows loading and failure states, then retries without a username via refreshCaptcha", async ({
+    onTestFinished,
+  }) => {
+    const prepared = Promise.withResolvers<void>()
+    const prepareLogin = vi.fn(() => prepared.promise)
+    const resetLoginSession = vi.fn(async () => {})
+    const getCaptchaUrl = vi.fn(async () => {
+      throw new Error("captcha unavailable")
+    })
+    const refreshCaptcha = vi.fn(async () => "data:image/png;base64,REFRESHED")
+    const dom = mountMiniDom()
+    const env = setupAuthRuntime({
+      initialHref: "/?route=login",
+      auth: {
+        captchaMode: "always",
+        prepareLogin,
+        resetLoginSession,
+        getCaptchaUrl,
+        refreshCaptcha,
+      },
+    })
+    onTestFinished(() => env.runtime.dispose())
+    onTestFinished(dom.unmount)
+
+    await renderLoginPage(dom, env.runtime)
+    expect(dom.container.textContent).toContain("验证码加载中...")
+    expect(
+      findNodes(dom.container, (node) => getReactProps(node).id === "orahako-login-captcha")
+    ).toHaveLength(1)
+    await vi.waitFor(() => expect(prepareLogin).toHaveBeenCalledOnce())
+
+    await act(async () => {
+      prepared.resolve()
+      await Promise.resolve()
+    })
+    await vi.waitFor(() => expect(dom.container.textContent).toContain("验证码加载失败"))
+
+    const retry = findNodes(
+      dom.container,
+      (node) => node.tagName === "BUTTON" && node.textContent.includes("点击重试")
+    )[0]!
+    expect(
+      getReactProps(
+        findNodes(dom.container, (node) => getReactProps(node).id === "orahako-login-username")[0]!
+      ).value
+    ).toBe("")
+    await act(async () => {
+      ;(getReactProps(retry).onClick as () => void)()
+    })
+
+    await vi.waitFor(() => {
+      expect(refreshCaptcha).toHaveBeenCalledOnce()
+      expect(
+        findNodes(
+          dom.container,
+          (node) => getReactProps(node).src === "data:image/png;base64,REFRESHED"
+        )
+      ).toHaveLength(1)
+    })
+    expect(prepareLogin).toHaveBeenCalledOnce()
+    expect(resetLoginSession).toHaveBeenCalledOnce()
+  })
+
+  it("submits autofilled credentials against the eagerly prepared session and renders loginUi", async ({
+    onTestFinished,
+  }) => {
+    const prepareLogin = vi.fn(async () => {})
+    const resetLoginSession = vi.fn(async () => {})
+    const loginStep1 = vi.fn(async (input: { username: string; captcha?: string }) => ({
+      authenticated: true,
+      needsMfa: false,
+      username: input.username,
+      credential: "eager-ticket",
+    }))
+    const dom = mountMiniDom()
+    const env = setupAuthRuntime({
+      initialHref: "/?route=login",
+      auth: {
+        captchaMode: "always",
+        prepareLogin,
+        resetLoginSession,
+        getCaptchaUrl: async () => "data:image/png;base64,EAGER",
+        loginStep1,
+        loginUi: {
+          subtitle: "使用学校账号登录",
+          usernameLabel: "工号",
+          usernamePlaceholder: "请输入工号",
+          passwordLabel: "统一密码",
+          passwordPlaceholder: "请输入统一密码",
+        },
+      },
+    })
+    onTestFinished(() => env.runtime.dispose())
+    onTestFinished(dom.unmount)
+
+    await renderLoginPage(dom, env.runtime)
+    await vi.waitFor(() =>
+      expect(
+        findNodes(
+          dom.container,
+          (node) => getReactProps(node).src === "data:image/png;base64,EAGER"
+        )
+      ).toHaveLength(1)
+    )
+    expect(dom.container.textContent).toContain("使用学校账号登录")
+    expect(dom.container.textContent).toContain("工号")
+    expect(dom.container.textContent).toContain("统一密码")
+    const usernameInput = findNodes(
+      dom.container,
+      (node) => getReactProps(node).id === "orahako-login-username"
+    )[0]!
+    const passwordInput = findNodes(
+      dom.container,
+      (node) => getReactProps(node).id === "orahako-login-password"
+    )[0]!
+    expect(getReactProps(usernameInput).placeholder).toBe("请输入工号")
+    expect(getReactProps(passwordInput).placeholder).toBe("请输入统一密码")
+
+    await fillLoginCredentials(dom, "auto-user", "auto-pass")
+    const captchaInput = findNodes(
+      dom.container,
+      (node) => getReactProps(node).id === "orahako-login-captcha"
+    )[0]!
+    await act(async () => {
+      ;(getReactProps(captchaInput).onChange as (event: { target: { value: string } }) => void)({
+        target: { value: "1234" },
+      })
+    })
+    await submitLogin(dom)
+
+    await vi.waitFor(() => expect(loginStep1).toHaveBeenCalledOnce())
+    expect(loginStep1).toHaveBeenCalledWith({
+      username: "auto-user",
+      password: "auto-pass",
+      captcha: "1234",
+      skipRateLimit: false,
+    })
+    expect(resetLoginSession).toHaveBeenCalledOnce()
+    expect(prepareLogin).toHaveBeenCalledOnce()
+    expect(env.runtime.context.get("session")!.getSnapshot().credential).toBe("eager-ticket")
+  })
+
+  it("preserves blob captchas and adds cache busters with the correct URL separator", async ({
+    onTestFinished,
+  }) => {
+    const refreshCaptcha = vi
+      .fn()
+      .mockResolvedValueOnce("https://example.test/captcha")
+      .mockResolvedValueOnce("blob:orahako-captcha")
+    const dom = mountMiniDom()
+    const env = setupAuthRuntime({
+      initialHref: "/?route=login",
+      auth: {
+        captchaMode: "always",
+        getCaptchaUrl: async () => "https://example.test/captcha?session=abc",
+        refreshCaptcha,
+      },
+    })
+    onTestFinished(() => env.runtime.dispose())
+    onTestFinished(dom.unmount)
+
+    await renderLoginPage(dom, env.runtime)
+    await vi.waitFor(() => {
+      const image = findNodes(dom.container, (node) => node.tagName === "IMG")[0]!
+      expect(String(getReactProps(image).src)).toMatch(
+        /^https:\/\/example\.test\/captcha\?session=abc&_=\d+$/
+      )
+    })
+
+    let refresh = findNodes(
+      dom.container,
+      (node) => node.tagName === "BUTTON" && getReactProps(node)["aria-label"] === "点击刷新验证码"
+    )[0]!
+    await act(async () => {
+      ;(getReactProps(refresh).onClick as () => void)()
+    })
+    await vi.waitFor(() => {
+      const image = findNodes(dom.container, (node) => node.tagName === "IMG")[0]!
+      expect(String(getReactProps(image).src)).toMatch(/^https:\/\/example\.test\/captcha\?_=\d+$/)
+    })
+
+    refresh = findNodes(
+      dom.container,
+      (node) => node.tagName === "BUTTON" && getReactProps(node)["aria-label"] === "点击刷新验证码"
+    )[0]!
+    await act(async () => {
+      ;(getReactProps(refresh).onClick as () => void)()
+    })
+    await vi.waitFor(() => {
+      const image = findNodes(dom.container, (node) => node.tagName === "IMG")[0]!
+      expect(getReactProps(image).src).toBe("blob:orahako-captcha")
+    })
+  })
+
+  it("does not let a stale eager captcha request overwrite a school change", async ({
+    onTestFinished,
+  }) => {
+    const pendingCaptcha = Promise.withResolvers<string>()
+    const getCaptchaUrl = vi.fn(() => pendingCaptcha.promise)
+    const dom = mountMiniDom()
+    const env = setupAuthRuntime({
+      initialHref: "/?route=login",
+      auth: { captchaMode: "always", getCaptchaUrl },
+    })
+    onTestFinished(() => env.runtime.dispose())
+    onTestFinished(dom.unmount)
+
+    await renderLoginPage(dom, env.runtime)
+    await vi.waitFor(() => expect(getCaptchaUrl).toHaveBeenCalledOnce())
+    const provider = env.runtime.context.get("provider")!
+    await act(async () => {
+      provider.selectSchool("other")
+    })
+    await vi.waitFor(() => expect(provider.getSnapshot().schoolId).toBe("other"))
+    await act(async () => {
+      pendingCaptcha.resolve("data:image/png;base64,STALE")
+      await Promise.resolve()
+    })
+
+    expect(
+      findNodes(dom.container, (node) => getReactProps(node).src === "data:image/png;base64,STALE")
+    ).toHaveLength(0)
+    expect(
+      findNodes(dom.container, (node) => getReactProps(node).id === "orahako-login-captcha")
+    ).toHaveLength(0)
+  })
+
+  it("skips username blur probes entirely when captchaMode is none", async ({ onTestFinished }) => {
+    const prepareLogin = vi.fn(async () => {})
+    const resetLoginSession = vi.fn(async () => {})
+    const checkCaptchaNeeded = vi.fn(async () => true)
+    const getCaptchaUrl = vi.fn(async () => "data:image/png;base64,UNUSED")
+    const dom = mountMiniDom()
+    const env = setupAuthRuntime({
+      initialHref: "/?route=login",
+      auth: {
+        captchaMode: "none",
+        prepareLogin,
+        resetLoginSession,
+        checkCaptchaNeeded,
+        getCaptchaUrl,
+      },
+    })
+    onTestFinished(() => env.runtime.dispose())
+    onTestFinished(dom.unmount)
+
+    await renderLoginPage(dom, env.runtime)
+    await fillLoginCredentials(dom, "user", "pass")
+    const usernameInput = findNodes(
+      dom.container,
+      (node) => getReactProps(node).id === "orahako-login-username"
+    )[0]!
+    await act(async () => {
+      ;(getReactProps(usernameInput).onBlur as () => void)()
+    })
+
+    expect(checkCaptchaNeeded).not.toHaveBeenCalled()
+    expect(getCaptchaUrl).not.toHaveBeenCalled()
+    expect(prepareLogin).not.toHaveBeenCalled()
+    expect(resetLoginSession).not.toHaveBeenCalled()
+    expect(
+      findNodes(dom.container, (node) => getReactProps(node).id === "orahako-login-captcha")
+    ).toHaveLength(0)
+  })
+
+  it("refreshes a single-use captcha and clears its input after a non-captcha login failure", async ({
+    onTestFinished,
+  }) => {
+    const refreshCaptcha = vi.fn(async () => "data:image/png;base64,NEXT")
+    const loginStep1 = vi.fn(async () => {
+      throw new ProviderError(ProviderErrorCode.AUTH_INVALID_CREDENTIAL, "账号或密码错误")
+    })
+    const dom = mountMiniDom()
+    const env = setupAuthRuntime({
+      initialHref: "/?route=login",
+      auth: {
+        captchaMode: "always",
+        getCaptchaUrl: async () => "data:image/png;base64,FIRST",
+        refreshCaptcha,
+        loginStep1,
+      },
+    })
+    onTestFinished(() => env.runtime.dispose())
+    onTestFinished(dom.unmount)
+
+    await renderLoginPage(dom, env.runtime)
+    await vi.waitFor(() =>
+      expect(
+        findNodes(
+          dom.container,
+          (node) => getReactProps(node).src === "data:image/png;base64,FIRST"
+        )
+      ).toHaveLength(1)
+    )
+    await fillLoginCredentials(dom, "user", "wrong-pass")
+    const captchaInput = findNodes(
+      dom.container,
+      (node) => getReactProps(node).id === "orahako-login-captcha"
+    )[0]!
+    await act(async () => {
+      ;(getReactProps(captchaInput).onChange as (event: { target: { value: string } }) => void)({
+        target: { value: "old-captcha" },
+      })
+    })
+    await submitLogin(dom)
+
+    await vi.waitFor(() => {
+      expect(refreshCaptcha).toHaveBeenCalledOnce()
+      const currentCaptchaInput = findNodes(
+        dom.container,
+        (node) => getReactProps(node).id === "orahako-login-captcha"
+      )[0]!
+      expect(getReactProps(currentCaptchaInput).value).toBe("")
+      expect(
+        findNodes(dom.container, (node) => getReactProps(node).src === "data:image/png;base64,NEXT")
+      ).toHaveLength(1)
+    })
+    expect(toastMocks.error).toHaveBeenCalledWith("账号或密码错误")
+  })
+
+  it("shows the provider captcha error and refreshes through prepareLogin plus async getCaptchaUrl", async ({
+    onTestFinished,
+  }) => {
+    const prepareLogin = vi.fn(async () => {})
+    const loginStep1 = vi.fn(async () => {
+      throw new ProviderError(ProviderErrorCode.AUTH_CAPTCHA_REQUIRED, "验证码错误")
+    })
+    const dom = mountMiniDom()
+    const env = setupAuthRuntime({
+      initialHref: "/?route=login",
+      auth: { prepareLogin, loginStep1, getCaptchaUrl: async () => "data:image/png;base64,ASYNC" },
+    })
+    onTestFinished(() => env.runtime.dispose())
+    onTestFinished(dom.unmount)
+
+    await renderLoginPage(dom, env.runtime)
+    await fillLoginCredentials(dom, "user", "pass")
+    await submitLogin(dom)
+
+    await vi.waitFor(() => {
+      expect(toastMocks.error).toHaveBeenCalledWith("验证码错误")
+      expect(
+        findNodes(
+          dom.container,
+          (node) => getReactProps(node).src === "data:image/png;base64,ASYNC"
+        )
+      ).toHaveLength(1)
+    })
+    expect(prepareLogin).toHaveBeenCalledTimes(2)
+    expect(
+      getReactProps(
+        findNodes(dom.container, (node) => getReactProps(node).id === "orahako-login-captcha")[0]!
+      ).value
+    ).toBe("")
+  })
+
+  it("uses provider RATE_LIMITED details for countdown and the login-anyway action", async ({
+    onTestFinished,
+  }) => {
+    const loginStep1 = vi
+      .fn()
+      .mockRejectedValueOnce(
+        new ProviderError(ProviderErrorCode.RATE_LIMITED, "provider limited", undefined, 429, {
+          retryAfterMs: 45_000,
+          reason: "interval",
+        })
+      )
+      .mockResolvedValue({
+        authenticated: true,
+        needsMfa: false,
+        username: "user",
+        credential: "skip-limit-ticket",
+      })
+    const dom = mountMiniDom()
+    const env = setupAuthRuntime({ initialHref: "/?route=login", auth: { loginStep1 } })
+    onTestFinished(() => env.runtime.dispose())
+    onTestFinished(dom.unmount)
+
+    await renderLoginPage(dom, env.runtime)
+    await fillLoginCredentials(dom, "user", "pass")
+    await submitLogin(dom)
+    await vi.waitFor(() => expect(toastMocks.error).toHaveBeenCalled())
+    const call = toastMocks.error.mock.calls.find(([message]) =>
+      String(message).includes("登录过于频繁")
+    )!
+    expect(call[0]).toBe("登录过于频繁，请 45 秒后再试")
+    const options = call[1] as { action: { label: string; onClick: () => void } }
+    expect(options.action.label).toBe("仍然登录")
+    expect(dom.container.textContent).toContain("45 秒后可重试")
+
+    await act(async () => {
+      options.action.onClick()
+    })
+    await vi.waitFor(() =>
+      expect(env.runtime.context.get("session")!.getSnapshot().credential).toBe("skip-limit-ticket")
+    )
+    expect(loginStep1).toHaveBeenCalledTimes(2)
+    expect(loginStep1.mock.calls[1]![0]).toMatchObject({ skipRateLimit: true })
+  })
+
+  it("keeps the session intact when provider quick relogin is rate limited", async ({
+    onTestFinished,
+  }) => {
+    const env = setupAuthRuntime({
+      initialHref: "/?route=settings",
+      relogin: async () => {
+        throw new ProviderError(
+          ProviderErrorCode.RATE_LIMITED,
+          "provider limited",
+          undefined,
+          429,
+          { retryAfterMs: 45_000, reason: "interval" }
+        )
+      },
+    })
+    onTestFinished(() => env.runtime.dispose())
+    const slots = env.runtime.context.get("slots") as PluginSlotRegistry
+    const session = env.runtime.context.get("session")!
+    slots.declare({ name: "settings.account", kind: "list" })
+    await vi.waitFor(() => expect(session.getSnapshot().hasHydrated).toBe(true))
+    session.setCredential({ schoolId: "demo", credential: "valid-ticket", username: "user" })
+    await vi.waitFor(() =>
+      expect(env.runtime.context.get("provider")!.getSnapshot().status).toBe("ready")
+    )
+    const account = slots.select("settings.account")[0]!.inject!() as AccountActionsInject
+
+    await account.relogin()
+
+    expect(toastMocks.error).toHaveBeenCalledWith("登录过于频繁，请 45 秒后再试")
+    expect(env.logoutSpy).not.toHaveBeenCalled()
+    expect(session.getSnapshot().credential).toBe("valid-ticket")
+  })
+
+  it("does not locally block repeated logins for providers without rate limiting", async ({
+    onTestFinished,
+  }) => {
+    const loginStep1 = vi.fn(async (input: { username: string }) => ({
+      authenticated: false,
+      needsMfa: false,
+      username: input.username,
+    }))
+    const dom = mountMiniDom()
+    const env = setupAuthRuntime({ initialHref: "/?route=login", auth: { loginStep1 } })
+    onTestFinished(() => env.runtime.dispose())
+    onTestFinished(dom.unmount)
+
+    await renderLoginPage(dom, env.runtime)
+    await fillLoginCredentials(dom, "user", "pass")
+    await submitLogin(dom)
+    await vi.waitFor(() => expect(loginStep1).toHaveBeenCalledOnce())
+    await submitLogin(dom)
+    await vi.waitFor(() => expect(loginStep1).toHaveBeenCalledTimes(2))
+    expect(loginStep1.mock.calls[1]![0]).toMatchObject({ skipRateLimit: false })
+    expect(dom.container.textContent).not.toContain("秒后可重试")
   })
 })

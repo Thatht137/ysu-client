@@ -141,6 +141,42 @@ describe("CAS auth wrapper", () => {
     expect(fetchWithJar).toHaveBeenCalledTimes(1)
   })
 
+  it("tracks WeChat poll errcodes internally and clears them on confirmation and reset", async () => {
+    const bodies = [
+      "window.wx_errcode=408;",
+      "window.wx_errcode=404;",
+      "window.wx_errcode=403;",
+      "window.wx_errcode=405;window.wx_code='confirmed-code';",
+      "window.wx_errcode=408;",
+      "window.wx_errcode=408;",
+      "window.wx_errcode=408;",
+    ]
+    const httpSend = vi.fn(async (req) => {
+      const body = bodies.shift()
+      if (!body) throw new Error("Unexpected extra QR poll")
+      return textResponse(req.url, body)
+    })
+    const { ctx } = createTestContext({ isNative: true, httpSend })
+    const cas = createCAS(ctx)
+    const auth = createCasAuth(ctx, cas)
+
+    await expect(auth.pollQrMFA("wx-uuid")).resolves.toEqual({ status: "waiting" })
+    await expect(auth.pollQrMFA("wx-uuid")).resolves.toEqual({ status: "scanned" })
+    await expect(auth.pollQrMFA("wx-uuid")).resolves.toEqual({ status: "waiting" })
+    await expect(auth.pollQrMFA("wx-uuid")).resolves.toEqual({
+      status: "confirmed",
+      code: "confirmed-code",
+    })
+    await expect(auth.pollQrMFA("wx-uuid")).resolves.toEqual({ status: "waiting" })
+    await expect(auth.pollQrMFA("wx-uuid")).resolves.toEqual({ status: "waiting" })
+    cas.resetCAS()
+    await expect(auth.pollQrMFA("wx-uuid")).resolves.toEqual({ status: "waiting" })
+
+    expect(
+      httpSend.mock.calls.map(([request]) => new URL(request.url).searchParams.get("last"))
+    ).toEqual([null, "408", "404", "403", null, "408", null])
+  })
+
   it("parses available MFA methods, order, and localized labels directly from reAuthLoginView HTML", () => {
     const html = `
       <script>

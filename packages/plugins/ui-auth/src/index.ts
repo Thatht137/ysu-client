@@ -29,21 +29,14 @@ import { authUiDictionary } from "./dictionary"
 import { LoginPage, loginPageChildren, type LoginPageInject } from "./login-page"
 import "./slots"
 import {
-  createLoginRateLimiter,
   formatRateLimitMessage,
   formatRetryDuration,
-  loginRateLimitStore,
-  RATE_LIMIT_INTERVAL_MS,
-  RATE_LIMIT_MAX_ATTEMPTS,
-  RATE_LIMIT_WINDOW_MS,
+  getProviderRateLimitDetails,
   rememberedCredentialsStore,
   REMEMBERED_PASSWORD_ARTIFACT,
   REMEMBERED_USERNAME_ARTIFACT,
-  type LoginRateLimitState,
-  type RateLimitResult,
   type RememberedCredentialEntry,
   type RememberedCredentialsState,
-  type ScopedLoginRateLimiter,
 } from "./stores"
 
 export const AUTH_UI_PLUGIN_ID = "orahako.auth-ui"
@@ -64,26 +57,18 @@ export interface AuthUiPluginConfig extends PluginConfig {
 export {
   AccountActions,
   authUiDictionary,
-  createLoginRateLimiter,
   formatRateLimitMessage,
   formatRetryDuration,
   LoginPage,
-  loginRateLimitStore,
   QueryActivityIndicators,
-  RATE_LIMIT_INTERVAL_MS,
-  RATE_LIMIT_MAX_ATTEMPTS,
-  RATE_LIMIT_WINDOW_MS,
   rememberedCredentialsStore,
   REMEMBERED_PASSWORD_ARTIFACT,
   REMEMBERED_USERNAME_ARTIFACT,
   SessionExpiredBanner,
   StaleIndicator,
   StudentProfileHeader,
-  type LoginRateLimitState,
-  type RateLimitResult,
   type RememberedCredentialEntry,
   type RememberedCredentialsState,
-  type ScopedLoginRateLimiter,
 }
 export type {
   AuthLoginHeaderActionsOwner,
@@ -183,7 +168,6 @@ export const authUiPlugin = definePlugin({
     i18n.register(authUiDictionary)
     const t = i18n.translator(authUiDictionary)
     query.registerPolicy("student-info", { ttl: LONG_TTL_MS, persist: true })
-    const rateLimiter = createLoginRateLimiter(storage)
     const rememberStore = rememberedCredentialsStore.create(storage)
     const retryDelayMs = config.nativeRetryDelayMs ?? DEFAULT_NATIVE_RETRY_DELAY_MS
 
@@ -350,20 +334,6 @@ export const authUiPlugin = definePlugin({
     }
 
     const performRelogin = async (): Promise<void> => {
-      const limit = rateLimiter.checkRateLimit()
-      if (!limit.allowed) {
-        toast.error(
-          formatRateLimitMessage(
-            limit,
-            t,
-            "session.reloginRateLimitWindow",
-            "session.reloginRateLimitInterval"
-          )
-        )
-        return
-      }
-      rateLimiter.recordLoginAttempt()
-
       const before = provider.getSnapshot()
       const generation = before.generation
       const target = before.provider
@@ -380,7 +350,19 @@ export const authUiPlugin = definePlugin({
           toast.success(t("login.loginSuccess"))
           return
         }
-      } catch {
+      } catch (error) {
+        const limit = getProviderRateLimitDetails(error)
+        if (limit) {
+          toast.error(
+            formatRateLimitMessage(
+              limit,
+              t,
+              "session.reloginRateLimitWindow",
+              "session.reloginRateLimitInterval"
+            )
+          )
+          return
+        }
         // Fall through to clean logout & redirect when quick relogin cannot recover session.
       }
       if (!isCurrent()) return
@@ -484,8 +466,6 @@ export const authUiPlugin = definePlugin({
             const targetHref = navigation.landing(config.defaultLanding ?? "overview")
             router.replace(targetHref)
           },
-          checkRateLimit: () => rateLimiter.checkRateLimit(),
-          recordLoginAttempt: () => rateLimiter.recordLoginAttempt(),
         }),
       },
       LoginPage
@@ -606,7 +586,6 @@ export const authUiPlugin = definePlugin({
       unsubSession()
       unsubRouter()
       unsubUi()
-      rateLimiter.dispose()
       rememberStore.dispose()
     })
 

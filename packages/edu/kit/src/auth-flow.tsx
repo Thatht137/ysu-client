@@ -2,6 +2,7 @@ import { useMemo, useRef, useState, useEffect, type FormEvent, type ReactNode } 
 import { ArrowLeft, ArrowRight, Eye, EyeOff, RefreshCw, ShieldCheck } from "lucide-react"
 import { toast } from "sonner"
 import type {
+  AuthLoginUi,
   AuthSlice,
   MfaMethod,
   MfaMethodDescriptor,
@@ -14,12 +15,11 @@ export const authFlowDictionary = defineDictionary({
   zh: {
     login: {
       title: "酸橙盒",
-      subtitle: "使用校园统一身份认证账号登录",
       heading: "登录账号",
       method: "登录方式",
       methodWeb: "Web",
-      usernameLabel: "学号",
-      usernamePlaceholder: "请输入学号",
+      usernameLabel: "账号",
+      usernamePlaceholder: "请输入账号",
       passwordLabel: "密码",
       passwordPlaceholder: "请输入密码",
       showPassword: "显示密码",
@@ -27,6 +27,9 @@ export const authFlowDictionary = defineDictionary({
       captchaLabel: "验证码",
       captchaPlaceholder: "请输入验证码",
       captchaRefreshHint: "点击刷新验证码",
+      captchaLoading: "验证码加载中...",
+      captchaLoadFailed: "验证码加载失败",
+      captchaRetry: "点击重试",
       remember: "记住密码",
       submit: "继续登录",
       loggingIn: "登录中...",
@@ -59,13 +62,13 @@ export const authFlowDictionary = defineDictionary({
       errorMfaRequestFailed: "获取验证码失败",
       errorMfaQrFailed: "扫码认证失败，请重试",
       loginSuccess: "登录成功",
-      errorMissingCredentials: "请输入学号和密码",
-      errorLoginFailed: "登录失败，请检查学号、密码与验证码",
+      errorMissingCredentials: "请输入账号和密码",
+      errorLoginFailed: "登录失败，请检查账号、密码与验证码",
       errorCaptchaRequired: "请输入验证码",
       errorMfaVerifyFailed: "MFA 验证失败",
       errorProviderUnavailable: "当前选择的学校暂无可用登录服务",
       errorRateLimitInterval: "登录过于频繁，请 {seconds} 秒后再试",
-      errorRateLimitWindow: "15分钟内登录次数已达上限，请 {minutes}:{seconds} 后再试",
+      errorRateLimitWindow: "登录次数已达上限，请 {minutes}:{seconds} 后再试",
       retryAfter: "{seconds} 秒后可重试",
       skipRateLimit: "仍然登录",
     },
@@ -73,12 +76,11 @@ export const authFlowDictionary = defineDictionary({
   en: {
     login: {
       title: "Orahako",
-      subtitle: "Sign in with your campus identity account",
       heading: "Sign In",
       method: "Sign-in method",
       methodWeb: "Web",
-      usernameLabel: "Student ID",
-      usernamePlaceholder: "Enter student ID",
+      usernameLabel: "Account",
+      usernamePlaceholder: "Enter account",
       passwordLabel: "Password",
       passwordPlaceholder: "Enter password",
       showPassword: "Show password",
@@ -86,6 +88,9 @@ export const authFlowDictionary = defineDictionary({
       captchaLabel: "Captcha",
       captchaPlaceholder: "Enter captcha",
       captchaRefreshHint: "Click to refresh captcha",
+      captchaLoading: "Loading captcha...",
+      captchaLoadFailed: "Captcha failed to load",
+      captchaRetry: "Retry",
       remember: "Remember password",
       submit: "Continue",
       loggingIn: "Signing in...",
@@ -118,14 +123,13 @@ export const authFlowDictionary = defineDictionary({
       errorMfaRequestFailed: "Failed to request verification code",
       errorMfaQrFailed: "QR verification failed, please retry",
       loginSuccess: "Signed in",
-      errorMissingCredentials: "Please enter your student ID and password",
-      errorLoginFailed: "Login failed. Check your student ID, password, and captcha",
+      errorMissingCredentials: "Please enter your account and password",
+      errorLoginFailed: "Login failed. Check your account, password, and captcha",
       errorCaptchaRequired: "Please enter the captcha",
       errorMfaVerifyFailed: "MFA verification failed",
       errorProviderUnavailable: "No login provider is available for the selected school",
       errorRateLimitInterval: "Too many login attempts. Please try again in {seconds}s",
-      errorRateLimitWindow:
-        "Login limit reached (3 per 15 min). Please try again in {minutes}:{seconds}",
+      errorRateLimitWindow: "Login limit reached. Please try again in {minutes}:{seconds}",
       retryAfter: "Retry in {seconds}s",
       skipRateLimit: "Login anyway",
     },
@@ -146,6 +150,9 @@ export interface AuthCredentialFieldsProps {
   readonly captcha: string
   readonly needsCaptcha: boolean
   readonly captchaUrl: string | null
+  readonly captchaLoading?: boolean
+  readonly captchaError?: boolean
+  readonly loginUi?: AuthLoginUi
   readonly disabled?: boolean
   readonly onUsernameChange: (value: string) => void
   readonly onPasswordChange: (value: string) => void
@@ -169,6 +176,9 @@ export function AuthCredentialFields({
   captcha,
   needsCaptcha,
   captchaUrl,
+  captchaLoading = false,
+  captchaError = false,
+  loginUi,
   disabled,
   onUsernameChange,
   onPasswordChange,
@@ -188,7 +198,7 @@ export function AuthCredentialFields({
           htmlFor={usernameId}
           className="mb-1.5 block text-xs font-medium text-muted-foreground transition-colors group-focus-within:text-foreground"
         >
-          {t("login.usernameLabel")}
+          {loginUi?.usernameLabel ?? t("login.usernameLabel")}
         </label>
         <div className="relative border-b border-border">
           <Input
@@ -196,7 +206,7 @@ export function AuthCredentialFields({
             value={username}
             disabled={disabled}
             onChange={(event) => onUsernameChange(event.target.value)}
-            placeholder={t("login.usernamePlaceholder")}
+            placeholder={loginUi?.usernamePlaceholder ?? t("login.usernamePlaceholder")}
             autoComplete="username"
             onBlur={onUsernameBlur}
             className="h-10 rounded-none border-0 bg-transparent px-0 text-base shadow-none focus-visible:ring-0"
@@ -210,7 +220,7 @@ export function AuthCredentialFields({
           htmlFor={passwordId}
           className="mb-1.5 block text-xs font-medium text-muted-foreground transition-colors group-focus-within:text-foreground"
         >
-          {t("login.passwordLabel")}
+          {loginUi?.passwordLabel ?? t("login.passwordLabel")}
         </label>
         <div className="relative flex items-center border-b border-border">
           <Input
@@ -219,7 +229,7 @@ export function AuthCredentialFields({
             value={password}
             disabled={disabled}
             onChange={(event) => onPasswordChange(event.target.value)}
-            placeholder={t("login.passwordPlaceholder")}
+            placeholder={loginUi?.passwordPlaceholder ?? t("login.passwordPlaceholder")}
             autoComplete="current-&#112;assword"
             className="h-10 flex-1 rounded-none border-0 bg-transparent px-0 pr-9 text-base shadow-none focus-visible:ring-0"
           />
@@ -236,7 +246,7 @@ export function AuthCredentialFields({
         </div>
       </div>
 
-      {needsCaptcha && captchaUrl && (
+      {needsCaptcha && (
         <div data-login-field="" style={{ animationDelay: "160ms" }} className="group relative">
           <label
             htmlFor={captchaId}
@@ -244,23 +254,51 @@ export function AuthCredentialFields({
           >
             {t("login.captchaLabel")}
           </label>
-          <div className="mb-3 flex items-center justify-between gap-3 rounded-xl border border-border p-2.5">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={captchaUrl}
-              alt={t("login.captchaRefreshHint")}
-              className="h-10 cursor-pointer rounded-md object-contain transition-opacity hover:opacity-80"
-              onClick={onCaptchaRefresh}
-            />
-            <button
-              type="button"
-              disabled={disabled}
-              onClick={onCaptchaRefresh}
-              aria-label={t("login.captchaRefreshHint")}
-              className="flex size-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:text-foreground"
-            >
-              <RefreshCw className="size-4" />
-            </button>
+          <div className="mb-3 flex min-h-[62px] items-center justify-between gap-3 rounded-xl border border-border p-2.5">
+            {captchaUrl ? (
+              <>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={captchaUrl}
+                  alt={t("login.captchaRefreshHint")}
+                  className={cn(
+                    "h-10 cursor-pointer rounded-md object-contain transition-opacity hover:opacity-80",
+                    captchaLoading && "pointer-events-none opacity-60"
+                  )}
+                  onClick={captchaLoading ? undefined : onCaptchaRefresh}
+                />
+                <button
+                  type="button"
+                  disabled={disabled || captchaLoading}
+                  onClick={onCaptchaRefresh}
+                  aria-label={t("login.captchaRefreshHint")}
+                  className="flex size-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
+                >
+                  <RefreshCw className={cn("size-4", captchaLoading && "animate-spin")} />
+                </button>
+              </>
+            ) : captchaLoading ? (
+              <div
+                role="status"
+                className="flex h-10 flex-1 items-center justify-center gap-2 text-xs text-muted-foreground"
+              >
+                <Spinner className="size-4" />
+                <span>{t("login.captchaLoading")}</span>
+              </div>
+            ) : (
+              <button
+                type="button"
+                disabled={disabled}
+                onClick={onCaptchaRefresh}
+                className="flex h-10 flex-1 items-center justify-center gap-2 rounded-md text-xs text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
+              >
+                <RefreshCw className="size-4" />
+                <span>
+                  {captchaError ? t("login.captchaLoadFailed") : t("login.captchaRetry")}
+                  {captchaError ? ` · ${t("login.captchaRetry")}` : ""}
+                </span>
+              </button>
+            )}
           </div>
           <div className="relative border-b border-border">
             <Input
@@ -526,16 +564,14 @@ function delayWithAbort(ms: number, signal: AbortSignal): Promise<void> {
 
 function buildCapabilityFallbackMethods(
   auth: Pick<AuthSlice, "requestMfaCode" | "qrMfa">,
-  isTablet: boolean,
   t: AuthFlowTranslator
 ): MfaMethodDescriptor[] {
   const methods: MfaMethodDescriptor[] = []
-  if (auth.qrMfa !== undefined && isTablet) {
+  if (auth.qrMfa !== undefined) {
     methods.push({
       id: "qr",
       kind: "qr",
       label: t("login.mfaMethodQr"),
-      defaultSelected: true,
     })
   }
   if (auth.requestMfaCode !== undefined) {
@@ -544,27 +580,9 @@ function buildCapabilityFallbackMethods(
       kind: "code",
       label: t("login.mfaMethodCode"),
       requiresSend: true,
-      defaultSelected: !isTablet || auth.qrMfa === undefined,
-    })
-  }
-  if (methods.length === 0 && auth.qrMfa !== undefined) {
-    methods.push({
-      id: "qr",
-      kind: "qr",
-      label: t("login.mfaMethodQr"),
-      defaultSelected: true,
     })
   }
   return methods
-}
-
-function filterMethodsForFormFactor(
-  methods: readonly MfaMethodDescriptor[],
-  isTablet: boolean
-): readonly MfaMethodDescriptor[] {
-  if (isTablet || methods.length === 0) return methods
-  const codeMethods = methods.filter((item) => item.kind !== "qr")
-  return codeMethods.length > 0 ? codeMethods : methods
 }
 
 export interface MfaFlowProps {
@@ -608,37 +626,24 @@ export function MfaFlow({
   const pollGenRef = useRef(0)
   const pollAbortRef = useRef<AbortController | null>(null)
 
-  const capabilityFallback = useMemo(
-    () => buildCapabilityFallbackMethods(auth, isTablet, t),
-    [auth, isTablet, t]
-  )
+  const capabilityFallback = useMemo(() => buildCapabilityFallbackMethods(auth, t), [auth, t])
 
   const resolvedMethods = useMemo<readonly MfaMethodDescriptor[]>(() => {
-    if (hasProvidedMethods && providedMethods) {
-      return filterMethodsForFormFactor(providedMethods, isTablet)
-    }
+    if (hasProvidedMethods && providedMethods) return providedMethods
     if (discovering) return []
-    if (discoveredMethods && discoveredMethods.length > 0) {
-      return filterMethodsForFormFactor(discoveredMethods, isTablet)
-    }
+    if (discoveredMethods && discoveredMethods.length > 0) return discoveredMethods
     return capabilityFallback
-  }, [
-    capabilityFallback,
-    discoveredMethods,
-    discovering,
-    hasProvidedMethods,
-    isTablet,
-    providedMethods,
-  ])
+  }, [capabilityFallback, discoveredMethods, discovering, hasProvidedMethods, providedMethods])
 
   const activeMethod: MfaMethodDescriptor | undefined = useMemo(() => {
     if (resolvedMethods.length === 0) return undefined
-    return (
-      resolvedMethods.find((item) => item.id === selectedMethodId) ??
-      resolvedMethods.find((item) => item.defaultSelected) ??
-      resolvedMethods[0]
-    )
-  }, [resolvedMethods, selectedMethodId])
+    const selected = resolvedMethods.find((item) => item.id === selectedMethodId)
+    if (selected) return selected
+    const declaredDefault = resolvedMethods.find((item) => item.defaultSelected)
+    if (declaredDefault) return declaredDefault
+    const preferredKind = isTablet ? "qr" : "code"
+    return resolvedMethods.find((item) => item.kind === preferredKind) ?? resolvedMethods[0]
+  }, [isTablet, resolvedMethods, selectedMethodId])
 
   const isQrMethod = activeMethod?.kind === "qr"
 
@@ -759,13 +764,12 @@ export function MfaFlow({
       setQrImageUrl(ctx.qrImageUrl)
       setQrStatus("waiting")
 
-      let lastErrcode: number | undefined
       let consecutiveFailures = 0
 
       while (gen === pollGenRef.current) {
         let result: QrMfaPollResult
         try {
-          result = await qrMfa.pollQrMfa(ctx.uuid, lastErrcode, abort.signal)
+          result = await qrMfa.pollQrMfa(ctx.uuid, abort.signal)
         } catch {
           if (gen !== pollGenRef.current || abort.signal.aborted) return
           consecutiveFailures += 1
@@ -805,10 +809,8 @@ export function MfaFlow({
 
         if (result.status === "scanned") {
           setQrStatus("scanned")
-          lastErrcode = result.errcode ?? 404
         } else {
           setQrStatus("waiting")
-          if (result.errcode === 403) lastErrcode = 403
         }
       }
     } catch (error) {

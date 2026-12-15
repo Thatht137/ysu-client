@@ -17,7 +17,7 @@ export const authUiDictionary = defineDictionary({
       notSignedIn: "未登录",
       notSignedInDesc: "登录后可查看学籍与教务数据",
       reloginRateLimitInterval: "登录过于频繁，请 {seconds} 秒后再试",
-      reloginRateLimitWindow: "15分钟内登录次数已达上限，请 {minutes}:{seconds} 后再试",
+      reloginRateLimitWindow: "登录次数已达上限，请 {minutes}:{seconds} 后再试",
     },
     activity: {
       staleTooltip: "当前显示缓存数据，刷新失败",
@@ -42,8 +42,7 @@ export const authUiDictionary = defineDictionary({
       notSignedIn: "Not signed in",
       notSignedInDesc: "Sign in to access your student record and academic services",
       reloginRateLimitInterval: "Too many login attempts. Please try again in {seconds}s",
-      reloginRateLimitWindow:
-        "Login limit reached (3 per 15 min). Please try again in {minutes}:{seconds}",
+      reloginRateLimitWindow: "Login limit reached. Please try again in {minutes}:{seconds}",
     },
     activity: {
       staleTooltip: "Showing cached data, refresh failed",

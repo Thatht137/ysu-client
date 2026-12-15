@@ -66,12 +66,12 @@ export function buildMfaModalInject(
         }
         return qr.initiateQrMfa(method)
       },
-      pollQrMfa: async (uuid, lastErrcode, signal) => {
+      pollQrMfa: async (uuid, signal) => {
         const qr = resolveAuthSlice()?.qrMfa
         if (!qr) {
           throw new Error("QR MFA is unavailable on the active provider")
         }
-        return qr.pollQrMfa(uuid, lastErrcode, signal)
+        return qr.pollQrMfa(uuid, signal)
       },
       completeQrMfa: async (code, state, username, method?: MfaMethod) => {
         const qr = resolveAuthSlice()?.qrMfa

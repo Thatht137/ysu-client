@@ -4,6 +4,8 @@ import type {
   AcademicCapabilities,
   AcademicCompletion,
   AcademicWarning,
+  AuthCaptchaMode,
+  AuthLoginUi,
   AuthStatus,
   CatalogPage,
   CatalogQueryOptions,
@@ -79,13 +81,16 @@ import type {
 } from "./entities"
 
 export interface AuthSlice {
+  readonly captchaMode?: AuthCaptchaMode
+  readonly loginUi?: AuthLoginUi
   prepareLogin(): Promise<void>
   resetLoginSession(): Promise<void> | void
   login(credential: Credential): Promise<void>
   loginStep1(input: LoginStep1Input): Promise<LoginStep1Result>
   checkAuthStatus(): Promise<AuthStatus>
   isAuthenticated(): boolean
-  getCaptchaUrl?(): string | null
+  getCaptchaUrl?(): string | null | Promise<string | null>
+  refreshCaptcha?(): Promise<string | null>
   checkCaptchaNeeded?(username: string): Promise<boolean>
   requestMfaCode?(input: MfaRequestInput): Promise<MfaChallenge>
   submitMfaCode?(input: MfaSubmitInput): Promise<string>

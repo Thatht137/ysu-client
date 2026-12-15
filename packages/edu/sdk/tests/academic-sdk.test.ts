@@ -128,6 +128,8 @@ describe("SchoolProvider & AcademicSliceMap helpers", () => {
     supportedPlugins: ["orahako.schedule", "orahako.grades"],
     slices: {
       auth: {
+        captchaMode: "always",
+        loginUi: { usernameLabel: "Account", usernamePlaceholder: "Enter account" },
         prepareLogin: async () => {},
         resetLoginSession: () => {},
         login: async () => {},
@@ -138,6 +140,8 @@ describe("SchoolProvider & AcademicSliceMap helpers", () => {
         }),
         checkAuthStatus: async () => ({ authenticated: true }),
         isAuthenticated: () => true,
+        getCaptchaUrl: async () => "data:image/png;base64,CAPTCHA",
+        refreshCaptcha: async () => "data:image/png;base64,REFRESHED",
       },
       timetable: {
         getSchedule: async () => [sampleCourse],
@@ -178,6 +182,17 @@ describe("SchoolProvider & AcademicSliceMap helpers", () => {
         expect(error.status).toBe(501)
       }
     }
+  })
+
+  it("keeps captcha lifecycle and login presentation provider-declared", async () => {
+    const auth = requireSlice(provider, "auth")
+    expect(auth.captchaMode).toBe("always")
+    expect(auth.loginUi).toEqual({
+      usernameLabel: "Account",
+      usernamePlaceholder: "Enter account",
+    })
+    await expect(auth.getCaptchaUrl?.()).resolves.toBe("data:image/png;base64,CAPTCHA")
+    await expect(auth.refreshCaptcha?.()).resolves.toBe("data:image/png;base64,REFRESHED")
   })
 
   it("checks supportedPlugins allowlists accurately", () => {

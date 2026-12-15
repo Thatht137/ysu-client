@@ -285,6 +285,12 @@ export function createYsuSchoolProvider(source: YSUContextSource): YsuSchoolProv
   let pendingInit: { readonly generation: number; readonly promise: Promise<void> } | null = null
 
   const authSlice: AuthSlice = {
+    captchaMode: "on-demand",
+    loginUi: {
+      subtitle: "使用校园统一身份认证账号登录",
+      usernameLabel: "学号",
+      usernamePlaceholder: "请输入学号",
+    },
     async prepareLogin(): Promise<void> {
       await runtime.auth.prepareLogin()
     },
@@ -389,8 +395,7 @@ export function createYsuSchoolProvider(source: YSUContextSource): YsuSchoolProv
     qrMfa: hasMfa
       ? {
           initiateQrMfa: (method) => runtime.auth.initiateQrMFA(method),
-          pollQrMfa: (uuid, lastErrcode, signal) =>
-            runtime.auth.pollQrMFA(uuid, lastErrcode, signal),
+          pollQrMfa: (uuid, signal) => runtime.auth.pollQrMFA(uuid, signal),
           completeQrMfa: async (code, state, method) => {
             const credential = await runtime.auth.completeQrMFA(code, state, method)
             runtime.auth.saveCredential(credential)

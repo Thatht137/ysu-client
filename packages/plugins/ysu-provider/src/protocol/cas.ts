@@ -557,7 +557,7 @@ export interface CASProtocol {
   submitMFACode(challenge: MFAChallenge, code: string): Promise<CASCredential>
   discoverMFAMethods(signal?: AbortSignal): Promise<readonly MfaMethodDescriptor[]>
   initiateQrMFA(method?: MFAMethod): Promise<QrMfaContext>
-  pollQrMFA(uuid: string, lastErrcode?: number, signal?: AbortSignal): Promise<QrMfaPollResult>
+  pollQrMFA(uuid: string, signal?: AbortSignal): Promise<QrMfaPollResult>
   completeQrMFA(code: string, state: string, method?: MFAMethod): Promise<CASCredential>
   authorize(serviceUrl: string, targetJar?: CookieJar): Promise<CookieJar>
   acquireServiceTicket(serviceUrl: string): Promise<CasServiceTicket>
@@ -633,6 +633,7 @@ export function createCAS(ctx: YSUContext): CASProtocol {
   let casGeneration = 0
   let activeMfaAbort: AbortController | null = null
   let cachedMfaMethods: readonly MfaMethodDescriptor[] | null = null
+  const lastQrPollErrcodes = new Map<string, number>()
 
   function createAbortError(message = "The operation was aborted."): Error {
     return typeof DOMException !== "undefined"
@@ -696,6 +697,7 @@ export function createCAS(ctx: YSUContext): CASProtocol {
     activeMfaAbort?.abort()
     activeMfaAbort = null
     cachedMfaMethods = null
+    lastQrPollErrcodes.clear()
     casJar = ctx.session.createCookieJar()
     credentialApplied = Promise.resolve()
     loginPageCache = null
@@ -1558,6 +1560,7 @@ export function createCAS(ctx: YSUContext): CASProtocol {
   }
 
   function initiateQrMFA(method: MFAMethod = "8"): Promise<QrMfaContext> {
+    lastQrPollErrcodes.clear()
     return withMfaLock((signal) => initiateQrMFAImpl(method, signal))
   }
 
@@ -1672,25 +1675,26 @@ export function createCAS(ctx: YSUContext): CASProtocol {
     }
   }
 
-  async function pollQrMFA(
-    uuid: string,
-    lastErrcode?: number,
-    signal?: AbortSignal
-  ): Promise<QrMfaPollResult> {
+  async function pollQrMFA(uuid: string, signal?: AbortSignal): Promise<QrMfaPollResult> {
+    const lastErrcode = lastQrPollErrcodes.get(uuid)
     const { errcode, code } = ctx.native.isNative
       ? await pollWechatQrViaHttp(uuid, lastErrcode, signal)
       : await pollWechatQrViaScriptTag(uuid, lastErrcode, signal)
 
     if (errcode === 405 && code) {
-      return { status: "confirmed", code, errcode }
+      lastQrPollErrcodes.delete(uuid)
+      return { status: "confirmed", code }
     }
     if (errcode === 404) {
-      return { status: "scanned", errcode }
+      lastQrPollErrcodes.set(uuid, errcode)
+      return { status: "scanned" }
     }
     if (errcode === 408 || errcode === 403) {
-      return { status: "waiting", errcode }
+      lastQrPollErrcodes.set(uuid, errcode)
+      return { status: "waiting" }
     }
-    return { status: "expired", errcode: errcode ?? undefined }
+    lastQrPollErrcodes.delete(uuid)
+    return { status: "expired" }
   }
 
   function completeQrMFA(

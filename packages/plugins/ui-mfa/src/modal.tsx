@@ -51,7 +51,7 @@ export type QrPollUiStatus = "idle" | "initiating" | "waiting" | "scanned" | "co
 export interface MfaModalQrAdapter {
   isAvailable(): boolean
   initiateQrMfa(method?: MfaMethod): Promise<QrMfaContext>
-  pollQrMfa(uuid: string, lastErrcode?: number, signal?: AbortSignal): Promise<QrMfaPollResult>
+  pollQrMfa(uuid: string, signal?: AbortSignal): Promise<QrMfaPollResult>
   completeQrMfa(code: string, state: string, username: string, method?: MfaMethod): Promise<string>
 }
 
@@ -76,15 +76,6 @@ export type MFAModalProps = DerivedComponentProps<
   MfaModalInject
 >
 
-function filterMethodsForFormFactor(
-  methods: readonly MfaMethodDescriptor[],
-  showQrPreferred: boolean
-): readonly MfaMethodDescriptor[] {
-  if (showQrPreferred || methods.length === 0) return methods
-  const codeMethods = methods.filter((item) => item.kind !== "qr")
-  return codeMethods.length > 0 ? codeMethods : methods
-}
-
 function buildCapabilityFallbackMethods(
   hasCode: boolean,
   hasQr: boolean,
@@ -92,12 +83,12 @@ function buildCapabilityFallbackMethods(
   t: Translator<MfaDictionary>
 ): MfaMethodDescriptor[] {
   const methods: MfaMethodDescriptor[] = []
-  if (hasQr && isTabletDevice) {
+  if (hasQr) {
     methods.push({
       id: "qr",
       kind: "qr",
       label: t("login.mfaMethodQr"),
-      defaultSelected: true,
+      defaultSelected: isTabletDevice,
     })
   }
   if (hasCode) {
@@ -109,26 +100,22 @@ function buildCapabilityFallbackMethods(
       defaultSelected: !isTabletDevice || !hasQr,
     })
   }
-  if (methods.length === 0 && hasQr) {
-    methods.push({
-      id: "qr",
-      kind: "qr",
-      label: t("login.mfaMethodQr"),
-      defaultSelected: true,
-    })
-  }
   return methods
 }
 
 function resolveInitialMethodId(
   methods: readonly MfaMethodDescriptor[],
   requestedMethod: MfaMethod | undefined,
-  challengeMethod: MfaMethod | undefined
+  challengeMethod: MfaMethod | undefined,
+  isTabletDevice: boolean
 ): MfaMethod {
   for (const candidate of [challengeMethod, requestedMethod]) {
     if (candidate && methods.some((item) => item.id === candidate)) return candidate
   }
-  return (methods.find((item) => item.defaultSelected) ?? methods[0])?.id ?? ""
+  const declaredDefault = methods.find((item) => item.defaultSelected)
+  if (declaredDefault) return declaredDefault.id
+  const preferredKind = isTabletDevice ? "qr" : "code"
+  return (methods.find((item) => item.kind === preferredKind) ?? methods[0])?.id ?? ""
 }
 
 function delayWithAbort(ms: number, signal: AbortSignal): Promise<void> {
@@ -213,22 +200,11 @@ export function MFAModal(props: MFAModalProps): ReactNode {
   )
 
   const availableMethods = useMemo<readonly MfaMethodDescriptor[]>(() => {
-    if (hasRequestedMethods && requestedMethods) {
-      return filterMethodsForFormFactor(requestedMethods, isTabletDevice)
-    }
+    if (hasRequestedMethods && requestedMethods) return requestedMethods
     if (discovering) return []
-    if (discoveredMethods && discoveredMethods.length > 0) {
-      return filterMethodsForFormFactor(discoveredMethods, isTabletDevice)
-    }
+    if (discoveredMethods && discoveredMethods.length > 0) return discoveredMethods
     return capabilityFallback
-  }, [
-    capabilityFallback,
-    discoveredMethods,
-    discovering,
-    hasRequestedMethods,
-    isTabletDevice,
-    requestedMethods,
-  ])
+  }, [capabilityFallback, discoveredMethods, discovering, hasRequestedMethods, requestedMethods])
 
   const activeMethod = useMemo<MfaMethodDescriptor | undefined>(() => {
     if (availableMethods.length === 0) return undefined
@@ -237,10 +213,11 @@ export function MFAModal(props: MFAModalProps): ReactNode {
     const initialId = resolveInitialMethodId(
       availableMethods,
       requestedMethod,
-      preChallenge?.method
+      preChallenge?.method,
+      isTabletDevice
     )
     return availableMethods.find((item) => item.id === initialId) ?? availableMethods[0]
-  }, [availableMethods, preChallenge?.method, requestedMethod, selectedMethodId])
+  }, [availableMethods, isTabletDevice, preChallenge?.method, requestedMethod, selectedMethodId])
 
   const isQr = activeMethod?.kind === "qr"
 
@@ -397,13 +374,12 @@ export function MFAModal(props: MFAModalProps): ReactNode {
       setQrImageUrl(ctx.qrImageUrl)
       setQrStatus("waiting")
 
-      let lastErrcode: number | undefined
       let consecutiveFailures = 0
 
       while (gen === pollGenRef.current) {
         let result: QrMfaPollResult
         try {
-          result = await qrMfa.pollQrMfa(ctx.uuid, lastErrcode, abort.signal)
+          result = await qrMfa.pollQrMfa(ctx.uuid, abort.signal)
         } catch {
           if (gen !== pollGenRef.current || abort.signal.aborted) return
           consecutiveFailures += 1
@@ -443,12 +419,8 @@ export function MFAModal(props: MFAModalProps): ReactNode {
 
         if (result.status === "scanned") {
           setQrStatus("scanned")
-          lastErrcode = result.errcode ?? 404
         } else {
           setQrStatus("waiting")
-          if (result.errcode === 403) {
-            lastErrcode = 403
-          }
         }
       }
     } catch (error) {

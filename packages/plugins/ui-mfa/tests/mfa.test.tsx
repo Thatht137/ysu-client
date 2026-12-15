@@ -697,6 +697,49 @@ describe("@orahako/ui-mfa", () => {
     }
   })
 
+  it("keeps QR available on mobile while defaulting to a code method", async () => {
+    const dom = mountInteractiveDom(390, 844)
+    activeUnmount = dom.unmount
+    const slots = new PluginSlotRegistry()
+    slots.declare({ name: "shell.overlay", kind: "list" })
+    const i18n = new PluginI18nRegistry()
+    const runtime = new PluginRuntime()
+    runtime.context.set("slots", slots)
+    runtime.context.set("i18n", i18n)
+    runtime.register(mfaPlugin, "builtin")
+    await runtime.startAndWait(mfaPlugin.manifest.id)
+
+    try {
+      const mfaService = runtime.context.get("mfa") as MfaService
+      const overlayEntry = slots.select("shell.overlay")[0]!
+      await dom.render(<ContributionOutlet entry={overlayEntry} slots={slots} i18n={i18n} />)
+
+      let pending!: Promise<unknown>
+      await act(async () => {
+        pending = mfaService.show({
+          username: "20241234",
+          methods: [
+            { id: "3", kind: "code", label: "短信", requiresSend: true },
+            { id: "8", kind: "qr", label: "扫码认证" },
+          ],
+        })
+        void pending.catch(() => {})
+      })
+
+      const qrToggle = dom.bodyEl.findAll(
+        (node) => node.tagName === "BUTTON" && node.textContent === "扫码认证"
+      )[0]
+      expect(qrToggle).toBeDefined()
+      expect(findReactProps(qrToggle!).disabled).not.toBe(true)
+      expect(dom.bodyEl.textContent).toContain("获取验证码")
+      expect(dom.bodyEl.textContent).not.toContain("获取二维码")
+    } finally {
+      activeUnmount = undefined
+      await dom.unmount()
+      runtime.dispose()
+    }
+  })
+
   it("drives tablet QR polling with standard <img>, retry backoff, scanned/confirmed states, and session.setCredential", async () => {
     // Tablet screen (short edge >= 600)
     const dom = mountInteractiveDom(800, 1180)
@@ -711,15 +754,13 @@ describe("@orahako/ui-mfa", () => {
       qrImageUrl: "https://example.com/wechat-qr.png",
       oauthUrl: "https://example.com/oauth",
     }))
-    const pollQrMfa = vi.fn(
-      (_uuid: string, _lastErrcode?: number, _signal?: AbortSignal): Promise<QrMfaPollResult> => {
-        const next = pollQueue.shift()
-        if (next) return next()
-        return new Promise<QrMfaPollResult>((resolve) => {
-          resolveNextPoll = resolve
-        })
-      }
-    )
+    const pollQrMfa = vi.fn((_uuid: string, _signal?: AbortSignal): Promise<QrMfaPollResult> => {
+      const next = pollQueue.shift()
+      if (next) return next()
+      return new Promise<QrMfaPollResult>((resolve) => {
+        resolveNextPoll = resolve
+      })
+    })
     const completeQrMfa = vi.fn(async () => "WECHAT-CASTGC-CRED")
     const requestMfaCode = vi.fn(async () => ({
       method: "3",
@@ -841,7 +882,7 @@ describe("@orahako/ui-mfa", () => {
       expect(openQrButton).toBeDefined()
 
       // Queue: 1st poll returns scanned, 2nd poll hangs so we can inspect standard <img> & scanned text
-      pollQueue.push(async () => ({ status: "scanned", errcode: 404 }))
+      pollQueue.push(async () => ({ status: "scanned" }))
 
       await act(async () => {
         const onClick = findReactProps(openQrButton).onClick as (() => void) | undefined
@@ -854,6 +895,7 @@ describe("@orahako/ui-mfa", () => {
       expect(qrImg.getAttribute("src")).toBe("https://example.com/wechat-qr.png")
       expect(qrImg.getAttribute("alt")).toBe("扫码认证")
       expect(dom.bodyEl.textContent).toContain("已扫码，请在设备上确认登录")
+      expect(pollQrMfa).toHaveBeenCalledWith("wx-uuid-1", expect.any(AbortSignal))
 
       // Resolve 2nd poll as confirmed -> completes QR MFA and stores credential in session
       await act(async () => {
