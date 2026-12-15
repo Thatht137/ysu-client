@@ -492,15 +492,6 @@ export class PluginHost {
     if (expectedSha256) await verifyPackageHash(input, expectedSha256)
     const bytes = await packageInputBytes(input)
     const manifest = parsePluginPackage(bytes).manifest
-    const availableCapabilities = this.effectiveNativeCapabilities()
-    const missingNativeCapabilities = (manifest.nativeCapabilities ?? []).filter(
-      (capability) => !availableCapabilities.includes(capability)
-    )
-    if (missingNativeCapabilities.length > 0) {
-      throw new Error(
-        `Plugin requires unavailable native capabilities: ${missingNativeCapabilities.join(", ")}`
-      )
-    }
     if (expected && (manifest.id !== expected.id || manifest.version !== expected.version)) {
       throw new Error("Plugin package identity does not match the market release")
     }

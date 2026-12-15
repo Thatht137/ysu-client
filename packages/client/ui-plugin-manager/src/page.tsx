@@ -459,10 +459,14 @@ export const PluginsPage: SlotComponent<PluginsPageProps> = (props) => {
     if (!release) return
     if (!askConfirmFormFactor(plugin.name, release.formFactors)) return
     const hasDeclaredHosts = Boolean(release.hosts && release.hosts.length > 0)
+    const hasMissingNativeCapabilities = (release.nativeCapabilities ?? []).some(
+      (capability) => !nativeCapabilities.includes(capability)
+    )
     if (
       hasDeclaredHosts ||
       Boolean(release.customHosts) ||
       Boolean(release.blobQuotaMB) ||
+      hasMissingNativeCapabilities ||
       plugin.trust === "unreviewed"
     ) {
       setPendingInstall({ plugin, release, isUpdate })
@@ -1099,6 +1103,7 @@ export const PluginsPage: SlotComponent<PluginsPageProps> = (props) => {
       <InstallConfirmDialog
         pending={pendingInstall}
         locked={locked}
+        nativeCapabilities={nativeCapabilities}
         t={t}
         onCancel={() => setPendingInstall(null)}
         onConfirm={() => void confirmPendingInstall()}

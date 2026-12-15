@@ -277,20 +277,22 @@ export function isReleasePlatformCompatible(
   return platform !== "web" && platforms.includes("native")
 }
 
+/**
+ * Filter by API, platform, and app version only. `nativeCapabilities` is retained for
+ * caller compatibility and for capability disclosure/degradation hints; optional native
+ * enhancements must not hide a release. Platform restrictions belong to `platforms`.
+ */
 export function listCompatibleReleases(
   plugin: MarketplacePlugin,
   appVersion: string,
   platform: PluginPlatform,
   nativeCapabilities: readonly string[] = []
 ): MarketplaceRelease[] {
+  // Keep the capability snapshot in the public signature without making it a compatibility gate.
+  void nativeCapabilities
   return plugin.versions
     .filter((release) => release.apiVersion === PLUGIN_API_VERSION)
     .filter((release) => isReleasePlatformCompatible(release.platforms, platform))
-    .filter((release) =>
-      (release.nativeCapabilities ?? []).every((capability) =>
-        nativeCapabilities.includes(capability)
-      )
-    )
     .filter(
       (release) =>
         !release.minAppVersion || isAppVersionCompatible(appVersion, release.minAppVersion)

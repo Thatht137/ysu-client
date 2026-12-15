@@ -129,7 +129,7 @@ describe("@orahako/runtime-packages", () => {
     }
   })
 
-  it("installs API v1 compatible market releases and skips incompatible entries", async () => {
+  it("keeps platform gates while allowing optional native capabilities to degrade", async () => {
     const marketPayload: MarketplaceIndex = {
       schemaVersion: 1,
       updatedAt: "2026-11-18T00:00:00Z",
@@ -247,16 +247,17 @@ describe("@orahako/runtime-packages", () => {
         "Plugin not found in market: community.unknown"
       )
 
-      // Android-only + missing native capability throws on Web
+      // Android-only remains incompatible on Web because platforms is the platform gate.
       await expect(installer.installFromMarket("community.android-only")).rejects.toThrow(
         "No compatible release for plugin community.android-only (app 0.16.0, platform web)"
       )
 
-      // Even on Android, missing native.geolocation@1 rejects cleanly
+      // Missing native capabilities no longer block an Android installation.
       registerNativeHostBridge({ ...WEB_HOST_BRIDGE, isNative: true, platform: "android" })
-      await expect(installer.installFromMarket("community.android-only")).rejects.toThrow(
-        "No compatible release for plugin community.android-only (app 0.16.0, platform android)"
-      )
+      const androidInstalled = await installer.installFromMarket("community.android-only")
+      expect(androidInstalled.id).toBe("community.android-only")
+      expect(applyBundleSpy).toHaveBeenCalledTimes(2)
+      expect(applyBundleSpy.mock.calls[1]?.[0]).toEqual(["community.android-only"])
     } finally {
       runtime.dispose()
     }

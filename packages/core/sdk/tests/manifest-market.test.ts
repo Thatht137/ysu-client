@@ -5,6 +5,7 @@ import {
   findReleaseManifestMismatches,
   isAppVersionCompatible,
   isReleasePlatformCompatible,
+  listCompatibleReleases,
   loadPluginMarket,
   loadPluginMarketStats,
   MAX_PLUGIN_BLOB_QUOTA_MB,
@@ -318,24 +319,31 @@ describe("marketplace index validation & v1 release selection", () => {
     }
   })
 
-  it("strictly filters release.apiVersion === 1 in selectCompatibleRelease and findAvailableUpdates", () => {
+  it("filters API, app version, and platforms without gating optional native capabilities", () => {
     // 3.0.0 has apiVersion 2 -> must be ignored!
     // 2.2.0 requires app 0.20.0 -> ignored on 0.16.0!
-    // 2.1.0 requires widgets.generic@1 -> selected when capability is present on web!
     const withCap = selectCompatibleRelease(mixedPlugin, "0.16.0", "web", ["widgets.generic@1"])
     expect(withCap?.version).toBe("2.1.0")
     expect(withCap?.apiVersion).toBe(1)
 
-    // Without widgets.generic@1, falls back to 2.0.0 (apiVersion 1)
+    // Native capabilities are optional enhancements, so they never hide the latest release.
     const withoutCap = selectCompatibleRelease(mixedPlugin, "0.16.0", "web", [])
-    expect(withoutCap?.version).toBe("2.0.0")
-
-    // Updates never suggest the 3.0.0 v2 release when 2.0.0 is installed without capabilities
+    expect(withoutCap?.version).toBe("2.1.0")
     expect(
-      findAvailableUpdates(marketJson, [{ id: "zmu.provider", version: "2.0.0" }], "0.16.0", "web")
-    ).toEqual([])
+      listCompatibleReleases(mixedPlugin, "0.16.0", "web", []).map((release) => release.version)
+    ).toEqual(["2.1.0", "2.0.0"])
 
-    // With capability available, suggests 2.1.0 (v3)
+    // Updates include releases with unavailable optional native capabilities too.
+    const updatesWithoutCap = findAvailableUpdates(
+      marketJson,
+      [{ id: "zmu.provider", version: "2.0.0" }],
+      "0.16.0",
+      "web"
+    )
+    expect(updatesWithoutCap).toHaveLength(1)
+    expect(updatesWithoutCap[0]?.release.version).toBe("2.1.0")
+
+    // Providing the capability snapshot preserves the same compatible release.
     const updates = findAvailableUpdates(
       marketJson,
       [{ id: "zmu.provider", version: "2.0.0" }],

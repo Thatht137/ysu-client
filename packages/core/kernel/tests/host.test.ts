@@ -350,6 +350,7 @@ describe("PluginHost boot, bundles, and recovery", () => {
           apiVersion: 1,
           kind: "theme",
           entry: "index.js",
+          nativeCapabilities: ["native.haptics@1"],
           styles: ["theme.css"],
         })
       ),
@@ -371,6 +372,7 @@ describe("PluginHost boot, bundles, and recovery", () => {
 
     const manifest = await host.install(goodZip, goodHash)
     expect(manifest.version).toBe("1.0.0")
+    expect(manifest.nativeCapabilities).toEqual(["native.haptics@1"])
     expect(appended).toHaveLength(1)
     expect(appended[0]?.textContent).toBe(":root { --accent: lime; }")
     expect(appended[0]?.removed).toBe(false)

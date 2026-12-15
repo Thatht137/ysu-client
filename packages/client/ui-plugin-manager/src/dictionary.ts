@@ -85,6 +85,9 @@ export const pluginsDictionary = defineDictionary({
     installedSuccess: "已安装 {name}",
     installDialogTitle: "安装“{name}”",
     updateDialogTitle: "更新“{name}”",
+    installDialogDefaultDesc: "请确认插件信息后继续。",
+    installDialogNativeCapabilitiesDesc:
+      "当前平台不支持以下原生能力：{capabilities}。相关原生增强将自动降级，你仍可以继续安装。",
     installDialogHostsDesc: "该插件声明会访问以下外部站点：",
     installDialogCustomHostsDesc: "该插件声明会连接你自行配置的外部服务器。",
     installDialogBlobQuotaDesc: "该插件声明需要本地文件存储空间，用于保存图片等文件。",
@@ -127,6 +130,7 @@ export const pluginsDictionary = defineDictionary({
     detailPlatforms: "支持平台",
     detailRequires: "依赖插件",
     detailNativeCapabilities: "原生能力",
+    detailNativeCapabilitiesUnavailable: "当前平台不支持：{capabilities}。相关原生增强将自动降级。",
     detailSource: "源码仓库",
     detailReportIssue: "反馈问题",
     detailSwitchedSuccess: "已切换 {name} 至 v{version}",
@@ -261,6 +265,9 @@ export const pluginsDictionary = defineDictionary({
     installedSuccess: "Installed {name}",
     installDialogTitle: "Install {name}",
     updateDialogTitle: "Update {name}",
+    installDialogDefaultDesc: "Review the plugin details before continuing.",
+    installDialogNativeCapabilitiesDesc:
+      "This platform doesn't support these native capabilities: {capabilities}. Related native enhancements will degrade gracefully, and you can still install the plugin.",
     installDialogHostsDesc: "This plugin declares access to the following external hosts:",
     installDialogCustomHostsDesc:
       "This plugin declares that it connects to user-configured external servers.",
@@ -309,6 +316,8 @@ export const pluginsDictionary = defineDictionary({
     detailPlatforms: "Platforms",
     detailRequires: "Dependencies",
     detailNativeCapabilities: "Native capabilities",
+    detailNativeCapabilitiesUnavailable:
+      "Unavailable on this platform: {capabilities}. Related native enhancements will degrade gracefully.",
     detailSource: "Source repository",
     detailReportIssue: "Report issue",
     detailSwitchedSuccess: "Switched {name} to v{version}",

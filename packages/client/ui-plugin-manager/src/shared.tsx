@@ -207,12 +207,14 @@ export function UpdatesDot() {
 export function InstallConfirmDialog({
   pending,
   locked,
+  nativeCapabilities,
   t,
   onCancel,
   onConfirm,
 }: {
   readonly pending: PendingInstallConfirmation | null
   readonly locked: boolean
+  readonly nativeCapabilities: readonly string[]
   readonly t: TranslateFn
   readonly onCancel: () => void
   readonly onConfirm: () => void
@@ -225,6 +227,9 @@ export function InstallConfirmDialog({
   const hosts = active?.release.hosts ?? []
   const customHosts = active?.release.customHosts === true
   const blobQuotaMB = active?.release.blobQuotaMB
+  const missingCapabilities = (active?.release.nativeCapabilities ?? []).filter(
+    (capability) => !nativeCapabilities.includes(capability)
+  )
   const hasNetworkDisclosure = hosts.length > 0 || customHosts
   const dialogDescriptionKey: TranslationKeyOf<PluginsDictionary> =
     hosts.length > 0 && customHosts
@@ -235,7 +240,9 @@ export function InstallConfirmDialog({
           ? "installDialogCustomHostsDesc"
           : blobQuotaMB !== undefined
             ? "installDialogBlobQuotaDesc"
-            : "installDialogUnreviewedDesc"
+            : active?.plugin.trust === "unreviewed"
+              ? "installDialogUnreviewedDesc"
+              : "installDialogDefaultDesc"
 
   return (
     <Dialog
@@ -266,6 +273,16 @@ export function InstallConfirmDialog({
             >
               <ShieldAlert className="mt-0.5 size-3.5 shrink-0" />
               <span>{t("unreviewedWarning")}</span>
+            </div>
+          )}
+          {missingCapabilities.length > 0 && (
+            <div
+              data-install-native-capability-warning=""
+              className="rounded-xl bg-muted/50 px-3 py-2.5 text-xs leading-relaxed text-muted-foreground"
+            >
+              {t("installDialogNativeCapabilitiesDesc", {
+                capabilities: missingCapabilities.join(", "),
+              })}
             </div>
           )}
           {hasNetworkDisclosure && (

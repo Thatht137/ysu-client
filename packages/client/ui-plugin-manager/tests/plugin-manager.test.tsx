@@ -1346,7 +1346,7 @@ describe("@orahako/ui-plugin-manager", () => {
     }
   })
 
-  it("opens plugin detail page from list and installs an older compatible version from the index", async () => {
+  it("opens plugin detail page, discloses missing native capabilities, and installs an older compatible version", async () => {
     let blobCounter = 0
     vi.spyOn(URL, "createObjectURL").mockImplementation((blob) => {
       const code = blob instanceof Blob ? "export default { apply() {} }" : ""
@@ -1366,6 +1366,7 @@ describe("@orahako/ui-plugin-manager", () => {
             kind: "feature",
             entry: "index.js",
             categories: ["campus"],
+            nativeCapabilities: ["native.haptics@1"],
             hosts: ["seat.ysu.edu.cn"],
           })
         ),
@@ -1393,6 +1394,7 @@ describe("@orahako/ui-plugin-manager", () => {
               version: "2.0.0",
               apiVersion: 1,
               platforms: ["web"],
+              nativeCapabilities: ["native.haptics@1"],
               hosts: ["seat.ysu.edu.cn"],
               changelog: "新增研讨间预约",
               zipUrl: "https://market.example.com/seat-2.0.0.zip",
@@ -1404,6 +1406,7 @@ describe("@orahako/ui-plugin-manager", () => {
               version: "1.0.0",
               apiVersion: 1,
               platforms: ["web"],
+              nativeCapabilities: ["native.haptics@1"],
               hosts: ["seat.ysu.edu.cn"],
               changelog: "初始版本",
               zipUrl: "https://market.example.com/seat-1.0.0.zip",
@@ -1543,12 +1546,25 @@ describe("@orahako/ui-plugin-manager", () => {
       expect(dom.container.textContent).toContain("v2.0.0")
       expect(dom.container.textContent).toContain("v1.0.0")
       expect(dom.container.textContent).toContain("初始版本")
+      expect(dom.container.textContent).toContain("当前平台不支持")
+      expect(dom.container.textContent).toContain("相关原生增强将自动降级")
+      expect(
+        dom.container.findAll((node) =>
+          node.attributes.has("data-detail-native-capability-warning")
+        )
+      ).toHaveLength(1)
 
       // Install the older v1.0.0 release from the version list.
       const v1Row = dom.container.findAll(
         (node) => node.attributes.get("data-plugin-version") === "1.0.0"
       )[0]!
       await clickNode(findButton(v1Row, "安装"))
+      const nativeWarning = dom.container.findAll((node) =>
+        node.attributes.has("data-install-native-capability-warning")
+      )[0]
+      expect(nativeWarning?.textContent).toContain("native.haptics@1")
+      expect(nativeWarning?.textContent).toContain("仍可以继续安装")
+      expect(findButton(dom.container, "继续安装")?.attributes.has("disabled")).toBe(false)
       await clickNode(findButton(dom.container, "继续安装"))
 
       await vi.waitFor(() =>

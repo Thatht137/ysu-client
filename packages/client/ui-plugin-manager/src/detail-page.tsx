@@ -432,10 +432,14 @@ export function PluginDetailContent(props: PluginDetailContentProps) {
     if (plugin.withdrawn) return
     if (!askConfirmFormFactor(plugin.name, release.formFactors)) return
     const hasDeclaredHosts = Boolean(release.hosts && release.hosts.length > 0)
+    const hasMissingNativeCapabilities = (release.nativeCapabilities ?? []).some(
+      (capability) => !nativeCapabilities.includes(capability)
+    )
     if (
       hasDeclaredHosts ||
       Boolean(release.customHosts) ||
       Boolean(release.blobQuotaMB) ||
+      hasMissingNativeCapabilities ||
       plugin.trust === "unreviewed"
     ) {
       setPendingRelease({ plugin, release, mode })
@@ -512,6 +516,9 @@ export function PluginDetailContent(props: PluginDetailContentProps) {
   )
   const declaredCapabilities =
     installedManifest?.nativeCapabilities ?? latestRelease?.nativeCapabilities ?? []
+  const missingCapabilities = declaredCapabilities.filter(
+    (capability) => !nativeCapabilities.includes(capability)
+  )
   const minAppVersion = installedManifest?.minAppVersion ?? latestRelease?.minAppVersion
   const platforms = latestRelease?.platforms ?? []
 
@@ -1005,11 +1012,26 @@ export function PluginDetailContent(props: PluginDetailContentProps) {
             </div>
           )}
           {declaredCapabilities.length > 0 && (
-            <div className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
-              <span className="text-muted-foreground">{t("detailNativeCapabilities")}</span>
-              <span className="font-mono text-xs text-foreground">
-                {declaredCapabilities.join(", ")}
-              </span>
+            <div
+              data-detail-native-capabilities=""
+              className="flex flex-col gap-2 px-4 py-3 text-sm"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <span className="text-muted-foreground">{t("detailNativeCapabilities")}</span>
+                <span className="text-right font-mono text-xs break-all text-foreground">
+                  {declaredCapabilities.join(", ")}
+                </span>
+              </div>
+              {missingCapabilities.length > 0 && (
+                <p
+                  data-detail-native-capability-warning=""
+                  className="text-xs leading-relaxed text-muted-foreground"
+                >
+                  {t("detailNativeCapabilitiesUnavailable", {
+                    capabilities: missingCapabilities.join(", "),
+                  })}
+                </p>
+              )}
             </div>
           )}
         </GroupedList>
@@ -1036,6 +1058,7 @@ export function PluginDetailContent(props: PluginDetailContentProps) {
             : null
         }
         locked={locked}
+        nativeCapabilities={nativeCapabilities}
         t={t}
         onCancel={() => setPendingRelease(null)}
         onConfirm={() => void confirmPendingRelease()}
