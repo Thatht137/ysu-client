@@ -41,6 +41,7 @@ import {
   extractPaletteFromRgba,
   formatDynamicSwatchColor,
   manifest,
+  OrahakoBrandMark,
   PAGE_TRANSITION_STYLE,
   parseHexToDynamicColorSeed,
   resolvePageOutletTransitionMode,
@@ -1799,5 +1800,26 @@ describe("Non-Academic Community Composition Integration (<OrahakoApp />)", () =
       { group: "cpdaily", label: "CPDaily" },
       { group: "extras", label: "extras" },
     ])
+  })
+})
+
+describe("OrahakoBrandMark", () => {
+  it("defines non-inverted dark mode palette overrides instead of reusing --card/--foreground", () => {
+    const html = renderToStaticMarkup(<OrahakoBrandMark />)
+    expect(html).toContain("fill:var(--brand-face)")
+    expect(html).toContain("fill:var(--brand-eye)")
+    expect(html).toContain(".dark .orahako-brand-svg {")
+
+    const darkBlock = html.split(".dark .orahako-brand-svg {")[1]?.split("}")[0] ?? ""
+    expect(darkBlock).toContain("--brand-face:")
+    expect(darkBlock).toContain("--brand-eye:")
+    expect(darkBlock).toContain("--brand-streak:")
+    expect(darkBlock).toContain("--brand-star:")
+    expect(darkBlock).toContain("--brand-ear-outer:")
+    expect(darkBlock).toContain("--brand-ear-mid:")
+    expect(darkBlock).toContain("--brand-ear-light:")
+    expect(darkBlock).not.toContain("var(--card")
+    expect(darkBlock).not.toContain("var(--foreground")
+    expect(darkBlock).not.toContain("var(--sidebar")
   })
 })

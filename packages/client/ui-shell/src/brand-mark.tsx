@@ -12,6 +12,30 @@ const BRAND_MARK_STYLE = `
   65% { transform: scale(0.97, 1.04); }
   100% { transform: scale(1, 1); }
 }
+.orahako-brand-svg {
+  --brand-hair: color-mix(in oklch, var(--primary) 70%, var(--sidebar, #fff));
+  --brand-ear-outer: color-mix(in oklch, var(--primary) 62%, var(--foreground));
+  --brand-ear-mid: color-mix(in oklch, var(--primary) 34%, var(--card, #fff));
+  --brand-ear-light: color-mix(in oklch, var(--primary) 16%, var(--card, #fff));
+  --brand-face: color-mix(in oklch, var(--card, #fff) 92%, var(--primary));
+  --brand-streak: color-mix(in oklch, var(--card, #fff) 97%, var(--primary));
+  --brand-star: var(--card, #fff);
+  --brand-clip-gold: color-mix(in oklch, oklch(0.84 0.14 86) 76%, var(--primary));
+  --brand-accent: var(--primary);
+  --brand-blush: color-mix(in oklch, var(--primary) 42%, oklch(0.78 0.14 5));
+  --brand-eye: var(--foreground);
+}
+.dark .orahako-brand-svg {
+  --brand-hair: color-mix(in oklch, var(--primary) 62%, oklch(0.22 0 0));
+  --brand-ear-outer: color-mix(in oklch, var(--primary) 34%, oklch(0.2 0 0));
+  --brand-ear-mid: color-mix(in oklch, var(--primary) 35%, oklch(0.76 0 0));
+  --brand-ear-light: color-mix(in oklch, var(--primary) 16%, oklch(0.94 0 0));
+  --brand-face: color-mix(in oklch, oklch(0.95 0.008 70) 88%, var(--primary));
+  --brand-streak: color-mix(in oklch, oklch(0.98 0 0) 94%, var(--primary));
+  --brand-star: oklch(0.97 0 0);
+  --brand-blush: color-mix(in oklch, var(--primary) 30%, oklch(0.76 0.15 5));
+  --brand-eye: color-mix(in oklch, oklch(0.2 0 0) 90%, var(--primary));
+}
 .orahako-brand-eye {
   transform-box: fill-box;
   transform-origin: center;
@@ -33,22 +57,23 @@ const BRAND_MARK_STYLE = `
 `
 
 const TONE = {
-  hair: "color-mix(in oklch, var(--primary) 70%, var(--sidebar, #fff))",
-  earOuter: "color-mix(in oklch, var(--primary) 62%, var(--foreground))",
-  earMid: "color-mix(in oklch, var(--primary) 34%, var(--card, #fff))",
-  earLight: "color-mix(in oklch, var(--primary) 16%, var(--card, #fff))",
-  face: "color-mix(in oklch, var(--card, #fff) 92%, var(--primary))",
-  streak: "color-mix(in oklch, var(--card, #fff) 97%, var(--primary))",
-  star: "var(--card, #fff)",
-  clipGold: "color-mix(in oklch, oklch(0.84 0.14 86) 76%, var(--primary))",
-  accent: "var(--primary)",
-  blush: "color-mix(in oklch, var(--primary) 42%, oklch(0.78 0.14 5))",
-  eye: "var(--foreground)",
+  hair: "var(--brand-hair)",
+  earOuter: "var(--brand-ear-outer)",
+  earMid: "var(--brand-ear-mid)",
+  earLight: "var(--brand-ear-light)",
+  face: "var(--brand-face)",
+  streak: "var(--brand-streak)",
+  star: "var(--brand-star)",
+  clipGold: "var(--brand-clip-gold)",
+  accent: "var(--brand-accent)",
+  blush: "var(--brand-blush)",
+  eye: "var(--brand-eye)",
 } as const
 
 /**
  * Theme-adaptive flat-vector chibi Shixi ("时隙") brand mark for Orahako ("酸橙盒").
- * Synthesizes a harmonious tonal palette from `--primary` / `--card` / `--foreground`
+ * Synthesizes a harmonious tonal palette from `--primary` in both light and dark modes
+ * (keeping light skin, dark eyes, white bang streak, and dark-rimmed ears intact under `.dark`),
  * with blinking vertical pill eyes and a soft hover squish.
  */
 export function OrahakoBrandMark({ className, ...props }: SVGProps<SVGSVGElement>) {
