@@ -26,6 +26,7 @@ import {
   StudentProfileHeader,
 } from "./components"
 import { authUiDictionary } from "./dictionary"
+import { createExternalProviderUpdateController } from "./external-provider-update"
 import { LoginPage, loginPageChildren, type LoginPageInject } from "./login-page"
 import "./slots"
 import {
@@ -150,7 +151,7 @@ export const authUiPlugin = definePlugin({
     "session",
     "query",
   ] as const,
-  optionalInject: ["profile"] as const,
+  optionalInject: ["profile", "packageRuntime"] as const,
   apply(ctx, config: AuthUiPluginConfig = {}) {
     const {
       ui,
@@ -164,7 +165,14 @@ export const authUiPlugin = definePlugin({
       session,
       query,
       profile,
+      packageRuntime,
     } = ctx
+    const externalProviderUpdate = createExternalProviderUpdateController({
+      packageRuntime,
+      session,
+      provider,
+      providers,
+    })
     i18n.register(authUiDictionary)
     const t = i18n.translator(authUiDictionary)
     query.registerPolicy("student-info", { ttl: LONG_TTL_MS, persist: true })
@@ -447,11 +455,14 @@ export const authUiPlugin = definePlugin({
             provider: provider.state,
             rememberHydrated: rememberStore.hydrated,
             loginMethods: slots.state,
+            providerUpdate: externalProviderUpdate.state,
           },
           canRemember: config.canRemember ?? isNativeHost(),
           isTablet: () =>
             typeof window !== "undefined" && Boolean(window.screen) ? isTablet() : false,
           prepareProvider,
+          checkProviderUpdate: externalProviderUpdate.checkForUpdate,
+          applyProviderUpdate: externalProviderUpdate.applyUpdate,
           setCredential: (input, remembered, artifacts) => {
             checkedReadyGeneration = -1
             session.setCredential(input)
@@ -544,6 +555,7 @@ export const authUiPlugin = definePlugin({
           inject: () => ({
             hooks: {
               session: session.state,
+              providerUpdate: externalProviderUpdate.state,
             },
             showLogoutConfirm: true,
             relogin: performRelogin,
@@ -551,6 +563,8 @@ export const authUiPlugin = definePlugin({
             openLogin: () => {
               router.push({ route: "login" })
             },
+            checkProviderUpdate: externalProviderUpdate.checkForUpdate,
+            applyProviderUpdate: externalProviderUpdate.applyUpdate,
           }),
         },
         AccountActions
@@ -567,6 +581,7 @@ export const authUiPlugin = definePlugin({
           inject: () => ({
             hooks: {
               session: session.state,
+              providerUpdate: externalProviderUpdate.state,
             },
             showLogoutConfirm: true,
             relogin: performRelogin,
@@ -574,6 +589,8 @@ export const authUiPlugin = definePlugin({
             openLogin: () => {
               router.push({ route: "login" })
             },
+            checkProviderUpdate: externalProviderUpdate.checkForUpdate,
+            applyProviderUpdate: externalProviderUpdate.applyUpdate,
           }),
         },
         AccountActions
@@ -587,6 +604,7 @@ export const authUiPlugin = definePlugin({
       unsubRouter()
       unsubUi()
       rememberStore.dispose()
+      externalProviderUpdate.dispose()
     })
 
     // Initial reconciliation if session/provider are already ready at plugin mount time.

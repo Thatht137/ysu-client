@@ -1,3 +1,4 @@
+import { RefreshCw } from "lucide-react"
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react"
 import { toast } from "sonner"
 import { AuthCredentialFields, AuthSubmitButton, MfaFlow } from "@orahako/academic-kit"
@@ -18,6 +19,11 @@ import type {
 import { blurActiveElement, Checkbox, cn, useHaptics } from "@orahako/ui-primitives"
 import { type AuthLoginMethodOwner } from "./slots"
 import type { AuthUiDictionary } from "./dictionary"
+import type {
+  ExternalProviderUpdateApplyOutcome,
+  ExternalProviderUpdateCheckOutcome,
+  ExternalProviderUpdateSnapshot,
+} from "./external-provider-update"
 import {
   formatRateLimitMessage,
   getProviderRateLimitDetails,
@@ -302,11 +308,14 @@ export interface LoginPageInject {
     readonly provider: ObservableSource<ProviderRuntimeSnapshot>
     readonly rememberHydrated: ObservableSource<boolean>
     readonly loginMethods: ObservableSource<PluginSlotRegistrySnapshot>
+    readonly providerUpdate: ObservableSource<ExternalProviderUpdateSnapshot>
   }
   readonly canRemember: boolean
   readonly isTablet?: () => boolean
   /** Resolve the already-selected school provider; login never changes schools. */
   readonly prepareProvider: () => Promise<SchoolProvider | null>
+  readonly checkProviderUpdate: () => Promise<ExternalProviderUpdateCheckOutcome>
+  readonly applyProviderUpdate: () => Promise<ExternalProviderUpdateApplyOutcome>
   readonly setCredential: (
     input: CredentialInput,
     remembered: RememberedCredentialEntry | null,
@@ -585,6 +594,7 @@ export const LoginPage: SlotComponent<LoginPageProps> = (props) => {
   const providerSnap = props.useProvider()
   const rememberHydrated = props.useRememberHydrated()
   const loginMethodsSnapshot = props.useLoginMethods()
+  const providerUpdate = props.useProviderUpdate()
   const activeAuth = getSlice(providerSnap.provider, "auth")
   const captchaMode = activeAuth?.captchaMode ?? "on-demand"
 
@@ -893,6 +903,27 @@ export const LoginPage: SlotComponent<LoginPageProps> = (props) => {
     }
   }
 
+  async function handleProviderUpdateAction() {
+    if (providerUpdate.status === "checking" || providerUpdate.status === "updating") return
+    if (providerUpdate.status === "available" && providerUpdate.latestVersion) {
+      const outcome = await props.applyProviderUpdate()
+      if (outcome.kind === "updated") {
+        toast.success(t("providerUpdate.updated", { version: outcome.version }))
+      } else if (outcome.kind === "up-to-date") {
+        toast.info(t("providerUpdate.upToDate"))
+      } else if (outcome.kind === "error") {
+        toast.error(t("providerUpdate.failed"))
+      }
+      return
+    }
+    const outcome = await props.checkProviderUpdate()
+    if (outcome.kind === "up-to-date") {
+      toast.info(t("providerUpdate.upToDate"))
+    } else if (outcome.kind === "error") {
+      toast.error(t("providerUpdate.failed"))
+    }
+  }
+
   function enterMfaStep(activeProvider: SchoolProvider, methods?: readonly MfaMethodDescriptor[]) {
     setMfaProvider(activeProvider)
     setMfaMethods(methods)
@@ -1133,14 +1164,59 @@ export const LoginPage: SlotComponent<LoginPageProps> = (props) => {
                     data-login-direction={stepDirection}
                   >
                     <div className="mb-7">
-                      {schoolDisplayName && (
-                        <p className="mb-2 inline-flex items-center gap-2 text-xs text-muted-foreground">
-                          <span
-                            className="inline-block size-1.5 rounded-full bg-primary"
-                            aria-hidden="true"
-                          />
-                          <span>{schoolDisplayName}</span>
-                        </p>
+                      {(schoolDisplayName || providerUpdate.visible) && (
+                        <div className="mb-2 flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                          <span className="inline-flex min-w-0 items-center gap-2">
+                            {schoolDisplayName && (
+                              <>
+                                <span
+                                  className="inline-block size-1.5 shrink-0 rounded-full bg-primary"
+                                  aria-hidden="true"
+                                />
+                                <span className="truncate">{schoolDisplayName}</span>
+                              </>
+                            )}
+                          </span>
+                          {providerUpdate.visible && (
+                            <button
+                              type="button"
+                              data-provider-update-trigger="login"
+                              disabled={
+                                loading ||
+                                providerUpdate.status === "checking" ||
+                                providerUpdate.status === "updating"
+                              }
+                              onClick={() => void handleProviderUpdateAction()}
+                              className={cn(
+                                "inline-flex shrink-0 cursor-pointer items-center gap-1 transition-colors disabled:pointer-events-none disabled:opacity-50",
+                                providerUpdate.status === "available"
+                                  ? "font-medium text-primary hover:opacity-80"
+                                  : "text-muted-foreground hover:text-foreground"
+                              )}
+                            >
+                              <RefreshCw
+                                className={cn(
+                                  "size-3",
+                                  (providerUpdate.status === "checking" ||
+                                    providerUpdate.status === "updating") &&
+                                    "animate-spin"
+                                )}
+                              />
+                              <span>
+                                {providerUpdate.status === "checking"
+                                  ? t("providerUpdate.checking")
+                                  : providerUpdate.status === "updating"
+                                    ? t("providerUpdate.updating")
+                                    : providerUpdate.status === "available" &&
+                                        providerUpdate.latestVersion
+                                      ? t("providerUpdate.updateTo", {
+                                          version: providerUpdate.latestVersion,
+                                        })
+                                      : t("providerUpdate.check")}
+                              </span>
+                            </button>
+                          )}
+                        </div>
                       )}
                       <h1 className="text-2xl font-semibold tracking-tight">
                         {t("login.heading")}

@@ -1,5 +1,6 @@
 import { useState } from "react"
-import { ChevronRight, CloudOff, LogIn, LogOut, TriangleAlert } from "lucide-react"
+import { ChevronRight, CloudOff, LogIn, LogOut, RefreshCw, TriangleAlert } from "lucide-react"
+import { toast } from "sonner"
 import type {
   ProviderRuntimeSnapshot,
   QueryActivitySnapshot,
@@ -30,6 +31,11 @@ import {
   TooltipTrigger,
 } from "@orahako/ui-primitives"
 import type { AuthUiDictionary } from "./dictionary"
+import type {
+  ExternalProviderUpdateApplyOutcome,
+  ExternalProviderUpdateCheckOutcome,
+  ExternalProviderUpdateSnapshot,
+} from "./external-provider-update"
 
 export function StaleIndicator({
   count,
@@ -267,11 +273,14 @@ export const StudentProfileHeader: SlotComponent<StudentProfileHeaderProps> = (p
 export interface AccountActionsInject {
   readonly hooks: {
     readonly session: ObservableSource<SessionSnapshot>
+    readonly providerUpdate: ObservableSource<ExternalProviderUpdateSnapshot>
   }
   readonly showLogoutConfirm: boolean
   readonly relogin: () => Promise<void>
   readonly logout: () => Promise<void>
   readonly openLogin: () => void
+  readonly checkProviderUpdate: () => Promise<ExternalProviderUpdateCheckOutcome>
+  readonly applyProviderUpdate: () => Promise<ExternalProviderUpdateApplyOutcome>
 }
 
 export type AccountActionsProps = DerivedComponentProps<
@@ -284,9 +293,34 @@ export type AccountActionsProps = DerivedComponentProps<
 
 export const AccountActions: SlotComponent<AccountActionsProps> = (props) => {
   const session = props.useSession()
+  const providerUpdate = props.useProviderUpdate()
 
   const [reloginBusy, setReloginBusy] = useState(false)
   const [logoutDialogOpen, setLogoutDialogOpen] = useState(false)
+
+  const providerUpdateBusy =
+    providerUpdate.status === "checking" || providerUpdate.status === "updating"
+
+  async function handleProviderUpdate() {
+    if (providerUpdateBusy) return
+    if (providerUpdate.status === "available" && providerUpdate.latestVersion) {
+      const outcome = await props.applyProviderUpdate()
+      if (outcome.kind === "updated") {
+        toast.success(props.t("providerUpdate.updated", { version: outcome.version }))
+      } else if (outcome.kind === "up-to-date") {
+        toast.info(props.t("providerUpdate.upToDate"))
+      } else if (outcome.kind === "error") {
+        toast.error(props.t("providerUpdate.failed"))
+      }
+      return
+    }
+    const outcome = await props.checkProviderUpdate()
+    if (outcome.kind === "up-to-date") {
+      toast.info(props.t("providerUpdate.upToDate"))
+    } else if (outcome.kind === "error") {
+      toast.error(props.t("providerUpdate.failed"))
+    }
+  }
 
   if (!session.isAuthenticated) {
     return (
@@ -321,6 +355,44 @@ export const AccountActions: SlotComponent<AccountActionsProps> = (props) => {
 
   return (
     <>
+      {providerUpdate.visible && (
+        <button
+          type="button"
+          data-provider-update-trigger="account"
+          disabled={providerUpdateBusy}
+          onClick={() => void handleProviderUpdate()}
+          className="flex w-full items-center gap-3 py-3 transition-colors active:bg-muted/60 disabled:opacity-50"
+        >
+          <GroupedListIcon>
+            <RefreshCw className={cn("size-4", providerUpdateBusy && "animate-spin")} />
+          </GroupedListIcon>
+          <span className="flex-1 text-left text-[15px] md:text-sm">
+            {providerUpdate.status === "checking"
+              ? props.t("providerUpdate.checking")
+              : providerUpdate.status === "updating"
+                ? props.t("providerUpdate.updating")
+                : providerUpdate.status === "available"
+                  ? props.t("providerUpdate.updateRow")
+                  : props.t("providerUpdate.checkRow")}
+          </span>
+          {providerUpdate.installedVersion && (
+            <span
+              className={cn(
+                "shrink-0 font-mono text-xs tabular-nums",
+                providerUpdate.status === "available" && providerUpdate.latestVersion
+                  ? "font-medium text-primary"
+                  : "text-muted-foreground"
+              )}
+            >
+              {providerUpdate.status === "available" && providerUpdate.latestVersion
+                ? `v${providerUpdate.installedVersion} → v${providerUpdate.latestVersion}`
+                : `v${providerUpdate.installedVersion}`}
+            </span>
+          )}
+          <ChevronRight className="size-4 shrink-0 text-muted-foreground/70" />
+        </button>
+      )}
+
       <button
         type="button"
         disabled={reloginBusy}

@@ -26,6 +26,17 @@ export const authUiDictionary = defineDictionary({
       fallbackName: "未登录",
       studentInfo: "学生信息",
     },
+    providerUpdate: {
+      check: "检查适配更新",
+      checkRow: "检查学校适配更新",
+      checking: "正在检查...",
+      updateTo: "更新适配 v{version}",
+      updateRow: "更新学校适配",
+      updating: "正在更新...",
+      upToDate: "学校适配已是最新版本",
+      updated: "学校适配已更新至 v{version}",
+      failed: "检查或更新学校适配失败",
+    },
   },
   en: {
     pageTitle: "Login",
@@ -50,6 +61,17 @@ export const authUiDictionary = defineDictionary({
     profile: {
       fallbackName: "Not signed in",
       studentInfo: "Student Info",
+    },
+    providerUpdate: {
+      check: "Check adapter update",
+      checkRow: "Check school adapter update",
+      checking: "Checking...",
+      updateTo: "Update adapter v{version}",
+      updateRow: "Update school adapter",
+      updating: "Updating...",
+      upToDate: "School adapter is up to date",
+      updated: "School adapter updated to v{version}",
+      failed: "Failed to check or update school adapter",
     },
   },
 })
