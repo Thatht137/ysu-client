@@ -916,8 +916,15 @@ describe("Non-Academic Community Composition Integration (<OrahakoApp />)", () =
     expect(shellHeader?.getAttribute("class")).toContain(
       "max-md:data-[scrolled=true]:h-[calc(3rem+var(--safe-area-inset-top,env(safe-area-inset-top,0px)))]"
     )
+    expect(shellHeader?.getAttribute("class")).toContain("md:sticky")
+    expect(shellHeader?.getAttribute("class")).not.toContain("md:border-b")
     expect(shellHeader?.getAttribute("class")).toContain("md:pt-4 md:pb-4")
     expect(shellHeader?.getAttribute("class")).not.toContain("md:pt-0")
+    const headerScrim = shellHeader?.findByAttr("data-shell-header-scrim")
+    expect(headerScrim).toBeDefined()
+    expect(headerScrim?.getAttribute("class")).not.toContain("md:hidden")
+    const sidebarContainer = dom.container.findByAttr("data-slot", "sidebar-container")
+    expect(sidebarContainer?.getAttribute("class")).toContain("group-data-[side=left]:border-r-0")
     // Profile's `me` nav item sets `sidebar: false` so desktop sidebar doesn't duplicate SidebarProfileFooter.
     const sidebarContent = dom.container.findByAttr("data-slot", "sidebar-content")
     expect(sidebarContent?.textContent).not.toContain("我的")
