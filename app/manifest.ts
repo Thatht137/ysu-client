@@ -70,8 +70,8 @@ export default function manifest(): LocalizedManifest {
     start_url: ".",
     scope: ".",
     display: "standalone",
-    background_color: "#ffffff",
-    theme_color: "#ffffff",
+    background_color: "#f4f4f6",
+    theme_color: "#f4f4f6",
     icons: [
       {
         src: `${basePath}/icons/icon-192.png`,

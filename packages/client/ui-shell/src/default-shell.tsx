@@ -96,6 +96,7 @@ export interface DefaultShellInject {
     readonly appearance: ObservableSource<AppearanceSnapshot>
   }
   readonly setColorMode: (colorMode: AppearanceColorMode) => void
+  readonly syncThemeColor?: () => void
   readonly performHaptic: (effect: HapticEffect) => void
   readonly saveImage?: SaveImageHandler
   readonly fetchImage?: FetchImageHandler
@@ -786,6 +787,12 @@ export const DefaultShell: SlotComponent<DefaultShellProps> = (props) => {
     () => buildDynamicColorCss(activeDynamicSeed),
     [activeDynamicSeed]
   )
+  useEffect(() => {
+    props.syncThemeColor?.()
+    return () => {
+      props.syncThemeColor?.()
+    }
+  }, [props.syncThemeColor, dynamicColorCss])
   const outletTransitionMode = resolvePageOutletTransitionMode({
     fullscreen: chrome.fullscreen,
     hasBackground,
@@ -1052,7 +1059,7 @@ export const DefaultShell: SlotComponent<DefaultShellProps> = (props) => {
                 <h1
                   ref={titleRef}
                   className={cn(
-                    "relative min-w-0 origin-left text-[26px] leading-tight font-bold tracking-tight transition-[scale,margin-right] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] md:mr-0 md:max-w-[16rem] md:shrink-0 md:scale-100 md:text-lg md:font-semibold md:tracking-normal",
+                    "relative min-w-0 origin-left text-[26px] leading-tight font-bold tracking-tight transition-[scale,margin-right] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] md:mr-0 md:scale-100 md:text-lg md:font-semibold md:tracking-normal",
                     useLargeMobileTitle
                       ? "mr-0 scale-100 group-data-[scrolled=true]/header:mr-[var(--title-scale-trim,0px)] group-data-[scrolled=true]/header:scale-[0.615]"
                       : "mr-[var(--title-scale-trim,0px)] scale-[0.615]"
@@ -1063,7 +1070,7 @@ export const DefaultShell: SlotComponent<DefaultShellProps> = (props) => {
                       key={`out-${titleDissolve.revision}`}
                       aria-hidden="true"
                       data-shell-header-title="out"
-                      className="pointer-events-none absolute top-0 left-0 whitespace-nowrap select-none"
+                      className="pointer-events-none absolute top-0 left-0 max-w-full truncate select-none"
                     >
                       {titleDissolve.previous}
                     </span>

@@ -437,6 +437,7 @@ export const uiShellPlugin = definePlugin<
             appearance: appearanceSource,
           },
           setColorMode,
+          syncThemeColor: () => ctx.appearance?.syncThemeColor?.(),
           performHaptic: (effect: HapticEffect) => ctx.haptics?.perform(effect),
           ...(ctx.native.isNative
             ? {

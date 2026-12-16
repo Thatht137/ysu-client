@@ -482,4 +482,80 @@ describe("@orahako/runtime-ui", () => {
     await vi.waitFor(() => expect(storageMap.get("color-mode")).toBe("dark"))
     await runtime.dispose()
   })
+
+  it("syncs a single theme-color meta tag from the active --background token", async () => {
+    const createMeta = (attrs: Record<string, string>) => {
+      const map = new Map(Object.entries(attrs))
+      return {
+        removed: false,
+        getAttribute: (name: string) => map.get(name) ?? null,
+        setAttribute: (name: string, value: string) => map.set(name, value),
+        hasAttribute: (name: string) => map.has(name),
+        removeAttribute: (name: string) => map.delete(name),
+        remove() {
+          this.removed = true
+          const index = metas.indexOf(this)
+          if (index >= 0) metas.splice(index, 1)
+        },
+      }
+    }
+
+    const metas = [
+      createMeta({
+        name: "theme-color",
+        media: "(prefers-color-scheme: light)",
+        content: "#ffffff",
+      }),
+      createMeta({
+        name: "theme-color",
+        media: "(prefers-color-scheme: dark)",
+        content: "#0a0a0a",
+      }),
+    ]
+    const classes = new Set<string>()
+    let backgroundValue = "#f6eef0"
+
+    const originalDocument = globalThis.document
+    const originalGetComputedStyle = globalThis.getComputedStyle
+    vi.stubGlobal("document", {
+      documentElement: {
+        classList: {
+          toggle(token: string, force?: boolean) {
+            if (force) classes.add(token)
+            else classes.delete(token)
+          },
+        },
+      },
+      querySelectorAll: (selector: string) =>
+        selector === 'meta[name="theme-color"]' ? metas : [],
+    })
+    vi.stubGlobal("getComputedStyle", () => ({
+      getPropertyValue: (prop: string) => (prop === "--background" ? backgroundValue : ""),
+    }))
+
+    try {
+      const runtime = new PluginRuntime()
+      runtime.register(appearanceRuntimePlugin, "builtin")
+      await runtime.startAndWait(APPEARANCE_RUNTIME_PLUGIN_ID)
+
+      const appearance = runtime.context.get("appearance")!
+      expect(metas).toHaveLength(1)
+      expect(metas[0]?.hasAttribute("media")).toBe(false)
+      expect(metas[0]?.getAttribute("content")).toBe("#f6eef0")
+
+      backgroundValue = "rgb(34, 24, 28)"
+      appearance.syncThemeColor?.()
+      expect(metas[0]?.getAttribute("content")).toBe("#22181c")
+
+      backgroundValue = ""
+      appearance.setColorMode("dark")
+      expect(classes.has("dark")).toBe(true)
+      expect(metas[0]?.getAttribute("content")).toBe("#1c1c1e")
+
+      await runtime.dispose()
+    } finally {
+      vi.stubGlobal("document", originalDocument)
+      vi.stubGlobal("getComputedStyle", originalGetComputedStyle)
+    }
+  })
 })

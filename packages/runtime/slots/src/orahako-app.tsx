@@ -517,6 +517,17 @@ export function OrahakoApp({
   }, [appearanceService, effectiveForcedColorMode])
 
   useEffect(() => {
+    appearanceService?.syncThemeColor?.()
+  }, [
+    appearanceService,
+    activeThemeEntry?.pluginId,
+    activeThemeEntry?.id,
+    activeThemeEntry?.css,
+    activeShellEntry?.pluginId,
+    activeShellEntry?.id,
+  ])
+
+  useEffect(() => {
     return () => {
       appearanceService?.setForcedColorMode?.(null)
     }

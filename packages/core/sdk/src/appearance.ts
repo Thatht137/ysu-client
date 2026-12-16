@@ -25,4 +25,5 @@ export interface PluginAppearanceService {
   toggleDark(): void
   setForcedColorMode?(mode: AppearanceResolvedColorMode | null): void
   setPullRefreshIndicator?(config: PullRefreshIndicatorConfig): void
+  syncThemeColor?(): void
 }

@@ -19,6 +19,99 @@ const NATIVE_WEBVIEW_CAPABILITY = "native.webview@1"
 const LIGHT_THEME_COLOR = "#f4f4f6"
 const DARK_THEME_COLOR = "#1c1c1e"
 
+function toHexChannel(channel: number): string {
+  return Math.max(0, Math.min(255, Math.round(channel)))
+    .toString(16)
+    .padStart(2, "0")
+}
+
+function rgbToHex(r: number, g: number, b: number): string {
+  return `#${toHexChannel(r)}${toHexChannel(g)}${toHexChannel(b)}`
+}
+
+function resolveCssColorToHex(value: string): string | null {
+  const trimmed = value.trim()
+  if (!trimmed) return null
+  if (/^#[0-9a-f]{6}$/i.test(trimmed)) {
+    return trimmed.toLowerCase()
+  }
+  const shortHex = /^#([0-9a-f])([0-9a-f])([0-9a-f])$/i.exec(trimmed)
+  if (shortHex) {
+    return `#${shortHex[1]}${shortHex[1]}${shortHex[2]}${shortHex[2]}${shortHex[3]}${shortHex[3]}`.toLowerCase()
+  }
+  const rgbMatch =
+    /^rgba?\(\s*(\d{1,3})[\s,]+(\d{1,3})[\s,]+(\d{1,3})(?:[\s,/]+[\d.%]+)?\s*\)$/i.exec(trimmed)
+  if (rgbMatch) {
+    return rgbToHex(Number(rgbMatch[1]), Number(rgbMatch[2]), Number(rgbMatch[3]))
+  }
+  if (typeof document === "undefined" || typeof document.createElement !== "function") {
+    return null
+  }
+  try {
+    const canvas = document.createElement("canvas")
+    canvas.width = 1
+    canvas.height = 1
+    const ctx = canvas.getContext("2d")
+    if (!ctx) return null
+    ctx.clearRect(0, 0, 1, 1)
+    ctx.fillStyle = "rgba(0, 0, 0, 0)"
+    ctx.fillStyle = trimmed
+    ctx.fillRect(0, 0, 1, 1)
+    const data = ctx.getImageData(0, 0, 1, 1).data
+    if (!data || data[3] === 0) return null
+    return rgbToHex(data[0]!, data[1]!, data[2]!)
+  } catch {
+    return null
+  }
+}
+
+function resolveDocumentThemeColor(isDark: boolean): string {
+  const fallback = isDark ? DARK_THEME_COLOR : LIGHT_THEME_COLOR
+  if (
+    typeof document === "undefined" ||
+    !document.documentElement ||
+    typeof getComputedStyle !== "function"
+  ) {
+    return fallback
+  }
+  try {
+    const background = getComputedStyle(document.documentElement)
+      .getPropertyValue("--background")
+      .trim()
+    return resolveCssColorToHex(background) ?? fallback
+  } catch {
+    return fallback
+  }
+}
+
+function syncThemeColorMeta(color: string): void {
+  if (typeof document === "undefined") return
+  const metas =
+    typeof document.querySelectorAll === "function"
+      ? Array.from(document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]'))
+      : typeof document.querySelector === "function"
+        ? ([document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')].filter(
+            Boolean
+          ) as HTMLMetaElement[])
+        : []
+  let target = metas[0]
+  if (!target) {
+    if (!document.head || typeof document.createElement !== "function") return
+    target = document.createElement("meta")
+    target.setAttribute("name", "theme-color")
+    document.head.appendChild(target)
+  }
+  for (let i = 1; i < metas.length; i += 1) {
+    metas[i]?.remove()
+  }
+  if (target.hasAttribute("media")) {
+    target.removeAttribute("media")
+  }
+  if (target.getAttribute("content") !== color) {
+    target.setAttribute("content", color)
+  }
+}
+
 function isColorMode(value: unknown): value is AppearanceColorMode {
   return value === "light" || value === "dark" || value === "system"
 }
@@ -54,12 +147,7 @@ function resolveSnapshot(
 function syncDocumentDarkClass(isDark: boolean, native?: PluginNativeService): void {
   if (typeof document !== "undefined" && document.documentElement?.classList) {
     document.documentElement.classList.toggle("dark", isDark)
-    if (typeof document.querySelector === "function") {
-      const themeColorMeta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
-      if (themeColorMeta) {
-        themeColorMeta.setAttribute("content", isDark ? DARK_THEME_COLOR : LIGHT_THEME_COLOR)
-      }
-    }
+    syncThemeColorMeta(resolveDocumentThemeColor(isDark))
   }
   if (native?.isNative && native.capabilities.has(NATIVE_WEBVIEW_CAPABILITY)) {
     void native.capabilities
@@ -149,6 +237,11 @@ export class AppearanceRegistry implements PluginAppearanceService {
     }
     this.pullRefreshIndicator = next
     this.publish()
+  }
+
+  syncThemeColor = (): void => {
+    if (this.disposed) return
+    syncThemeColorMeta(resolveDocumentThemeColor(this.stateSource.getSnapshot().isDark))
   }
 
   dispose(): void {
