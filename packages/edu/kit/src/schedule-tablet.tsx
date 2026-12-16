@@ -174,7 +174,7 @@ export function ScheduleTablet({
     const sizes: string[] = ["auto"]
     for (let r = 2; r <= totalRows; r++) {
       if (r === lunchRow || r === dinnerRow) {
-        sizes.push("18px")
+        sizes.push("22px")
       } else {
         sizes.push("minmax(52px, 1fr)")
       }
@@ -247,57 +247,68 @@ export function ScheduleTablet({
             gridTemplateRows,
           }}
         >
-          <div className="border-r border-b border-border" />
+          <div className="border-r border-b border-border/50" />
 
-          {SCHEDULE_DAYS.map((d, idx) => (
-            <div
-              key={d}
-              className={cn(
-                "relative flex flex-col items-center justify-center gap-0.5 border-b border-border py-1.5 text-[10px] font-medium",
-                idx < 6 && "border-r",
-                isCurrentWeek && d === currentWeekday
-                  ? "bg-primary/5 text-primary"
-                  : "text-muted-foreground"
-              )}
-            >
-              <ScheduleDayLabel day={d} weekdayShort={labels.weekdayShort} />
-              {weekDates[d - 1] && (
-                <span className="text-[9px] opacity-70">{weekDates[d - 1]}</span>
-              )}
-              <ScheduleDayHandle
-                week={selectedWeek}
-                day={d}
-                editor={editor}
-                editorLabels={labels.editor}
-              />
-              <ScheduleDayAdjustedIndicator
-                week={selectedWeek}
-                day={d}
-                editor={editor}
-                editorLabels={labels.editor}
-              />
-            </div>
-          ))}
+          {SCHEDULE_DAYS.map((d) => {
+            const isToday = isCurrentWeek && d === currentWeekday
+            return (
+              <div
+                key={d}
+                className={cn(
+                  "relative flex flex-col items-center justify-center gap-1 border-b border-border/50 py-1.5 text-[10px] font-medium",
+                  isToday ? "bg-primary/[0.05] text-primary" : "text-muted-foreground"
+                )}
+              >
+                <ScheduleDayLabel day={d} weekdayShort={labels.weekdayShort} />
+                {weekDates[d - 1] && (
+                  <span
+                    className={cn(
+                      "rounded-full px-1.5 py-px text-[9px] tabular-nums",
+                      isToday ? "bg-primary font-semibold text-primary-foreground" : "opacity-70"
+                    )}
+                  >
+                    {weekDates[d - 1]}
+                  </span>
+                )}
+                <ScheduleDayHandle
+                  week={selectedWeek}
+                  day={d}
+                  editor={editor}
+                  editorLabels={labels.editor}
+                />
+                <ScheduleDayAdjustedIndicator
+                  week={selectedWeek}
+                  day={d}
+                  editor={editor}
+                  editorLabels={labels.editor}
+                />
+              </div>
+            )
+          })}
 
           {periods.map((p) => {
             const row = sectionToRow.get(p.section)
             if (!row) return null
+            const hasBottomBorder = row < totalRows && row + 1 !== lunchRow && row + 1 !== dinnerRow
             return (
               <div
                 key={p.section}
-                className="flex flex-col items-center justify-center gap-0.5 border-r border-b border-border py-1 text-[9px] leading-tight text-muted-foreground"
+                className={cn(
+                  "flex flex-col items-center justify-center gap-0.5 border-r border-border/50 py-1 text-[9px] leading-tight text-muted-foreground",
+                  hasBottomBorder && "border-b border-b-border/35"
+                )}
                 style={{ gridRow: row, gridColumn: 1 }}
               >
                 <span className="text-xs font-semibold text-foreground">{p.section}</span>
-                {periodStartTime(p) && <span>{periodStartTime(p)}</span>}
-                {periodEndTime(p) && <span>{periodEndTime(p)}</span>}
+                {periodStartTime(p) && <span className="tabular-nums">{periodStartTime(p)}</span>}
+                {periodEndTime(p) && <span className="tabular-nums">{periodEndTime(p)}</span>}
               </div>
             )
           })}
 
           {lunchRow !== null && (
             <div
-              className="flex items-center justify-center border-b border-border bg-muted/40 text-[9px] font-medium text-muted-foreground"
+              className="my-0.5 flex items-center justify-center rounded-md bg-foreground/[0.03] text-[9px] font-medium text-muted-foreground/80"
               style={{ gridRow: lunchRow, gridColumn: "1 / -1" }}
             >
               {labels.lunchBreak}
@@ -306,7 +317,7 @@ export function ScheduleTablet({
 
           {dinnerRow !== null && (
             <div
-              className="flex items-center justify-center border-b border-border bg-muted/40 text-[9px] font-medium text-muted-foreground"
+              className="my-0.5 flex items-center justify-center rounded-md bg-foreground/[0.03] text-[9px] font-medium text-muted-foreground/80"
               style={{ gridRow: dinnerRow, gridColumn: "1 / -1" }}
             >
               {labels.dinnerBreak}
@@ -326,6 +337,8 @@ export function ScheduleTablet({
               }
               const interactive = Boolean(handleEmptyCellPress && !editor.editing)
               const isArmed = interactive && isSameScheduleEmptyCell(armedCell, cell)
+              const hasBottomBorder =
+                row < totalRows && row + 1 !== lunchRow && row + 1 !== dinnerRow
               return (
                 <div
                   key={`cell-${d}-${p.section}`}
@@ -334,9 +347,10 @@ export function ScheduleTablet({
                   data-schedule-empty-cell={interactive ? "" : undefined}
                   onClick={interactive ? () => handleEmptyCellPress?.(cell) : undefined}
                   className={cn(
-                    "relative border-b border-border",
-                    d < 7 && "border-r",
-                    isCurrentWeek && d === currentWeekday && "bg-primary/5",
+                    "relative",
+                    hasBottomBorder && "border-b border-b-border/40",
+                    d < 7 && "border-r border-r-border/25",
+                    isCurrentWeek && d === currentWeekday && "bg-primary/[0.04]",
                     interactive && !isArmed && "cursor-pointer hover:bg-accent/30"
                   )}
                   style={{ gridRow: row, gridColumn: d + 1 }}
@@ -344,7 +358,7 @@ export function ScheduleTablet({
                   {isArmed && handleEmptyCellPress && (
                     <ScheduleArmedEmptyCellOverlay
                       label={labels.addToCell}
-                      roundedClass="rounded-md"
+                      roundedClass="rounded-lg"
                       onConfirm={() => handleEmptyCellPress(cell)}
                     />
                   )}
