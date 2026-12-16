@@ -11,33 +11,14 @@ import {
   type AuthStatus,
   type CasServiceTicket,
   type CasSlice,
-  type CatalogPage,
-  type CatalogQueryOptions,
   type ClassPeriod,
   type ClassroomInfo,
   type ClassroomQueryOptions,
   type CodeItem,
-  type Competition,
-  type ComprehensiveIndicatorDetail,
-  type ComprehensiveQueryOptions,
-  type ComprehensiveRadarItem,
-  type ComprehensiveReportPage,
-  type ComprehensiveReportYears,
-  type ComprehensiveResult,
-  type ComprehensiveSlice,
-  type ComprehensiveTerm,
-  type ComprehensiveYearScore,
   type Course,
   type Credential,
-  type CreditBatch,
-  type CreditDeclaration,
-  type CreditQueryOptions,
-  type CreditRecord,
-  type CreditsSlice,
-  type CreditSummary,
   type CurrentWeek,
   type CurrentWeekQueryOptions,
-  type EnrollableActivity,
   type EvaluationAnswer,
   type EvaluationDetail,
   type EvaluationDetailQuery,
@@ -59,10 +40,6 @@ import {
   type GradeRankingQueryOptions,
   type GradesSlice,
   type GradeStatistics,
-  type LaborRecord,
-  type LaborSlice,
-  type LaborSummary,
-  type LibraryActivity,
   type LoginStep1Input,
   type LoginStep1Result,
   type MajorInfo,
@@ -108,7 +85,6 @@ import type {
   Grade as JWXTGrade,
   StudentInfo as JWXTStudentInfo,
 } from "./protocol/jwxt"
-import type { CreditRecord as ScxtCreditRecord } from "./protocol/scxt"
 import { createYSUProviderRuntime } from "./runtime"
 import { YSU_SCHEDULE_RULES } from "./ysu-config"
 
@@ -228,21 +204,6 @@ function mapEvaluationAnswer(answer: EvaluationAnswer) {
     questionType: answer.questionType ?? "",
     optionIds: answer.optionIds ?? [],
     text: answer.text ?? "",
-  }
-}
-
-function mapCreditRecord(row: ScxtCreditRecord): CreditRecord {
-  return {
-    itemName: row.itemName,
-    year: row.year || undefined,
-    categoryMajor: row.categoryMajor || undefined,
-    categoryMinor: row.categoryMinor || undefined,
-    awardLevel: row.awardLevel || undefined,
-    referenceScore: row.referenceScore ?? undefined,
-    actualScore: row.actualScore ?? undefined,
-    grade: row.grade || undefined,
-    batch: row.batch || undefined,
-    status: row.status || undefined,
   }
 }
 
@@ -828,234 +789,6 @@ export function createYsuSchoolProvider(source: YSUContextSource): YsuSchoolProv
     },
   }
 
-  const laborSlice: LaborSlice = {
-    async getLaborRecords(): Promise<LaborRecord[]> {
-      const rows = await runtime.ldxtFetcher.queryLaborRecords()
-      return rows.map((row) => ({
-        term: row.term,
-        name: row.name,
-        enrollType: row.enrollType || undefined,
-        category: row.category || undefined,
-        department: row.department || undefined,
-        timeStart: row.timeStart || undefined,
-        timeEnd: row.timeEnd || undefined,
-        teacher: row.teacher || undefined,
-        hours: row.hours ?? undefined,
-        status: row.status || undefined,
-      }))
-    },
-    async getLaborSummary(): Promise<LaborSummary> {
-      const row = await runtime.ldxtFetcher.queryLaborSummary()
-      return {
-        studentId: row.studentId || undefined,
-        name: row.name || undefined,
-        department: row.department || undefined,
-        major: row.major || undefined,
-        className: row.className || undefined,
-        grade: row.grade || undefined,
-        schooling: row.schooling || undefined,
-        totalHours: row.totalHours ?? undefined,
-        totalCredits: row.totalCredits ?? undefined,
-      }
-    },
-    async getLaborActivities(): Promise<EnrollableActivity[]> {
-      const rows = await runtime.ldxtFetcher.queryEnrollableActivities()
-      return rows.map((row) => ({
-        name: row.name,
-        category: row.category || undefined,
-        timeStart: row.timeStart || undefined,
-        timeEnd: row.timeEnd || undefined,
-        location: row.location || undefined,
-        hours: row.hours ?? undefined,
-        description: row.description || undefined,
-        department: row.department || undefined,
-        enrollStart: row.enrollStart || undefined,
-        enrollEnd: row.enrollEnd || undefined,
-        isEnrolled: row.isEnrolled,
-        operation: row.operation || undefined,
-      }))
-    },
-  }
-
-  const creditsSlice: CreditsSlice = {
-    async getCreditBatches(): Promise<CreditBatch[]> {
-      const rows = await runtime.scxtFetcher.queryCreditBatches()
-      return rows.map((row) => ({ batchId: row.batchId, name: row.name }))
-    },
-    async getCreditDeclarations(options?: CreditQueryOptions): Promise<CreditDeclaration[]> {
-      const rows = await runtime.scxtFetcher.queryCreditDeclarations({
-        batchId: options?.batchId,
-        itemName: options?.itemName,
-      })
-      return rows.map((row) => ({
-        itemName: row.itemName,
-        categoryMajor: row.categoryMajor || undefined,
-        categoryMinor: row.categoryMinor || undefined,
-        awardLevel: row.awardLevel || undefined,
-        score: row.score ?? undefined,
-        batch: row.batch || undefined,
-        status: row.status || undefined,
-        operation: row.operation || undefined,
-      }))
-    },
-    async getCreditRecords(options?: CreditQueryOptions): Promise<CreditRecord[]> {
-      const rows = await runtime.scxtFetcher.queryCreditRecords({
-        batchId: options?.batchId,
-        itemName: options?.itemName,
-      })
-      return rows.map(mapCreditRecord)
-    },
-    async getAllCreditRecords(): Promise<CreditRecord[]> {
-      const rows = await runtime.scxtFetcher.queryAllCreditRecords()
-      return rows.map(mapCreditRecord)
-    },
-    async getCreditSummary(): Promise<CreditSummary> {
-      const row = await runtime.scxtFetcher.queryCreditSummary()
-      return {
-        studentId: row.studentId || undefined,
-        name: row.name || undefined,
-        department: row.department || undefined,
-        major: row.major || undefined,
-        className: row.className || undefined,
-        gradeYear: row.gradeYear || undefined,
-        grade: row.grade || undefined,
-        totalCredits: row.totalCredits ?? undefined,
-      }
-    },
-    async getCreditCompetitions(options?: CatalogQueryOptions): Promise<CatalogPage<Competition>> {
-      const page = await runtime.scxtFetcher.queryCompetitions({
-        itemName: options?.keyword,
-        pageIndex: options?.pageIndex,
-      })
-      return {
-        items: page.items.map((row) => ({
-          code: row.code,
-          name: row.name,
-          categoryMajor: row.categoryMajor || undefined,
-          categoryMinor: row.categoryMinor || undefined,
-          isEnabled: row.isEnabled,
-          status: row.status || undefined,
-        })),
-        pageIndex: page.pageIndex,
-        totalPages: page.totalPages,
-        totalRecords: page.totalRecords,
-      }
-    },
-    async getCreditLibraryActivities(
-      options?: CatalogQueryOptions
-    ): Promise<CatalogPage<LibraryActivity>> {
-      const page = await runtime.scxtFetcher.queryLibraryActivities({
-        name: options?.keyword,
-        pageIndex: options?.pageIndex,
-      })
-      return {
-        items: page.items.map((row) => ({
-          name: row.name,
-          organizer: row.organizer || undefined,
-          category: row.category || undefined,
-          detail: row.detail || undefined,
-        })),
-        pageIndex: page.pageIndex,
-        totalPages: page.totalPages,
-        totalRecords: page.totalRecords,
-      }
-    },
-  }
-
-  const comprehensiveSlice: ComprehensiveSlice = {
-    async getComprehensiveTerms(): Promise<ComprehensiveTerm[]> {
-      const rows = await runtime.xgxtFetcher.queryEvaluationTerms()
-      return rows.map((row) => ({
-        year: row.year,
-        term: row.term,
-        yearDisplay: row.yearDisplay,
-        termDisplay: row.termDisplay,
-      }))
-    },
-    async getComprehensiveResult(
-      options?: ComprehensiveQueryOptions
-    ): Promise<ComprehensiveResult> {
-      const row = await runtime.xgxtFetcher.queryEvaluationResult(options?.year, options?.term)
-      return {
-        totalScore: row.totalScore,
-        classRank: row.classRank,
-        classSize: row.classSize,
-        gradeRank: row.gradeRank,
-        gradeSize: row.gradeSize,
-        year: row.year,
-        term: row.term,
-        yearDisplay: row.yearDisplay || undefined,
-        termDisplay: row.termDisplay || undefined,
-        indicators: row.indicators.map((ind) => ({
-          name: ind.name,
-          score: ind.score,
-          rank: ind.rank,
-          maxScore: ind.maxScore || undefined,
-        })),
-      }
-    },
-    async getComprehensiveIndicators(
-      options?: ComprehensiveQueryOptions
-    ): Promise<ComprehensiveIndicatorDetail[]> {
-      const rows = await runtime.xgxtFetcher.queryEvaluationIndicators(options?.year, options?.term)
-      return rows.map((row) => ({
-        name: row.name,
-        score: row.score,
-        maxScore: row.maxScore || undefined,
-        rangeText: row.rangeText || undefined,
-        proportion: row.proportion || undefined,
-        categoryDisplay: row.categoryDisplay || undefined,
-        description: row.description || undefined,
-      }))
-    },
-    async getComprehensiveRadar(
-      options?: ComprehensiveQueryOptions
-    ): Promise<ComprehensiveRadarItem[]> {
-      const rows = await runtime.xgxtFetcher.queryEvaluationRadar(options?.year, options?.term)
-      return rows.map((row) => ({
-        name: row.name,
-        personal: row.personal,
-        average: row.average,
-        maxScore: row.maxScore,
-      }))
-    },
-    async getComprehensiveYearScores(): Promise<ComprehensiveYearScore[]> {
-      const rows = await runtime.xgxtFetcher.queryYearScoreStatics()
-      return rows.map((row) => ({
-        year: row.year,
-        term: row.term,
-        yearDisplay: row.yearDisplay || undefined,
-        termDisplay: row.termDisplay || undefined,
-        score: row.score,
-      }))
-    },
-    async getComprehensiveReportYears(): Promise<ComprehensiveReportYears> {
-      const data = await runtime.xgxtFetcher.queryAcademicReportYears()
-      return {
-        years: data.years.map((y) => ({
-          year: y.year,
-          yearDisplay: y.yearDisplay,
-        })),
-        defaultYear: data.defaultYear,
-      }
-    },
-    async getComprehensiveReport(options?: { year?: string }): Promise<ComprehensiveReportPage> {
-      const page = await runtime.xgxtFetcher.queryAcademicReport(options?.year)
-      return {
-        entries: page.entries.map((entry) => ({
-          courseName: entry.courseName,
-          score: entry.score,
-          credit: entry.credit || undefined,
-          year: entry.year || undefined,
-          term: entry.term || undefined,
-        })),
-        totalSize: page.totalSize,
-        pageNumber: page.pageNumber,
-        pageSize: page.pageSize,
-      }
-    },
-  }
-
   const casSlice: CasSlice = {
     async acquireServiceTicket(serviceUrl: string): Promise<CasServiceTicket> {
       const snapshot = runtime.ctx.session.getSnapshot()
@@ -1140,9 +873,6 @@ export function createYsuSchoolProvider(source: YSUContextSource): YsuSchoolProv
     evaluation: evaluationSlice,
     studentProfile: studentProfileSlice,
     trainingPlan: trainingPlanSlice,
-    labor: laborSlice,
-    credits: creditsSlice,
-    comprehensive: comprehensiveSlice,
     cas: casSlice,
     nativePolling: nativePollingSlice,
   }

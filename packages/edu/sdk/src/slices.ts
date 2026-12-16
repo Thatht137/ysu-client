@@ -7,31 +7,14 @@ import type {
   AuthCaptchaMode,
   AuthLoginUi,
   AuthStatus,
-  CatalogPage,
-  CatalogQueryOptions,
   ClassPeriod,
   ClassroomInfo,
   ClassroomQueryOptions,
   CodeItem,
-  Competition,
-  ComprehensiveIndicatorDetail,
-  ComprehensiveQueryOptions,
-  ComprehensiveRadarItem,
-  ComprehensiveReportPage,
-  ComprehensiveReportYears,
-  ComprehensiveResult,
-  ComprehensiveTerm,
-  ComprehensiveYearScore,
   Course,
   Credential,
-  CreditBatch,
-  CreditDeclaration,
-  CreditQueryOptions,
-  CreditRecord,
-  CreditSummary,
   CurrentWeek,
   CurrentWeekQueryOptions,
-  EnrollableActivity,
   EvaluationDetail,
   EvaluationDetailQuery,
   EvaluationScoreInput,
@@ -49,9 +32,6 @@ import type {
   GradeRanking,
   GradeRankingQueryOptions,
   GradeStatistics,
-  LaborRecord,
-  LaborSummary,
-  LibraryActivity,
   LoginStep1Input,
   LoginStep1Result,
   MajorInfo,
@@ -174,34 +154,6 @@ export interface TrainingPlanSlice {
   getAcademicWarnings?(): Promise<AcademicWarning[]>
 }
 
-export interface LaborSlice {
-  getLaborRecords(): Promise<LaborRecord[]>
-  getLaborSummary(): Promise<LaborSummary>
-  getLaborActivities(): Promise<EnrollableActivity[]>
-}
-
-export interface CreditsSlice {
-  getCreditBatches(): Promise<CreditBatch[]>
-  getCreditDeclarations(options?: CreditQueryOptions): Promise<CreditDeclaration[]>
-  getCreditRecords(options?: CreditQueryOptions): Promise<CreditRecord[]>
-  getAllCreditRecords(): Promise<CreditRecord[]>
-  getCreditSummary(): Promise<CreditSummary>
-  getCreditCompetitions(options?: CatalogQueryOptions): Promise<CatalogPage<Competition>>
-  getCreditLibraryActivities(options?: CatalogQueryOptions): Promise<CatalogPage<LibraryActivity>>
-}
-
-export interface ComprehensiveSlice {
-  getComprehensiveTerms(): Promise<ComprehensiveTerm[]>
-  getComprehensiveResult(options?: ComprehensiveQueryOptions): Promise<ComprehensiveResult>
-  getComprehensiveIndicators(
-    options?: ComprehensiveQueryOptions
-  ): Promise<ComprehensiveIndicatorDetail[]>
-  getComprehensiveRadar(options?: ComprehensiveQueryOptions): Promise<ComprehensiveRadarItem[]>
-  getComprehensiveYearScores(): Promise<ComprehensiveYearScore[]>
-  getComprehensiveReportYears(): Promise<ComprehensiveReportYears>
-  getComprehensiveReport(options?: { year?: string }): Promise<ComprehensiveReportPage>
-}
-
 export interface CasServiceTicket {
   readonly ticket: string
   readonly redirectUrl: string
@@ -242,9 +194,6 @@ export interface AcademicSliceMap {
   evaluation: EvaluationSlice
   studentProfile: StudentProfileSlice
   trainingPlan: TrainingPlanSlice
-  labor: LaborSlice
-  credits: CreditsSlice
-  comprehensive: ComprehensiveSlice
   cas: CasSlice
   nativePolling: NativePollingSlice
 }
@@ -261,9 +210,6 @@ export const BUILT_IN_ACADEMIC_SLICES = [
   "evaluation",
   "studentProfile",
   "trainingPlan",
-  "labor",
-  "credits",
-  "comprehensive",
   "cas",
   "nativePolling",
 ] as const satisfies readonly AcademicSliceKey[]

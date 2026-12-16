@@ -571,7 +571,7 @@ describe("@orahako/plugin-overview ownership, single store instantiation & keyed
             region: "content",
             defaultVisible: true,
             order: 30,
-            slice: "labor", // missing on fullProvider!
+            slice: "exams", // missing on fullProvider!
           },
           () => <div>ShouldBeFilteredBySlice</div>
         )

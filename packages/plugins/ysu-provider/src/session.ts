@@ -6,9 +6,6 @@ import type { YSUContext } from "./context"
 import { CASCredential, type CASProtocol } from "./protocol/cas"
 import { MobileSession, type JWMobileProtocol } from "./protocol/jwmobile"
 import { JWXTSession, type JWXTProtocol } from "./protocol/jwxt"
-import type { LdxtProtocol } from "./protocol/ldxt"
-import type { ScxtProtocol } from "./protocol/scxt"
-import type { XgxtProtocol } from "./protocol/xgxt"
 import {
   YSU_PROVIDER_PLUGIN_ID,
   YSU_SECURE_KEY_CAS_TGC,
@@ -20,9 +17,6 @@ export interface YSUSessionProtocols {
   readonly cas: CASProtocol
   readonly jwxt: JWXTProtocol
   readonly mobile: JWMobileProtocol
-  readonly ldxt: LdxtProtocol
-  readonly scxt: ScxtProtocol
-  readonly xgxt: XgxtProtocol
 }
 
 export interface YSUSessionLifecycle {
@@ -55,7 +49,7 @@ export function createSessionLifecycle(
   protocols: YSUSessionProtocols
 ): YSUSessionLifecycle {
   const { withAuthTransition } = ctx.transition
-  const { cas, jwxt, mobile, ldxt, scxt, xgxt } = protocols
+  const { cas, jwxt, mobile } = protocols
 
   async function initializeSession(): Promise<void> {
     resetDerivedSessions()
@@ -130,9 +124,6 @@ export function createSessionLifecycle(
     lastMobileSessionJson = undefined
     cas.resetCAS()
     jwxt.resetJWXT()
-    ldxt.resetLdxt()
-    scxt.resetScxt()
-    xgxt.resetXgxt()
     mobile.resetMobileAuth()
   }
 

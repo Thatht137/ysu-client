@@ -16,7 +16,6 @@ import {
   resolveSchedulePatches,
   type SchedulePatch,
 } from "../packages/edu/kit/src/schedule-patches.ts"
-import { parseTables } from "../packages/plugins/ysu-provider/src/protocol/table.ts"
 import { HttpActivityRecorder } from "../packages/runtime/http/src/activity.ts"
 import { NavigationRuntimeService } from "../packages/runtime/router/src/navigation.ts"
 import { PluginSlotRegistry } from "../packages/runtime/slots/src/registry.ts"
@@ -448,22 +447,6 @@ async function measureDimensionD(): Promise<DimensionResult> {
   }
   const schedMs = (performance.now() - tSched0) / 5
 
-  // D4: ysu-provider parseTables on 150KB HTML with heavy script/style boilerplate
-  const scriptNoise = `<script>${"var x = 'abcdef0123456789';\n".repeat(3500)}</script>`
-  const styleNoise = `<style>${".cls { color: #333; margin: 4px; }\n".repeat(1200)}</style>`
-  const rows = Array.from(
-    { length: 80 },
-    (_, i) =>
-      `<tr><td>${i + 1}</td><td>Course ${i}</td><td><span class="tag">必修</span></td><td>90</td></tr>`
-  ).join("")
-  const html = `<html><head>${styleNoise}${scriptNoise}</head><body><div class="nav">${"<a href='#'>link</a>".repeat(200)}</div><table><tr><th>#</th><th>Name</th><th>Type</th><th>Score</th></tr>${rows}</table></body></html>`
-  parseTables(html) // warm up
-  const tHtml0 = performance.now()
-  for (let i = 0; i < 5; i++) {
-    parseTables(html)
-  }
-  const htmlMs = (performance.now() - tHtml0) / 5
-
   const metrics: MetricResult[] = [
     {
       id: "D1",
@@ -471,7 +454,7 @@ async function measureDimensionD(): Promise<DimensionResult> {
       unit: "次",
       value: setItemCount,
       score: round(scoreLowerBetter(setItemCount, 1, 4, 20)),
-      weight: 0.25,
+      weight: 1 / 3,
     },
     {
       id: "D2",
@@ -479,7 +462,7 @@ async function measureDimensionD(): Promise<DimensionResult> {
       unit: "次",
       value: activityNotifies,
       score: round(scoreLowerBetter(activityNotifies, 12, 40, 180)),
-      weight: 0.25,
+      weight: 1 / 3,
     },
     {
       id: "D3",
@@ -487,15 +470,7 @@ async function measureDimensionD(): Promise<DimensionResult> {
       unit: "ms",
       value: round(schedMs, 2),
       score: round(scoreLowerBetter(schedMs, 4, 15, 60)),
-      weight: 0.25,
-    },
-    {
-      id: "D4",
-      name: "150KB 教务 HTML 表格解析耗时",
-      unit: "ms",
-      value: round(htmlMs, 2),
-      score: round(scoreLowerBetter(htmlMs, 3, 12, 50)),
-      weight: 0.25,
+      weight: 1 / 3,
     },
   ]
 

@@ -1,12 +1,9 @@
 import { academicRuntimePlugins } from "@orahako/academic-runtime"
-import comprehensivePlugin from "@orahako/plugin-comprehensive/lazy"
-import creditsPlugin from "@orahako/plugin-credits/lazy"
 import demoProviderPlugin from "@orahako/plugin-demo-provider"
 import evaluationPlugin from "@orahako/plugin-evaluation"
 import examsPlugin from "@orahako/plugin-exams"
 import freeRoomsPlugin from "@orahako/plugin-free-rooms/lazy"
 import gradesPlugin from "@orahako/plugin-grades"
-import laborPlugin from "@orahako/plugin-labor/lazy"
 import makeupExamsPlugin from "@orahako/plugin-makeup-exams/lazy"
 import notificationsPlugin from "@orahako/plugin-notifications"
 import onboardingPlugin from "@orahako/plugin-onboarding"
@@ -100,9 +97,6 @@ export const defaultPlugins = [
   studentInfoPlugin,
   trainingPlanPlugin,
   evaluationPlugin,
-  laborPlugin,
-  creditsPlugin,
-  comprehensivePlugin,
 ] satisfies readonly CompositionPlugin[]
 
 export interface DefaultPluginOptions {

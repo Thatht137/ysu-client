@@ -50,14 +50,6 @@ describe("labelYsuRequest & classifyYsuRequest", () => {
       "networkActivity.ysu.mobileLesson",
     ],
     ["https://jwxt.ysu.edu.cn/jwmobile/biz/v410/signin/sign", "networkActivity.ysu.signin"],
-    [
-      "https://xgxt.ysu.edu.cn/xsfw/sys/swpubapp/indexmenu/getAppConfig.do",
-      "networkActivity.ysu.studentAffairs",
-    ],
-    ["https://ldxt.ysu.edu.cn/XueFen/Summary", "networkActivity.ysu.credits"],
-    ["http://202.206.247.49/ysu_xf/HuoDongKu/Declare/Index", "networkActivity.ysu.activities"],
-    ["http://202.206.247.49/ysu_pt/JingSai/Declare/Index", "networkActivity.ysu.competitions"],
-    ["https://ldxt.ysu.edu.cn/System/Home/Index", "networkActivity.ysu.campusLogin"],
     ["https://example.com/jwapp/sys/cjcx/modules/cjcx/xscjcx.do", undefined],
     ["https://jwxt.ysu.edu.cn/jwapp/sys/unknown/module.do", undefined],
   ])("labels %s", (url, label) => {
@@ -69,7 +61,6 @@ describe("labelYsuRequest & classifyYsuRequest", () => {
     ["https://cer.ysu.edu.cn/authserver/login", "auth"],
     ["https://jwxt.ysu.edu.cn/jwmobile/auth/index", "mobile"],
     ["https://jwxt.ysu.edu.cn/jwapp/sys/cjcx/modules/cjcx/xscjcx.do", "academic"],
-    ["https://xgxt.ysu.edu.cn/xsfw/sys/zhcptybbapp/index.do", "campus"],
     ["https://example.com/authserver/login", undefined],
   ])("classifies %s into coarse category %s", (url, category) => {
     expect(classifyYsuRequest(url)).toBe(category)

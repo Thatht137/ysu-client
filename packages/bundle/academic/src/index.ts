@@ -37,8 +37,5 @@ export const academicBundle = defineBundle({
     { id: "orahako.student-info" },
     { id: "orahako.training-plan" },
     { id: "orahako.evaluation" },
-    { id: "orahako.labor" },
-    { id: "orahako.credits" },
-    { id: "orahako.comprehensive" },
   ],
 })

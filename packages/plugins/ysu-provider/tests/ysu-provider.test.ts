@@ -320,7 +320,7 @@ describe("YSU SchoolProvider 15-slice functional integration", () => {
     })
   })
 
-  it("executes representative queries across JWXT-backed, mobile, ldxt, scxt, xgxt, nativePolling, and diagnostics slices", async () => {
+  it("executes representative queries across JWXT-backed, mobile, nativePolling, and diagnostics slices", async () => {
     const { ctx, secureStore } = createTestContext({
       initialState: {
         activeSchoolId: "ysu",
@@ -623,109 +623,6 @@ describe("YSU SchoolProvider 15-slice functional integration", () => {
           })
         }
 
-        // LDXT (labor)
-        if (url.startsWith("https://ldxt.ysu.edu.cn")) {
-          await jar.setCookie("ASP.NET_SessionId=LD1; Domain=ldxt.ysu.edu.cn; Path=/", url)
-          if (url.includes("/About/UnifiedAuthenticationLogin") && req.method === "POST") {
-            return jsonResponse(url, { Success: true, Data: { Url: "/System/Home/Index" } })
-          }
-          if (url.includes("/XueFen/SummaryQuery/Index")) {
-            return textResponse(
-              url,
-              `<table><thead><tr><th>学生学号</th><th>学生姓名</th><th>劳动时长</th><th>总学分</th></tr></thead>
-               <tbody><tr><td>20230001</td><td>张三</td><td>32</td><td>2</td></tr></tbody></table>`,
-              200,
-              { "content-type": "text/html" }
-            )
-          }
-          if (url.includes("/XueFen/Summary")) {
-            return textResponse(
-              url,
-              `<table><thead><tr><th>学期</th><th>活动名称</th><th>劳动时长</th><th>状态</th></tr></thead>
-               <tbody><tr><td>2024-2025-1</td><td>校园清扫</td><td>4</td><td>已认定</td></tr></tbody></table>`,
-              200,
-              { "content-type": "text/html" }
-            )
-          }
-          if (url.includes("/XueFen/Enroll/Index")) {
-            return textResponse(
-              url,
-              `<table><thead><tr><th>活动名称</th><th>活动地点</th><th>劳动时长</th><th>是否报名</th><th>操作</th></tr></thead>
-               <tbody><tr><td>图书馆整理</td><td>东区图书馆</td><td>2</td><td>否</td><td>报名</td></tr></tbody></table>`,
-              200,
-              { "content-type": "text/html" }
-            )
-          }
-          return textResponse(url, "<html><body>Home</body></html>", 200, {
-            "content-type": "text/html",
-          })
-        }
-
-        // SCXT (innovation credits)
-        if (url.startsWith("http://202.206.247.49")) {
-          await jar.setCookie("ASP.NET_SessionId=SC1; Domain=202.206.247.49; Path=/", url)
-          if (url.includes("/System/Platform/AccessSubsystem/")) {
-            return textResponse(url, "", 302, {
-              location: "http://202.206.247.49/ysu_xf/authserver/access?ticket=T1",
-            })
-          }
-          if (url.includes("/authserver/access")) {
-            return textResponse(url, "", 302, {
-              location: "http://202.206.247.49/ysu_xf/System/Home/Index",
-            })
-          }
-          if (url.includes("/XueFen/Declare/Index")) {
-            return textResponse(
-              url,
-              `<select name="BatchID"><option value="">请选择</option><option value="B2024">2024批次</option></select>
-               <table><thead><tr><th>项目名称</th><th>所得学分</th><th>审核状态</th></tr></thead>
-               <tbody><tr><td>数学建模</td><td>2</td><td>通过</td></tr></tbody></table>`,
-              200,
-              { "content-type": "text/html" }
-            )
-          }
-          if (url.includes("/XueFen/SummaryQuery/Index")) {
-            return textResponse(
-              url,
-              `<table><thead><tr><th>账号</th><th>用户名</th><th>总学分</th></tr></thead>
-               <tbody><tr><td>20230001</td><td>张三</td><td>4.5</td></tr></tbody></table>`,
-              200,
-              { "content-type": "text/html" }
-            )
-          }
-          return textResponse(url, "<html><body>SCXT</body></html>", 200, {
-            "content-type": "text/html",
-          })
-        }
-
-        // XGXT (comprehensive evaluation)
-        if (url.startsWith("https://xgxt.ysu.edu.cn")) {
-          await jar.setCookie("MOD_AMP_AUTH=XG1; Domain=xgxt.ysu.edu.cn; Path=/", url)
-          if (url.includes("getCpxnxq.do")) {
-            return jsonResponse(url, {
-              code: "0",
-              data: {
-                XNXX: [
-                  {
-                    CPXN: "2023-2024",
-                    CPXQ: "1",
-                    CPXN_DISPLAY: "2023-2024学年",
-                    CPXQ_DISPLAY: "第一学期",
-                    WID: "W1",
-                  },
-                ],
-              },
-            })
-          }
-          if (url.includes("getYearCjStatic.do")) {
-            return jsonResponse(url, {
-              code: "0",
-              data: [{ XNZ: "2023-2024", XQZ: "1", FS: "88.6" }],
-            })
-          }
-          return jsonResponse(url, { code: "0", data: {}, datas: {} })
-        }
-
         return emptyResponse(url)
       },
     })
@@ -798,26 +695,6 @@ describe("YSU SchoolProvider 15-slice functional integration", () => {
     expect(completion).toMatchObject({ planName: "计科培养方案", passed: false })
     const warnings = await provider.slices.trainingPlan!.getAcademicWarnings!()
     expect(warnings[0]).toMatchObject({ warningType: "学分预警", warningLevel: "黄色预警" })
-
-    // Labor (LDXT)
-    const laborRecords = await provider.slices.labor!.getLaborRecords()
-    expect(laborRecords[0]).toMatchObject({ name: "校园清扫", hours: 4 })
-    const laborSummary = await provider.slices.labor!.getLaborSummary()
-    expect(laborSummary).toMatchObject({ studentId: "20230001", totalHours: 32, totalCredits: 2 })
-    const laborActivities = await provider.slices.labor!.getLaborActivities()
-    expect(laborActivities[0]).toMatchObject({ name: "图书馆整理", isEnrolled: false })
-
-    // Credits (SCXT)
-    const creditBatches = await provider.slices.credits!.getCreditBatches()
-    expect(creditBatches).toEqual([{ batchId: "B2024", name: "2024批次" }])
-    const creditSummary = await provider.slices.credits!.getCreditSummary()
-    expect(creditSummary).toMatchObject({ studentId: "20230001", totalCredits: 4.5 })
-
-    // Comprehensive (XGXT)
-    const compTerms = await provider.slices.comprehensive!.getComprehensiveTerms()
-    expect(compTerms[0]).toMatchObject({ year: "2023-2024", term: "1" })
-    const yearScores = await provider.slices.comprehensive!.getComprehensiveYearScores()
-    expect(yearScores[0]).toMatchObject({ year: "2023-2024", score: "88.6" })
 
     // NativePolling
     expect(provider.slices.nativePolling!.handlerId).toBe("ysu")

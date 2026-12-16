@@ -606,15 +606,7 @@ describe("QueryRuntimeService & queryRuntimePlugin", () => {
     const { storage } = createTrackedStorage()
     const ysu = makeProvider("ysu", {
       grades: { getGrades: async () => [SAMPLE_GRADE] },
-      labor: {
-        getLaborRecords: async () => [],
-        getLaborSummary: async () => ({
-          studentId: "2024001",
-          totalHours: 0,
-          totalCredits: 0,
-        }),
-        getLaborActivities: async () => [],
-      },
+      exams: { getExams: async () => [] },
     })
 
     const rig = createQueryTestRig({
@@ -673,12 +665,12 @@ describe("QueryRuntimeService & queryRuntimePlugin", () => {
       staleCount: 0,
     })
 
-    // 3. Non-persisted query ("labor") without fallback transitions to status: "error"
-    const laborGate = Promise.withResolvers<never>()
+    // 3. Non-persisted query without fallback transitions to status: "error"
+    const examsGate = Promise.withResolvers<never>()
     const ecardSource = rig.query.source({
-      feature: "labor",
-      slice: "labor",
-      fetcher: () => laborGate.promise,
+      feature: "exams",
+      slice: "exams",
+      fetcher: () => examsGate.promise,
     })
     const unsubEcard = ecardSource.subscribe(() => {})
     expect(rig.query.activity.getSnapshot()).toEqual({
@@ -686,7 +678,7 @@ describe("QueryRuntimeService & queryRuntimePlugin", () => {
       refreshingCount: 0,
       staleCount: 0,
     })
-    laborGate.reject(
+    examsGate.reject(
       new ProviderError(ProviderErrorCode.NETWORK_ERROR, "Gateway timeout", undefined, 504)
     )
     await vi.waitFor(() => expect(ecardSource.getSnapshot().status).toBe("error"))

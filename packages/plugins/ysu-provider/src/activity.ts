@@ -1,12 +1,9 @@
 import type { PluginTranslations } from "@orahako/sdk"
 
-const SCXT_HOST = "202.206.247.49"
-
 function isYsuHost(host: string, extraHosts?: ReadonlySet<string>): boolean {
   return (
     host === "ysu.edu.cn" ||
     host.endsWith(".ysu.edu.cn") ||
-    host === SCXT_HOST ||
     (extraHosts !== undefined && extraHosts.has(host))
   )
 }
@@ -77,17 +74,6 @@ export function labelYsuRequest(url: string, extraHosts?: ReadonlySet<string>): 
   if (path.startsWith("/jwglxt/")) return "networkActivity.ysu.jwxtLogin"
   if (path.startsWith("/jwapp/code/")) return "networkActivity.ysu.codes"
   if (path.startsWith("/jwapp/sys/")) return labelJwapp(path)
-  if (path.startsWith("/xsfw/")) return "networkActivity.ysu.studentAffairs"
-  if (path.includes("/xuefen/")) return "networkActivity.ysu.credits"
-  if (path.includes("/huodongku/")) return "networkActivity.ysu.activities"
-  if (path.includes("/jingsai/")) return "networkActivity.ysu.competitions"
-  if (
-    path.includes("/system/") ||
-    path.includes("/unifiedauth/") ||
-    path.includes("/about/unifiedauthenticationlogin")
-  ) {
-    return "networkActivity.ysu.campusLogin"
-  }
   return undefined
 }
 
@@ -117,16 +103,6 @@ export function classifyYsuRequest(
   if (path.startsWith("/jwmobile")) return "mobile"
   if (path.startsWith("/jwapp") || path.startsWith("/jwglxt") || path.startsWith("/jwxt")) {
     return "academic"
-  }
-  if (
-    path.startsWith("/xsfw") ||
-    path.startsWith("/xuefen") ||
-    path.startsWith("/system") ||
-    path.startsWith("/huodongku") ||
-    path.startsWith("/jingcai") ||
-    path.startsWith("/jingsai")
-  ) {
-    return "campus"
   }
   return undefined
 }
@@ -169,11 +145,6 @@ export const ysuPluginTranslations: PluginTranslations = {
         mobileLogin: "移动端登录",
         mobileLesson: "当前课程",
         signin: "课堂签到",
-        studentAffairs: "学工服务",
-        credits: "学分申报",
-        activities: "活动库",
-        competitions: "竞赛申报",
-        campusLogin: "校园服务登录",
       },
     },
   },
@@ -214,11 +185,6 @@ export const ysuPluginTranslations: PluginTranslations = {
         mobileLogin: "Mobile login",
         mobileLesson: "Current lesson",
         signin: "Class check-in",
-        studentAffairs: "Student affairs",
-        credits: "Credit applications",
-        activities: "Activities",
-        competitions: "Competitions",
-        campusLogin: "Campus services sign-in",
       },
     },
   },

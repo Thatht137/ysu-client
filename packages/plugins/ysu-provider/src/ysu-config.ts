@@ -26,16 +26,6 @@ export interface YSUConfig {
     /** Workaround: some backends return 404 for pjapp; retry with this route. */
     readonly pjappGoodRoute?: string
   }
-  readonly ldxt?: {
-    readonly baseUrl: string
-  }
-  readonly scxt?: {
-    readonly baseUrl: string
-    readonly ptBaseUrl: string
-  }
-  readonly xgxt?: {
-    readonly baseUrl: string
-  }
   readonly features: {
     readonly hasMobile: boolean
     readonly hasLabSchedule: boolean
