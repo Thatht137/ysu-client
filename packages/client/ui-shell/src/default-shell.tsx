@@ -690,14 +690,7 @@ export const DefaultShell: SlotComponent<DefaultShellProps> = (props) => {
     }
     headerRef.current?.removeAttribute("data-scrolled")
     if (headerScrimRef.current) {
-      const isDesktop =
-        typeof window !== "undefined" &&
-        typeof window.matchMedia === "function" &&
-        window.matchMedia("(min-width: 768px)").matches
-      headerScrimRef.current.style.setProperty(
-        "--scrim-opacity",
-        isDesktop || useLargeMobileTitle ? "0" : "1"
-      )
+      headerScrimRef.current.style.setProperty("--scrim-opacity", useLargeMobileTitle ? "0" : "1")
     }
   }, [chrome.routeKey, useLargeMobileTitle])
 
@@ -727,8 +720,6 @@ export const DefaultShell: SlotComponent<DefaultShellProps> = (props) => {
 
     const syncScroll = () => {
       const y = window.scrollY
-      const isDesktop =
-        typeof window.matchMedia === "function" && window.matchMedia("(min-width: 768px)").matches
       const nextScrolled = useLargeMobileTitle && y > 24
       if (nextScrolled !== lastScrolled) {
         lastScrolled = nextScrolled
@@ -740,8 +731,7 @@ export const DefaultShell: SlotComponent<DefaultShellProps> = (props) => {
       }
 
       if (headerScrimRef.current) {
-        const fadeOnScroll = isDesktop || useLargeMobileTitle
-        const nextOpacity = fadeOnScroll ? String(Math.min(1, Math.max(0, y / 24))) : "1"
+        const nextOpacity = useLargeMobileTitle ? String(Math.min(1, Math.max(0, y / 24))) : "1"
         if (nextOpacity !== lastScrimOpacity) {
           lastScrimOpacity = nextOpacity
           headerScrimRef.current.style.setProperty("--scrim-opacity", nextOpacity)
@@ -763,17 +753,13 @@ export const DefaultShell: SlotComponent<DefaultShellProps> = (props) => {
       }
       lastEdge = edge
     }
-    const handleResize = () => {
-      refreshMaxScroll()
-      syncScroll()
-    }
     syncScroll()
     window.addEventListener("scroll", syncScroll, { passive: true })
-    window.addEventListener("resize", handleResize, { passive: true })
+    window.addEventListener("resize", refreshMaxScroll, { passive: true })
     return () => {
       resizeObserver?.disconnect()
       window.removeEventListener("scroll", syncScroll)
-      window.removeEventListener("resize", handleResize)
+      window.removeEventListener("resize", refreshMaxScroll)
     }
   }, [chrome.routeKey, useLargeMobileTitle])
 
@@ -1011,7 +997,8 @@ export const DefaultShell: SlotComponent<DefaultShellProps> = (props) => {
                 ? "h-[calc(3.75rem+var(--safe-area-inset-top,env(safe-area-inset-top,0px)))] max-md:data-[scrolled=true]:h-[calc(3rem+var(--safe-area-inset-top,env(safe-area-inset-top,0px)))]"
                 : "h-[calc(3rem+var(--safe-area-inset-top,env(safe-area-inset-top,0px)))]",
               "pt-[var(--safe-area-inset-top,env(safe-area-inset-top,0px))]",
-              "md:sticky md:inset-auto md:top-0 md:z-30 md:h-auto md:bg-transparent",
+              "md:sticky md:inset-auto md:top-0 md:z-30 md:h-auto md:backdrop-blur-xl md:backdrop-saturate-150",
+              hasBackground ? "md:bg-background/60" : "md:bg-background/80",
               "md:px-6 md:pt-4 md:pb-4"
             )}
           >
@@ -1021,8 +1008,8 @@ export const DefaultShell: SlotComponent<DefaultShellProps> = (props) => {
               dataSlot="header"
               hasBackground={hasBackground}
               className={cn(
-                "inset-x-0 top-0",
-                useLargeMobileTitle ? "-bottom-3" : "-bottom-2 md:-bottom-3"
+                "inset-x-0 top-0 md:hidden",
+                useLargeMobileTitle ? "-bottom-3" : "-bottom-2"
               )}
             />
             <div className="relative flex min-w-0 flex-1 items-center gap-2 md:gap-3">
