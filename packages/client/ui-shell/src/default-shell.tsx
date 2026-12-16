@@ -967,14 +967,14 @@ export const DefaultShell: SlotComponent<DefaultShellProps> = (props) => {
         ref={mainRef}
         data-shell-main=""
         className={cn(
-          "flex min-w-0 flex-1 flex-col overflow-clip md:pt-[var(--safe-area-inset-top,env(safe-area-inset-top))] md:pb-[var(--shell-bottom-inset,var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))]",
+          "flex min-w-0 flex-1 flex-col overflow-clip md:h-dvh md:pt-[var(--safe-area-inset-top,env(safe-area-inset-top))] md:pb-[var(--shell-bottom-inset,var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))]",
           hideChromeShell
-            ? "h-dvh min-h-0 overflow-hidden pt-[var(--safe-area-inset-top,env(safe-area-inset-top,0px))] pb-[var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px))] md:h-auto"
+            ? "h-dvh min-h-0 overflow-hidden pt-[var(--safe-area-inset-top,env(safe-area-inset-top,0px))] pb-[var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px))] md:overflow-hidden"
             : chrome.fullscreen
-              ? "h-dvh min-h-0 overflow-hidden pt-[calc(3rem+var(--safe-area-inset-top,env(safe-area-inset-top,0px)))] pb-[var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px))] md:h-auto"
+              ? "h-dvh min-h-0 overflow-hidden pt-[calc(3rem+var(--safe-area-inset-top,env(safe-area-inset-top,0px)))] pb-[var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px))] md:overflow-hidden"
               : useLargeMobileTitle
-                ? "pt-[calc(3.75rem+var(--safe-area-inset-top,env(safe-area-inset-top,0px)))] pb-[var(--shell-bottom-inset,var(--mobile-bottom-nav-height,calc(4rem+var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))))]"
-                : "pt-[calc(3rem+var(--safe-area-inset-top,env(safe-area-inset-top,0px)))] pb-[var(--shell-bottom-inset,var(--mobile-bottom-nav-height,calc(4rem+var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))))]"
+                ? "pt-[calc(3.75rem+var(--safe-area-inset-top,env(safe-area-inset-top,0px)))] pb-[var(--shell-bottom-inset,var(--mobile-bottom-nav-height,calc(4rem+var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))))] md:overflow-x-clip md:overflow-y-auto"
+                : "pt-[calc(3rem+var(--safe-area-inset-top,env(safe-area-inset-top,0px)))] pb-[var(--shell-bottom-inset,var(--mobile-bottom-nav-height,calc(4rem+var(--safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))))] md:overflow-x-clip md:overflow-y-auto"
         )}
       >
         <div

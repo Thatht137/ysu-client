@@ -367,6 +367,10 @@ export const PluginsPage: SlotComponent<PluginsPageProps> = (props) => {
     if (typeof window !== "undefined" && typeof window.scrollTo === "function") {
       window.scrollTo(0, 0)
     }
+    if (typeof document !== "undefined") {
+      const shellMain = document.querySelector<HTMLElement>("[data-shell-main]")
+      if (shellMain) shellMain.scrollTop = 0
+    }
   }, [activeTab, tabTransition.dir])
 
   const switchTab = (next: PluginManagerTab): void => {

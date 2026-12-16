@@ -312,6 +312,10 @@ export function MarketSection(props: MarketSectionProps) {
     if (typeof window !== "undefined" && typeof window.scrollTo === "function") {
       window.scrollTo({ top: 0, behavior: "smooth" })
     }
+    if (typeof document !== "undefined") {
+      const shellMain = document.querySelector<HTMLElement>("[data-shell-main]")
+      shellMain?.scrollTo?.({ top: 0, behavior: "smooth" })
+    }
   }, [effectiveSearchOpen])
 
   if (activeBundle !== null && activeBundle !== renderedBundle) {

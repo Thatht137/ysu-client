@@ -910,6 +910,9 @@ describe("Non-Academic Community Composition Integration (<OrahakoApp />)", () =
     // The responsive header mounts each slot contribution exactly once across breakpoints.
     expect(dom.container.toHtml().match(/ACTIVITY_DOT/g)).toHaveLength(1)
     expect(dom.container.toHtml().match(/HEADER_ACTION/g)).toHaveLength(1)
+    const shellMain = dom.container.findByAttr("data-shell-main")
+    expect(shellMain?.getAttribute("class")).toContain("md:h-dvh")
+    expect(shellMain?.getAttribute("class")).toContain("md:overflow-y-auto")
     const shellHeader = dom.container.findByAttr("data-shell-header")
     expect(shellHeader).toBeDefined()
     expect(shellHeader?.getAttribute("data-mobile-header")).toBe("large")
