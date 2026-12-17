@@ -3,10 +3,10 @@ import { Drawer as DrawerPrimitive } from "vaul"
 
 import { BackLayer, useBackOpenState } from "./back-layer"
 import { useHaptics } from "./haptics"
+import { type ModalLayerResult, OverlayLayerProvider, useOverlayModalLayer } from "./overlay-stack"
 import { cn } from "./utils"
 
-const DrawerDepthContext = React.createContext(0)
-const DrawerZIndexContext = React.createContext<number | undefined>(undefined)
+const DrawerLayerContext = React.createContext<ModalLayerResult | null>(null)
 
 function isEventInsideLightbox(event: Event): boolean {
   const target = event.target
@@ -36,9 +36,12 @@ function Drawer({
   haptics?: boolean
   zIndex?: number
 }) {
-  const depth = React.useContext(DrawerDepthContext)
   const { open, onOpenChange } = useBackOpenState(props)
   useDrawerOpenHaptic(open, haptics)
+  const layer = useOverlayModalLayer({
+    open,
+    explicitZIndex: zIndex,
+  })
   const handleOpenChange = React.useCallback(
     (nextOpen: boolean) => {
       if (!nextOpen && typeof document !== "undefined") {
@@ -50,8 +53,8 @@ function Drawer({
     [onOpenChange]
   )
   return (
-    <DrawerDepthContext.Provider value={depth + 1}>
-      <DrawerZIndexContext.Provider value={zIndex}>
+    <DrawerLayerContext.Provider value={layer}>
+      <OverlayLayerProvider zIndex={layer.layerZIndex}>
         <BackLayer
           enabled={open}
           onBack={() => {
@@ -65,8 +68,8 @@ function Drawer({
             onOpenChange={handleOpenChange}
           />
         </BackLayer>
-      </DrawerZIndexContext.Provider>
-    </DrawerDepthContext.Provider>
+      </OverlayLayerProvider>
+    </DrawerLayerContext.Provider>
   )
 }
 
@@ -101,9 +104,8 @@ function DrawerOverlay({
   style,
   ...props
 }: React.ComponentProps<typeof DrawerPrimitive.Overlay>) {
-  const depth = React.useContext(DrawerDepthContext)
-  const explicitZIndex = React.useContext(DrawerZIndexContext)
-  const zIndex = explicitZIndex ?? (depth > 1 ? 50 + (depth - 1) * 10 : undefined)
+  const layer = React.useContext(DrawerLayerContext)
+  const zIndex = layer?.overlayZIndex
   return (
     <DrawerPrimitive.Overlay
       data-slot="drawer-overlay"
@@ -125,9 +127,8 @@ function DrawerContent({
   onInteractOutside,
   ...props
 }: React.ComponentProps<typeof DrawerPrimitive.Content>) {
-  const depth = React.useContext(DrawerDepthContext)
-  const explicitZIndex = React.useContext(DrawerZIndexContext)
-  const zIndex = explicitZIndex ?? (depth > 1 ? 50 + (depth - 1) * 10 : undefined)
+  const layer = React.useContext(DrawerLayerContext)
+  const zIndex = layer?.contentZIndex
   return (
     <DrawerPortal data-slot="drawer-portal">
       <DrawerOverlay />

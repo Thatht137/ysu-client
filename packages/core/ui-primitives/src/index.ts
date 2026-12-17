@@ -19,6 +19,16 @@ export {
   type SaveImageHandler,
 } from "./image-save"
 export {
+  OVERLAY_Z_BASE,
+  OVERLAY_Z_STEP,
+  OverlayLayerProvider,
+  useFloatingOverlayZIndex,
+  useOverlayModalLayer,
+  useParentOverlayZIndex,
+  type ModalLayerResult,
+  type OverlayLayerProviderProps,
+} from "./overlay-stack"
+export {
   BACK_PRIORITY,
   BackLayerProvider,
   BackLayer,

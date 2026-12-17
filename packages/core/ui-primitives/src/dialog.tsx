@@ -4,6 +4,7 @@ import { XIcon } from "lucide-react"
 
 import { BackLayer, useBackOpenState } from "./back-layer"
 import { Button } from "./button"
+import { type ModalLayerResult, OverlayLayerProvider, useOverlayModalLayer } from "./overlay-stack"
 import { cn } from "./utils"
 
 export interface DialogScopeConfig {
@@ -18,6 +19,7 @@ export interface DialogScopeConfig {
 }
 
 const DialogScopeContext = React.createContext<DialogScopeConfig | null>(null)
+const DialogLayerContext = React.createContext<ModalLayerResult | null>(null)
 
 export interface DialogScopeProviderProps extends DialogScopeConfig {
   readonly children: React.ReactNode
@@ -35,20 +37,35 @@ function useDialogScope(): DialogScopeConfig | null {
   return React.useContext(DialogScopeContext)
 }
 
-function Dialog(props: React.ComponentProps<typeof DialogPrimitive.Root>) {
+function Dialog({
+  zIndex,
+  ...props
+}: React.ComponentProps<typeof DialogPrimitive.Root> & {
+  zIndex?: number
+}) {
   const scope = useDialogScope()
+  const isScoped = Boolean(scope?.scopedModal)
   const { open, onOpenChange } = useBackOpenState(props)
-  const modal = props.modal ?? (scope?.scopedModal ? false : undefined)
+  const modal = props.modal ?? (isScoped ? false : undefined)
+  const layer = useOverlayModalLayer({
+    open,
+    explicitZIndex: zIndex,
+    disabled: isScoped,
+  })
   return (
-    <BackLayer enabled={open} onBack={() => onOpenChange(false)}>
-      <DialogPrimitive.Root
-        data-slot="dialog"
-        {...props}
-        {...(modal !== undefined ? { modal } : {})}
-        open={open}
-        onOpenChange={onOpenChange}
-      />
-    </BackLayer>
+    <DialogLayerContext.Provider value={layer}>
+      <OverlayLayerProvider zIndex={layer.layerZIndex}>
+        <BackLayer enabled={open} onBack={() => onOpenChange(false)}>
+          <DialogPrimitive.Root
+            data-slot="dialog"
+            {...props}
+            {...(modal !== undefined ? { modal } : {})}
+            open={open}
+            onOpenChange={onOpenChange}
+          />
+        </BackLayer>
+      </OverlayLayerProvider>
+    </DialogLayerContext.Provider>
   )
 }
 
@@ -77,11 +94,15 @@ function DialogClose({ ...props }: React.ComponentProps<typeof DialogPrimitive.C
 
 function DialogOverlay({
   className,
+  style,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Overlay>) {
+  const layer = React.useContext(DialogLayerContext)
+  const zIndex = layer?.overlayZIndex
   return (
     <DialogPrimitive.Overlay
       data-slot="dialog-overlay"
+      style={zIndex !== undefined ? { zIndex, ...style } : style}
       className={cn(
         "fixed inset-0 isolate z-50 bg-black/10 duration-200 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
         className
@@ -93,6 +114,7 @@ function DialogOverlay({
 
 function DialogContent({
   className,
+  style,
   children,
   showCloseButton = true,
   closeLabel,
@@ -104,7 +126,9 @@ function DialogContent({
   closeLabel?: string
 }) {
   const scope = useDialogScope()
+  const layer = React.useContext(DialogLayerContext)
   const isScoped = Boolean(scope?.scopedModal)
+  const contentZIndex = isScoped ? undefined : layer?.contentZIndex
   const [flashing, setFlashing] = React.useState(false)
 
   const triggerBlockedFlash = React.useCallback((event: React.PointerEvent<HTMLDivElement>) => {
@@ -132,6 +156,7 @@ function DialogContent({
         data-slot="dialog-content"
         data-scoped-modal={isScoped ? "true" : undefined}
         data-modal-flash={flashing ? "true" : undefined}
+        style={contentZIndex !== undefined ? { zIndex: contentZIndex, ...style } : style}
         onAnimationEnd={() => {
           if (flashing) setFlashing(false)
         }}

@@ -18,6 +18,7 @@ import {
 } from "./drawer"
 import { useHaptics } from "./haptics"
 import { useImageSave } from "./image-save"
+import { OverlayLayerProvider } from "./overlay-stack"
 import {
   clamp,
   clampTransform,
@@ -1196,12 +1197,12 @@ function ImageLightbox({
   )
 
   return (
-    <>
+    <OverlayLayerProvider zIndex={isScopedModal ? undefined : 70}>
       {!isScopedModal && typeof document !== "undefined"
         ? createPortal(overlay, document.body)
         : overlay}
       {canLongPressSave ? (
-        <Drawer open={saveSheetOpen} onOpenChange={setSaveSheetOpen} zIndex={80}>
+        <Drawer open={saveSheetOpen} onOpenChange={setSaveSheetOpen}>
           <DrawerContent data-lightbox-layer="">
             <DrawerHeader>
               <DrawerTitle>{labels.saveTitle}</DrawerTitle>
@@ -1219,7 +1220,7 @@ function ImageLightbox({
           </DrawerContent>
         </Drawer>
       ) : null}
-    </>
+    </OverlayLayerProvider>
   )
 }
 

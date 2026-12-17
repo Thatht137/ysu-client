@@ -23,6 +23,7 @@ import { cn } from "./utils"
 export interface ResponsiveModalProps {
   open?: boolean
   onOpenChange?: (open: boolean) => void
+  zIndex?: number
   children: React.ReactNode
 }
 
@@ -32,16 +33,16 @@ function useResponsiveModalIsMobile(): boolean {
   return React.useContext(ResponsiveModalMobileContext)
 }
 
-export function ResponsiveModal({ open, onOpenChange, children }: ResponsiveModalProps) {
+export function ResponsiveModal({ open, onOpenChange, zIndex, children }: ResponsiveModalProps) {
   const isMobile = useIsMobile()
   return (
     <ResponsiveModalMobileContext.Provider value={isMobile}>
       {isMobile ? (
-        <Drawer open={open} onOpenChange={onOpenChange}>
+        <Drawer open={open} onOpenChange={onOpenChange} zIndex={zIndex}>
           {children}
         </Drawer>
       ) : (
-        <Dialog open={open} onOpenChange={onOpenChange}>
+        <Dialog open={open} onOpenChange={onOpenChange} zIndex={zIndex}>
           {children}
         </Dialog>
       )}
@@ -57,6 +58,7 @@ export interface ResponsiveModalContentProps extends React.HTMLAttributes<HTMLDi
 
 export function ResponsiveModalContent({
   className,
+  style,
   drawerClassName,
   showCloseButton,
   closeLabel,
@@ -77,10 +79,12 @@ export function ResponsiveModalContent({
   }, [isMobile])
 
   if (isMobile) {
+    const mergedStyle = maxHeight != null ? { maxHeight, ...style } : style
     return (
       <DrawerContent
         className={cn("max-h-[92dvh]", drawerClassName)}
-        style={maxHeight != null ? { maxHeight } : undefined}
+        style={mergedStyle}
+        {...props}
       >
         {children}
       </DrawerContent>
@@ -89,6 +93,7 @@ export function ResponsiveModalContent({
   return (
     <DialogContent
       className={cn("flex max-h-[calc(100%-2rem)] flex-col overflow-hidden", className)}
+      style={style}
       showCloseButton={showCloseButton}
       closeLabel={closeLabel}
       {...props}

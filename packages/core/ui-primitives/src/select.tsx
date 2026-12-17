@@ -3,6 +3,7 @@ import { Select as SelectPrimitive } from "radix-ui"
 import { CheckIcon, ChevronDownIcon, ChevronUpIcon } from "lucide-react"
 
 import { BackLayer, useBackOpenState } from "./back-layer"
+import { useFloatingOverlayZIndex } from "./overlay-stack"
 import { cn } from "./utils"
 
 function Select(props: React.ComponentProps<typeof SelectPrimitive.Root>) {
@@ -56,17 +57,20 @@ function SelectTrigger({
 
 function SelectContent({
   className,
+  style,
   children,
   position = "popper",
   align = "center",
   sideOffset = 4,
   ...props
 }: React.ComponentProps<typeof SelectPrimitive.Content>) {
+  const zIndex = useFloatingOverlayZIndex()
   return (
     <SelectPrimitive.Portal>
       <SelectPrimitive.Content
         data-slot="select-content"
         data-align-trigger={position === "item-aligned"}
+        style={zIndex !== undefined ? { zIndex, ...style } : style}
         className={cn(
           "relative z-50 max-h-[min(18rem,var(--radix-select-content-available-height))] max-w-[calc(100vw-1rem)] min-w-36 origin-(--radix-select-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-xl border bg-popover text-popover-foreground shadow-lg duration-100 data-[align-trigger=true]:animate-none data-open:animate-in data-open:duration-150 data-open:ease-out data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
           position === "popper" &&
