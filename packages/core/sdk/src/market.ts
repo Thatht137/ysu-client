@@ -309,6 +309,105 @@ export function selectCompatibleRelease(
   return listCompatibleReleases(plugin, appVersion, platform, nativeCapabilities)[0]
 }
 
+export type PluginIncompatibilityReason =
+  | {
+      readonly kind: "scope"
+      readonly requiredScopes: readonly string[]
+      readonly currentScopeId: string | null
+    }
+  | { readonly kind: "provider-unsupported"; readonly pluginId: string }
+  | {
+      readonly kind: "missing-dependency"
+      readonly pluginId: string
+      readonly requiredRange: string
+    }
+  | { readonly kind: "missing-service"; readonly service: string }
+
+export interface PluginCompatibilityResult {
+  readonly compatible: boolean
+  readonly reason?: PluginIncompatibilityReason
+}
+
+export interface PluginCompatibilityContext {
+  readonly scopeId: string | null
+  readonly supportedPlugins?: readonly string[]
+  /** Registered/installed plugin versions by id (builtin + external). */
+  readonly installedPlugins?: ReadonlyMap<string, string>
+  /** Optional check for whether a required root service is available in the active runtime. */
+  readonly hasService?: (name: string) => boolean
+}
+
+export function evaluatePluginCompatibility(
+  target: {
+    readonly id: string
+    readonly scopes?: readonly string[]
+    readonly requires?: Readonly<Record<string, string>>
+    readonly inject?: readonly string[]
+    readonly providerIndependent?: boolean
+  },
+  ctx: PluginCompatibilityContext
+): PluginCompatibilityResult {
+  const scopes = target.scopes
+  if (scopes && scopes.length > 0 && !scopes.includes("*")) {
+    if (ctx.scopeId === null || !scopes.includes(ctx.scopeId)) {
+      return {
+        compatible: false,
+        reason: {
+          kind: "scope",
+          requiredScopes: scopes,
+          currentScopeId: ctx.scopeId,
+        },
+      }
+    }
+  }
+
+  if (
+    !target.providerIndependent &&
+    ctx.supportedPlugins !== undefined &&
+    !ctx.supportedPlugins.includes(target.id)
+  ) {
+    return {
+      compatible: false,
+      reason: {
+        kind: "provider-unsupported",
+        pluginId: target.id,
+      },
+    }
+  }
+
+  if (target.requires && ctx.installedPlugins) {
+    for (const [depId, range] of Object.entries(target.requires)) {
+      const installedVersion = ctx.installedPlugins.get(depId)
+      if (!installedVersion || !semver.satisfies(installedVersion, range)) {
+        return {
+          compatible: false,
+          reason: {
+            kind: "missing-dependency",
+            pluginId: depId,
+            requiredRange: range,
+          },
+        }
+      }
+    }
+  }
+
+  if (target.inject && ctx.hasService) {
+    for (const service of target.inject) {
+      if (!ctx.hasService(service)) {
+        return {
+          compatible: false,
+          reason: {
+            kind: "missing-service",
+            service,
+          },
+        }
+      }
+    }
+  }
+
+  return { compatible: true }
+}
+
 export interface AvailablePluginUpdate {
   plugin: MarketplacePlugin
   release: MarketplaceRelease
@@ -488,6 +587,10 @@ export function validateMarketplaceIndex(input: unknown): MarketplaceIndex {
             rawRelease.formFactors.length === 0 ||
             !rawRelease.formFactors.every(isFormFactor) ||
             new Set(rawRelease.formFactors).size !== rawRelease.formFactors.length)) ||
+        (rawRelease.scopes !== undefined &&
+          (!isNonEmptyStringArray(rawRelease.scopes) ||
+            rawRelease.scopes.length === 0 ||
+            new Set(rawRelease.scopes).size !== rawRelease.scopes.length)) ||
         (rawRelease.nativeCapabilities !== undefined &&
           !isNonEmptyStringArray(rawRelease.nativeCapabilities)) ||
         (rawRelease.hosts !== undefined && !isDeclaredHostArray(rawRelease.hosts)) ||
@@ -521,6 +624,7 @@ export function validateMarketplaceIndex(input: unknown): MarketplaceIndex {
           : {}),
         platforms: [...rawRelease.platforms],
         ...(rawRelease.formFactors ? { formFactors: [...rawRelease.formFactors] } : {}),
+        ...(rawRelease.scopes ? { scopes: [...rawRelease.scopes] } : {}),
         ...(rawRelease.nativeCapabilities
           ? { nativeCapabilities: [...rawRelease.nativeCapabilities] }
           : {}),

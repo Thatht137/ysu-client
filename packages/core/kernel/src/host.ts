@@ -417,6 +417,7 @@ export class PluginHost {
           }
         }
       },
+      hasService: (name: string) => this.runtime.context.get(name) !== undefined,
       enable: (id: string) => this.enable(id),
       suspend: (id: string) => this.suspend(id),
       disable: (id: string) => this.disable(id),

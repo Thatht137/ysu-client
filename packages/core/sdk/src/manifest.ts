@@ -28,6 +28,7 @@ export const MANIFEST_RELEASE_METADATA_FIELDS = [
   "apiVersion",
   "minAppVersion",
   "formFactors",
+  "scopes",
   "nativeCapabilities",
   "hosts",
   "customHosts",
@@ -45,6 +46,11 @@ export interface PluginReleaseMetadata {
   minAppVersion?: string
   /** Optional target form factors (defaults to both desktop and mobile when omitted). */
   formFactors?: PluginFormFactor[]
+  /**
+   * Optional host/provider scope ids (e.g. `["ysu"]`) this plugin targets.
+   * When omitted or empty, the plugin is treated as universal across all scopes.
+   */
+  scopes?: string[]
   /** Versioned Android capabilities required by this package, when applicable. */
   nativeCapabilities?: string[]
   /**
@@ -236,6 +242,15 @@ export function validatePluginManifest(input: unknown): PluginManifest {
     issues.push("formFactors must be a non-empty list of unique values from desktop, mobile")
   }
   if (
+    input.scopes !== undefined &&
+    (!isStringArray(input.scopes) ||
+      input.scopes.length === 0 ||
+      input.scopes.some((scope) => !scope.trim()) ||
+      new Set(input.scopes).size !== input.scopes.length)
+  ) {
+    issues.push("scopes must be a non-empty list of unique non-empty scope ids")
+  }
+  if (
     input.requires !== undefined &&
     (!isStringRecord(input.requires) ||
       Object.entries(input.requires).some(
@@ -315,6 +330,7 @@ export function validatePluginManifest(input: unknown): PluginManifest {
     ...(isStringArray(input.styles) ? { styles: [...input.styles] } : {}),
     ...(isStringArray(input.categories) ? { categories: [...input.categories] } : {}),
     ...(isFormFactorArray(input.formFactors) ? { formFactors: [...input.formFactors] } : {}),
+    ...(isStringArray(input.scopes) ? { scopes: [...input.scopes] } : {}),
     ...(isStringRecord(input.requires) ? { requires: { ...input.requires } } : {}),
     ...(isStringArray(input.inject) ? { inject: [...input.inject] } : {}),
     ...(isStringArray(input.provides) ? { provides: [...input.provides] } : {}),
@@ -347,6 +363,7 @@ export function pickPluginReleaseMetadata(
     apiVersion: source.apiVersion,
     ...(typeof source.minAppVersion === "string" ? { minAppVersion: source.minAppVersion } : {}),
     ...(source.formFactors ? { formFactors: [...source.formFactors] } : {}),
+    ...(source.scopes ? { scopes: [...source.scopes] } : {}),
     ...(source.nativeCapabilities ? { nativeCapabilities: [...source.nativeCapabilities] } : {}),
     ...(source.hosts ? { hosts: [...source.hosts] } : {}),
     ...(typeof source.customHosts === "boolean" ? { customHosts: source.customHosts } : {}),

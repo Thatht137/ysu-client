@@ -14,6 +14,7 @@ import type {
   MarketplacePluginWithdrawn,
   MarketplaceRelease,
   PluginFormFactor,
+  PluginIncompatibilityReason,
   PluginUIServiceSnapshot,
   TranslationKeyOf,
 } from "@orahako/sdk"
@@ -33,6 +34,23 @@ type TranslateFn = (
   key: TranslationKeyOf<PluginsDictionary>,
   params?: Record<string, string | number>
 ) => string
+
+export function formatIncompatibilityReason(
+  reason: PluginIncompatibilityReason | undefined,
+  t: TranslateFn
+): string {
+  if (!reason) return t("incompatibleProviderNotice")
+  switch (reason.kind) {
+    case "scope":
+      return t("incompatibleScopeNotice")
+    case "provider-unsupported":
+      return t("incompatibleProviderNotice")
+    case "missing-dependency":
+      return t("incompatibleDependencyNotice", { id: reason.pluginId })
+    case "missing-service":
+      return t("incompatibleServiceNotice")
+  }
+}
 
 export function exclusiveFormFactor(
   formFactors?: readonly PluginFormFactor[]

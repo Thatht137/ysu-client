@@ -38,6 +38,7 @@ import {
   type MarketplaceCategory,
   type MarketplacePlugin,
   type MarketplacePluginStats,
+  type PluginCompatibilityResult,
   type PluginFormFactor,
   type PluginKind,
   type PluginLocale,
@@ -158,6 +159,7 @@ export interface MarketSectionProps {
   readonly marketOffline: boolean
   readonly marketError: string | undefined
   readonly compatiblePlugins: readonly MarketplacePlugin[]
+  readonly compatibilityById?: ReadonlyMap<string, PluginCompatibilityResult>
   readonly recommendedBundles: readonly MarketplaceBundle[]
   readonly installedRows: readonly MarketInstalledLookup[]
   readonly availableUpdatesCount?: number
@@ -249,6 +251,7 @@ export function MarketSection(props: MarketSectionProps) {
     marketOffline,
     marketError,
     compatiblePlugins,
+    compatibilityById,
     recommendedBundles,
     installedRows,
     availableUpdatesCount = 0,
@@ -278,6 +281,7 @@ export function MarketSection(props: MarketSectionProps) {
   const [selectedCategory, setSelectedCategory] = useState<PluginCategory | "all">(initialCategory)
   const [hideInstalled, setHideInstalled] = useState(false)
   const [onlyCurrentFormFactor, setOnlyCurrentFormFactor] = useState(false)
+  const [showIncompatible, setShowIncompatible] = useState(false)
   const [sortMode, setSortMode] = useState<MarketSortMode>("recommended")
   const [expandedGroups, setExpandedGroups] = useState<ReadonlySet<string>>(() => new Set())
   const [bundlesExpanded, setBundlesExpanded] = useState(false)
@@ -331,14 +335,33 @@ export function MarketSection(props: MarketSectionProps) {
     [installedRows]
   )
 
+  const hasIncompatiblePlugins = useMemo(
+    () =>
+      compatiblePlugins.some((plugin) => compatibilityById?.get(plugin.id)?.compatible === false),
+    [compatibilityById, compatiblePlugins]
+  )
+
+  const effectiveShowIncompatible =
+    mode === "categories" && showIncompatible && hasIncompatiblePlugins
+
+  const displayablePlugins = useMemo(
+    () =>
+      effectiveShowIncompatible
+        ? compatiblePlugins
+        : compatiblePlugins.filter(
+            (plugin) => compatibilityById?.get(plugin.id)?.compatible !== false
+          ),
+    [compatibilityById, compatiblePlugins, effectiveShowIncompatible]
+  )
+
   const hasOtherFormFactorPlugins = useMemo(
     () =>
-      compatiblePlugins.some((plugin) => {
+      displayablePlugins.some((plugin) => {
         const release = selectCompatibleRelease(plugin, appVersion, platform, nativeCapabilities)
         const exclusive = exclusiveFormFactor(release?.formFactors)
         return exclusive !== undefined && exclusive !== currentFormFactor
       }),
-    [appVersion, compatiblePlugins, currentFormFactor, nativeCapabilities, platform]
+    [appVersion, displayablePlugins, currentFormFactor, nativeCapabilities, platform]
   )
 
   const marketById = useMemo(
@@ -354,8 +377,8 @@ export function MarketSection(props: MarketSectionProps) {
   const categories = useMemo(() => resolvePluginCategories(market?.index.categories), [market])
 
   const allCategoryGroups = useMemo(
-    () => groupByPluginCategory(compatiblePlugins, categories),
-    [compatiblePlugins, categories]
+    () => groupByPluginCategory(displayablePlugins, categories),
+    [displayablePlugins, categories]
   )
 
   const effectiveCategory: PluginCategory | "all" =
@@ -386,7 +409,8 @@ export function MarketSection(props: MarketSectionProps) {
       ? normalizedQuery.length > 0 ||
         effectiveCategory !== "all" ||
         hideInstalled ||
-        effectiveOnlyCurrentFormFactor
+        effectiveOnlyCurrentFormFactor ||
+        effectiveShowIncompatible
       : normalizedQuery.length > 0
 
   const hasStats = Boolean(marketStats && Object.keys(marketStats).length > 0)
@@ -423,13 +447,13 @@ export function MarketSection(props: MarketSectionProps) {
 
   const categoryChipItems = useMemo(
     () => [
-      { value: "all", label: `${t("marketCategoryAll")} ${compatiblePlugins.length}` },
+      { value: "all", label: `${t("marketCategoryAll")} ${displayablePlugins.length}` },
       ...allCategoryGroups.map((group) => ({
         value: group.id,
         label: `${resolveCategoryLabel(group.id, locale, categories)} ${group.plugins.length}`,
       })),
     ],
-    [allCategoryGroups, categories, compatiblePlugins.length, locale, t]
+    [allCategoryGroups, categories, displayablePlugins.length, locale, t]
   )
 
   const sortSelectItems = useMemo(
@@ -448,7 +472,7 @@ export function MarketSection(props: MarketSectionProps) {
   )
 
   const filteredPlugins = useMemo(() => {
-    const matched = compatiblePlugins.filter((plugin) => {
+    const matched = displayablePlugins.filter((plugin) => {
       if (
         mode === "categories" &&
         effectiveCategory !== "all" &&
@@ -483,8 +507,8 @@ export function MarketSection(props: MarketSectionProps) {
   }, [
     appVersion,
     categories,
-    compatiblePlugins,
     currentFormFactor,
+    displayablePlugins,
     effectiveCategory,
     effectiveOnlyCurrentFormFactor,
     hideInstalled,
@@ -505,7 +529,7 @@ export function MarketSection(props: MarketSectionProps) {
 
   const recentPlugins = useMemo(
     () =>
-      selectRecentMarketPlugins(compatiblePlugins, {
+      selectRecentMarketPlugins(displayablePlugins, {
         appVersion,
         platform,
         nativeCapabilities,
@@ -513,28 +537,29 @@ export function MarketSection(props: MarketSectionProps) {
         locale,
         limit: 5,
       }),
-    [appVersion, bundlePluginIds, compatiblePlugins, locale, nativeCapabilities, platform]
+    [appVersion, bundlePluginIds, displayablePlugins, locale, nativeCapabilities, platform]
   )
 
   const discoverAppearancePlugins = useMemo(() => {
-    const matching = compatiblePlugins.filter(
+    const matching = displayablePlugins.filter(
       (plugin) => pluginCategory(plugin, categories) === "appearance"
     )
     return sortMarketPlugins(matching, sortOptions)
-  }, [categories, compatiblePlugins, sortOptions])
+  }, [categories, displayablePlugins, sortOptions])
 
   const discoverExplorePlugins = useMemo(() => {
-    const matching = compatiblePlugins.filter(
+    const matching = displayablePlugins.filter(
       (plugin) => pluginCategory(plugin, categories) !== "appearance"
     )
     return sortMarketPlugins(matching, sortOptions)
-  }, [categories, compatiblePlugins, sortOptions])
+  }, [categories, displayablePlugins, sortOptions])
 
   const resetFilters = () => {
     setSearchQuery("")
     setSelectedCategory("all")
     setHideInstalled(false)
     setOnlyCurrentFormFactor(false)
+    setShowIncompatible(false)
     onResetPinnedInstalled?.()
   }
 
@@ -633,6 +658,8 @@ export function MarketSection(props: MarketSectionProps) {
           )
         : null
     const exclusive = exclusiveFormFactor(release?.formFactors)
+    const compatibility = compatibilityById?.get(plugin.id)
+    const isIncompatible = compatibility?.compatible === false
     const isPluginInstalling = installing.includes(plugin.id) || busyId === plugin.id
     const category = pluginCategory(plugin, categories)
     const categoryIconName = resolveCategoryIconName(category, categories)
@@ -644,7 +671,12 @@ export function MarketSection(props: MarketSectionProps) {
     const actionControl = appearanceAction ?? (
       <Button
         size="sm"
-        disabled={locked || Boolean(plugin.withdrawn) || (Boolean(installed) && !hasUpdate)}
+        disabled={
+          locked ||
+          isIncompatible ||
+          Boolean(plugin.withdrawn) ||
+          (Boolean(installed) && !hasUpdate)
+        }
         onClick={() => onInstallRelease(plugin, hasUpdate)}
       >
         {isPluginInstalling && <Spinner data-icon="inline-start" />}
@@ -716,6 +748,15 @@ export function MarketSection(props: MarketSectionProps) {
                 {exclusive && (
                   <Badge variant="secondary" className="h-4.5 shrink-0 px-1.5 text-[10px]">
                     {t(exclusive === "desktop" ? "desktopOnly" : "mobileOnly")}
+                  </Badge>
+                )}
+                {isIncompatible && (
+                  <Badge
+                    variant="outline"
+                    data-plugin-incompatible={plugin.id}
+                    className="h-4.5 shrink-0 border-border/80 bg-muted/60 px-1.5 text-[10px] font-normal text-muted-foreground"
+                  >
+                    {t("incompatibleBadge")}
                   </Badge>
                 )}
               </div>
@@ -1151,6 +1192,25 @@ export function MarketSection(props: MarketSectionProps) {
                       )}
                     >
                       {t("marketCurrentDeviceOnly")}
+                    </button>
+                  )}
+                  {hasIncompatiblePlugins && (
+                    <button
+                      type="button"
+                      data-market-show-incompatible=""
+                      aria-pressed={effectiveShowIncompatible}
+                      onClick={() => {
+                        onResetPinnedInstalled?.()
+                        setShowIncompatible((prev) => !prev)
+                      }}
+                      className={cn(
+                        "inline-flex h-8 shrink-0 cursor-pointer items-center rounded-full border px-3 text-xs font-medium transition-colors",
+                        effectiveShowIncompatible
+                          ? "border-primary bg-primary text-primary-foreground"
+                          : "border-border bg-card text-foreground active:bg-muted/60"
+                      )}
+                    >
+                      {t("marketShowIncompatible")}
                     </button>
                   )}
                   {renderToolbarSlot?.(marketToolbarOwner)}

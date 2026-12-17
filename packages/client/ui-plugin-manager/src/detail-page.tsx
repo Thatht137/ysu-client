@@ -17,6 +17,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } 
 import semver from "semver"
 import { toast } from "sonner"
 import {
+  evaluatePluginCompatibility,
   listCompatibleReleases,
   loadCachedPluginMarket,
   loadCachedPluginMarketStats,
@@ -29,6 +30,7 @@ import {
   type MarketplaceRelease,
   type ObservableSource,
   type PluginDetailFooterSlotOwner,
+  type PluginEnvironmentSnapshot,
   type PluginFormFactor,
   type PluginLocale,
   type PluginHostPreferenceSnapshot,
@@ -66,6 +68,7 @@ import { loadPluginReadme, resolveSafeMarkdownUrl, type ReadmeLoadResult } from 
 import {
   confirmExclusiveFormFactor,
   exclusiveFormFactor,
+  formatIncompatibilityReason,
   InstallConfirmDialog,
   renderPluginAppearanceAction,
   WithdrawnNotice,
@@ -97,12 +100,14 @@ export interface PluginDetailPageInject {
   readonly openThemeSettings?: () => void
   readonly markSessionInstalled?: (id: string) => void
   readonly clearSessionInstalled?: (id?: string) => void
+  readonly hasService?: (name: string) => boolean
   readonly openPluginDetail: (id: string) => void
   readonly navigateBack: () => void
   readonly hooks: {
     readonly location: ObservableSource<RouteLocation>
     readonly states: ObservableSource<readonly PluginManagerState[]>
     readonly ui: ObservableSource<PluginUIServiceSnapshot>
+    readonly environment: ObservableSource<PluginEnvironmentSnapshot>
     readonly preference: ObservableSource<PluginHostPreferenceSnapshot>
     readonly installing: ObservableSource<readonly string[]>
     readonly activity: ObservableSource<PluginManagerActivitySnapshot>
@@ -154,6 +159,8 @@ export interface PluginDetailContentProps {
   readonly appVersion: string
   readonly platform: PluginPlatform
   readonly nativeCapabilities: readonly string[]
+  readonly environment?: PluginEnvironmentSnapshot
+  readonly hasService?: (name: string) => boolean
   readonly loadErrors: ReadonlyMap<string, string>
   readonly enablePlugin: (id: string) => Promise<void>
   readonly disablePlugin: (id: string) => void
@@ -195,6 +202,8 @@ export function PluginDetailContent(props: PluginDetailContentProps) {
     appVersion,
     platform,
     nativeCapabilities,
+    environment,
+    hasService,
     loadErrors,
     enablePlugin,
     disablePlugin,
@@ -493,6 +502,45 @@ export function PluginDetailContent(props: PluginDetailContentProps) {
     )
   }
 
+  const installedPluginVersions = new Map<string, string>()
+  for (const state of states) {
+    installedPluginVersions.set(state.manifest.id, state.manifest.version)
+  }
+  for (const pkg of packages) {
+    if (!installedPluginVersions.has(pkg.manifest.id)) {
+      installedPluginVersions.set(pkg.manifest.id, pkg.manifest.version)
+    }
+  }
+
+  const compatibilityTarget = installedManifest
+    ? {
+        id: installedManifest.id,
+        scopes: installedManifest.scopes,
+        requires: installedManifest.requires,
+        inject: installedManifest.inject,
+        providerIndependent:
+          installedManifest.providerIndependent || installedManifest.kind !== "feature",
+      }
+    : latestRelease
+      ? {
+          id: pluginId,
+          scopes: latestRelease.scopes,
+          requires: latestRelease.requires,
+          inject: latestRelease.inject,
+        }
+      : null
+
+  const compatibility =
+    compatibilityTarget && environment
+      ? evaluatePluginCompatibility(compatibilityTarget, {
+          scopeId: environment.scopeId,
+          ...(installedManifest ? { supportedPlugins: environment.supportedPlugins } : {}),
+          installedPlugins: installedPluginVersions,
+          hasService,
+        })
+      : { compatible: true }
+  const isIncompatible = !compatibility.compatible
+
   const isPluginBusy = installing.includes(pluginId) || busyId === pluginId
   const withdrawn = marketPlugin?.withdrawn
   const hasLatestUpdate = Boolean(
@@ -561,6 +609,15 @@ export function PluginDetailContent(props: PluginDetailContentProps) {
                 {t("withdrawnBadge")}
               </Badge>
             )}
+            {isIncompatible && (
+              <Badge
+                variant="outline"
+                data-plugin-incompatible={pluginId}
+                className="h-5 border-border/80 bg-muted/60 px-1.5 text-[10px] font-normal text-muted-foreground"
+              >
+                {t("incompatibleBadge")}
+              </Badge>
+            )}
             {source === "builtin" && (
               <Badge variant="secondary" className="h-5 px-1.5 text-[10px]">
                 {t("builtin")}
@@ -604,6 +661,15 @@ export function PluginDetailContent(props: PluginDetailContentProps) {
         />
       )}
 
+      {isIncompatible && (
+        <p
+          data-detail-incompatible-notice=""
+          className="rounded-xl bg-muted/60 px-3 py-2 text-xs leading-relaxed text-muted-foreground"
+        >
+          {formatIncompatibilityReason(compatibility.reason, t)}
+        </p>
+      )}
+
       {error && (
         <p className="rounded-xl bg-destructive/10 px-3 py-2 text-xs text-destructive">{error}</p>
       )}
@@ -628,7 +694,7 @@ export function PluginDetailContent(props: PluginDetailContentProps) {
         {!withdrawn && marketPlugin && latestRelease && (!isInstalled || hasLatestUpdate) && (
           <Button
             size="sm"
-            disabled={locked}
+            disabled={locked || isIncompatible}
             onClick={() =>
               void requestInstall(
                 marketPlugin,
@@ -654,7 +720,7 @@ export function PluginDetailContent(props: PluginDetailContentProps) {
           <Button
             size="sm"
             variant={isEnabled ? "outline" : "default"}
-            disabled={locked}
+            disabled={locked || (!isEnabled && isIncompatible)}
             data-plugin-detail-toggle={pluginId}
             onClick={() => {
               if (isEnabled) {
@@ -1092,11 +1158,13 @@ export const PluginDetailPage: SlotComponent<PluginDetailPageProps> = (props) =>
     openThemeSettings,
     markSessionInstalled,
     clearSessionInstalled,
+    hasService,
     openPluginDetail,
     navigateBack,
     useLocation,
     useStates,
     useUi,
+    useEnvironment,
     usePreference,
     useInstalling,
     useActivity,
@@ -1105,6 +1173,7 @@ export const PluginDetailPage: SlotComponent<PluginDetailPageProps> = (props) =>
   const location = useLocation()
   const states = useStates()
   const uiSnapshot = useUi()
+  const environment = useEnvironment()
   const preference = usePreference()
   const installing = useInstalling()
   const { busyId, packages } = useActivity()
@@ -1162,6 +1231,8 @@ export const PluginDetailPage: SlotComponent<PluginDetailPageProps> = (props) =>
       appVersion={getAppVersion()}
       platform={getPlatform()}
       nativeCapabilities={getNativeCapabilities()}
+      environment={environment}
+      hasService={hasService}
       loadErrors={getLoadErrors()}
       enablePlugin={enablePlugin}
       disablePlugin={disablePlugin}
