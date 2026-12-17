@@ -207,6 +207,7 @@ describe("FilesCapability downloadFile", () => {
 
   it("downloads with bounded transfers and emits clamped, deduplicated progress", async () => {
     const harness = createHarness()
+    harness.fileIo.accessSync.mockReturnValue(false)
     const session = mockDownload(harness, {
       onProgress(progress) {
         progress(200, -100)
@@ -259,6 +260,18 @@ describe("FilesCapability downloadFile", () => {
     expect(harness.hash.hash).toHaveBeenCalledWith("/cache/orahako_downloads/release.hap", "sha256")
     expect(session.close).toHaveBeenCalledOnce()
     expect(harness.fileIo.unlinkSync).not.toHaveBeenCalled()
+  })
+
+  it("reuses an existing downloads directory and removes stale target files before downloading", async () => {
+    const harness = createHarness()
+    harness.fileIo.accessSync.mockReturnValue(true)
+    mockDownload(harness)
+
+    const result = await harness.capability.invoke("downloadFile", validDownload)
+
+    expect(result).toEqual({ path: "/cache/orahako_downloads/release.hap" })
+    expect(harness.fileIo.mkdirSync).not.toHaveBeenCalled()
+    expect(harness.fileIo.unlinkSync).toHaveBeenCalledWith("/cache/orahako_downloads/release.hap")
   })
 
   it("deletes a downloaded file when its SHA-256 does not match", async () => {

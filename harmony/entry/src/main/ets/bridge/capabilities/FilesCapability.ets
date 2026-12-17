@@ -143,7 +143,8 @@ export class FilesCapability implements NativeCapability {
     let tooLarge = false
     let session: rcp.Session | null = null
     try {
-      fileIo.mkdirSync(this.downloadsDir, true)
+      if (!fileIo.accessSync(this.downloadsDir)) fileIo.mkdirSync(this.downloadsDir, true)
+      this.removePartialFile(filePath)
       const eventsHandler: rcp.HttpEventsHandler = {
         onDownloadProgress: (totalSize: number, transferredSize: number): void => {
           if (transferredSize > MAX_DOWNLOAD_BYTES) {
@@ -271,7 +272,7 @@ export class FilesCapability implements NativeCapability {
         ? safeRelativePath(payload['fileName'] as string)
         : `orahako_${Date.now()}.${extension}`
       const directory = `${this.context.filesDir}/orahako_media/gallery`
-      fileIo.mkdirSync(directory, true)
+      if (!fileIo.accessSync(directory)) fileIo.mkdirSync(directory, true)
       const relativePath = `gallery/${fileName}`
       writeBytes(
         `${this.context.filesDir}/orahako_media/${relativePath}`,
@@ -291,7 +292,7 @@ export class FilesCapability implements NativeCapability {
     const directory = `${this.context.cacheDir}/exports`
     const path = `${directory}/${fileName}`
     try {
-      fileIo.mkdirSync(directory, true)
+      if (!fileIo.accessSync(directory)) fileIo.mkdirSync(directory, true)
       writeBytes(path, util.TextEncoder.create('utf-8').encodeInto(content))
       await exportFileWithPicker(this.context, path, fileName)
       return new ExportTextFileResult(fileName)
