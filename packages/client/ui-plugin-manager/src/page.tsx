@@ -11,6 +11,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { toast } from "sonner"
 import {
+  evaluatePluginCompatibility,
   findAvailableUpdates,
   loadCachedPluginMarket,
   loadCachedPluginMarketStats,
@@ -27,9 +28,11 @@ import {
   type MarketplacePluginWithdrawn,
   type MarketplaceRelease,
   type ObservableSource,
+  type PluginCompatibilityResult,
   type PluginEnvironmentSnapshot,
   type PluginFormFactor,
   type PluginHostPreferenceSnapshot,
+  type PluginIncompatibilityReason,
   type PluginKind,
   type PluginManagerState,
   type PluginManifest,
@@ -76,6 +79,7 @@ import { MarketSection, PluginIcon } from "./market-section"
 import {
   confirmExclusiveFormFactor,
   exclusiveFormFactor,
+  formatIncompatibilityReason,
   InstallConfirmDialog,
   renderPluginAppearanceAction,
   WithdrawnNotice,
@@ -158,9 +162,11 @@ export interface PluginsPageInject {
   readonly setSearchOpen?: (open: boolean) => void
   readonly switchTab?: (tab: PluginManagerTab) => void
   readonly setHasUpdates?: (hasUpdates: boolean) => void
+  readonly syncPluginUpdates?: (index: MarketplaceIndex) => void
   readonly markSessionInstalled?: (id: string) => void
   readonly clearSessionInstalled?: (id?: string) => void
   readonly isSafeMode: () => boolean
+  readonly hasService?: (name: string) => boolean
   readonly getPlatform: () => PluginPlatform
   readonly confirmUninstall?: (message: string) => boolean
   readonly registerPullRefresh?: (handler: (() => Promise<void>) | undefined) => void
@@ -219,6 +225,7 @@ interface InstalledRow {
   readonly source: "builtin" | "external"
   readonly protected: boolean
   readonly supported: boolean
+  readonly incompatibilityReason?: PluginIncompatibilityReason
   readonly status: string
   readonly error?: string
   readonly withdrawn?: MarketplacePluginWithdrawn
@@ -256,9 +263,11 @@ export const PluginsPage: SlotComponent<PluginsPageProps> = (props) => {
     setSearchOpen,
     switchTab: injectSwitchTab,
     setHasUpdates,
+    syncPluginUpdates,
     markSessionInstalled,
     clearSessionInstalled,
     isSafeMode,
+    hasService,
     getPlatform,
     confirmUninstall,
     registerPullRefresh,
@@ -408,7 +417,10 @@ export const PluginsPage: SlotComponent<PluginsPageProps> = (props) => {
       const resolved = await loadPluginMarket(marketUrl)
       setMarket(resolved)
       setMarketOffline(resolved.stale)
-      if (!resolved.stale) actions.setLastUpdateCheck(Date.now())
+      if (!resolved.stale) {
+        actions.setLastUpdateCheck(Date.now())
+        syncPluginUpdates?.(resolved.index)
+      }
       void loadPluginMarketStats(marketUrl).then((statsIndex) => {
         if (statsIndex) setMarketStats(statsIndex.plugins)
       })
@@ -419,7 +431,7 @@ export const PluginsPage: SlotComponent<PluginsPageProps> = (props) => {
       checkingRef.current = false
       setChecking(false)
     }
-  }, [actions, marketUrl])
+  }, [actions, marketUrl, syncPluginUpdates])
 
   useEffect(() => {
     setMarket(marketUrl ? loadCachedPluginMarket(marketUrl) : undefined)
@@ -545,6 +557,23 @@ export const PluginsPage: SlotComponent<PluginsPageProps> = (props) => {
     (pkg) => !states.some((state) => state.manifest.id === pkg.manifest.id)
   )
 
+  const installedPluginVersions = new Map<string, string>()
+  for (const state of states) {
+    installedPluginVersions.set(state.manifest.id, state.manifest.version)
+  }
+  for (const pkg of packages) {
+    if (!installedPluginVersions.has(pkg.manifest.id)) {
+      installedPluginVersions.set(pkg.manifest.id, pkg.manifest.version)
+    }
+  }
+
+  const compatibilityContext = {
+    scopeId: environment.scopeId,
+    supportedPlugins: environment.supportedPlugins,
+    installedPlugins: installedPluginVersions,
+    hasService,
+  }
+
   const rows: InstalledRow[] = [
     ...states.map((state): InstalledRow => {
       const source: "builtin" | "external" =
@@ -558,6 +587,19 @@ export const PluginsPage: SlotComponent<PluginsPageProps> = (props) => {
         : undefined
       const formFactors = state.manifest.formFactors ?? marketRelease?.formFactors
       const error = state.error ?? loadErrors.get(state.manifest.id)
+      const compat = evaluatePluginCompatibility(
+        {
+          id: state.manifest.id,
+          scopes: state.manifest.scopes,
+          requires: state.manifest.requires,
+          inject: state.manifest.inject,
+          providerIndependent:
+            state.manifest.providerIndependent || state.manifest.kind !== "feature",
+        },
+        compatibilityContext
+      )
+      const supported =
+        isSupportedFeature(environment.supportedPlugins, state.manifest) && compat.compatible
       return {
         id: state.manifest.id,
         name: state.manifest.name,
@@ -568,7 +610,8 @@ export const PluginsPage: SlotComponent<PluginsPageProps> = (props) => {
         ...(state.manifest.required !== undefined ? { required: state.manifest.required } : {}),
         source,
         protected: isProtected(state.manifest.id),
-        supported: isSupportedFeature(environment.supportedPlugins, state.manifest),
+        supported,
+        ...(compat.reason ? { incompatibilityReason: compat.reason } : {}),
         status: state.status,
         ...(error !== undefined ? { error } : {}),
         ...(marketPlugin?.withdrawn ? { withdrawn: marketPlugin.withdrawn } : {}),
@@ -584,6 +627,18 @@ export const PluginsPage: SlotComponent<PluginsPageProps> = (props) => {
         : undefined
       const formFactors = pkg.manifest.formFactors ?? marketRelease?.formFactors
       const error = loadErrors.get(pkg.manifest.id)
+      const compat = evaluatePluginCompatibility(
+        {
+          id: pkg.manifest.id,
+          scopes: pkg.manifest.scopes,
+          requires: pkg.manifest.requires,
+          inject: pkg.manifest.inject,
+          providerIndependent: pkg.manifest.providerIndependent || pkg.manifest.kind !== "feature",
+        },
+        compatibilityContext
+      )
+      const supported =
+        isSupportedFeature(environment.supportedPlugins, pkg.manifest) && compat.compatible
       return {
         id: pkg.manifest.id,
         name: pkg.manifest.name,
@@ -594,7 +649,8 @@ export const PluginsPage: SlotComponent<PluginsPageProps> = (props) => {
         ...(pkg.manifest.required !== undefined ? { required: pkg.manifest.required } : {}),
         source: "external",
         protected: isProtected(pkg.manifest.id),
-        supported: isSupportedFeature(environment.supportedPlugins, pkg.manifest),
+        supported,
+        ...(compat.reason ? { incompatibilityReason: compat.reason } : {}),
         status: error ? "failed" : "disabled",
         ...(error !== undefined ? { error } : {}),
         ...(marketPlugin?.withdrawn ? { withdrawn: marketPlugin.withdrawn } : {}),
@@ -652,6 +708,28 @@ export const PluginsPage: SlotComponent<PluginsPageProps> = (props) => {
         (Boolean(plugin.withdrawn) ||
           Boolean(selectCompatibleRelease(plugin, appVersion, platform, nativeCapabilities)))
     ) ?? []
+
+  const marketCompatibilityById = new Map<string, PluginCompatibilityResult>()
+  for (const plugin of compatibleMarketPlugins) {
+    const release = selectCompatibleRelease(plugin, appVersion, platform, nativeCapabilities)
+    if (!release) continue
+    marketCompatibilityById.set(
+      plugin.id,
+      evaluatePluginCompatibility(
+        {
+          id: plugin.id,
+          scopes: release.scopes,
+          requires: release.requires,
+          inject: release.inject,
+        },
+        {
+          scopeId: environment.scopeId,
+          installedPlugins: installedPluginVersions,
+          hasService,
+        }
+      )
+    )
+  }
 
   const availableLocalIds = new Set(rows.map((row) => row.id))
   const marketById = new Map((market?.index.plugins ?? []).map((plugin) => [plugin.id, plugin]))
@@ -972,6 +1050,15 @@ export const PluginsPage: SlotComponent<PluginsPageProps> = (props) => {
                                     {t(exclusive === "desktop" ? "desktopOnly" : "mobileOnly")}
                                   </Badge>
                                 )}
+                                {!plugin.supported && (
+                                  <Badge
+                                    variant="outline"
+                                    data-plugin-incompatible={plugin.id}
+                                    className="h-4.5 shrink-0 rounded-full border-border/80 bg-muted/60 px-1.5 text-[10px] font-normal text-muted-foreground"
+                                  >
+                                    {t("incompatibleBadge")}
+                                  </Badge>
+                                )}
                               </div>
                               <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
                                 <span className="truncate font-mono">v{plugin.version}</span>
@@ -1020,6 +1107,14 @@ export const PluginsPage: SlotComponent<PluginsPageProps> = (props) => {
                               onOpenReplacement={handleOpenPluginDetail}
                               dataAttr={{ "data-plugin-withdrawn-notice": plugin.id }}
                             />
+                          )}
+                          {!plugin.supported && (
+                            <p
+                              data-plugin-incompatible-notice={plugin.id}
+                              className="text-xs text-muted-foreground"
+                            >
+                              {formatIncompatibilityReason(plugin.incompatibilityReason, t)}
+                            </p>
                           )}
                           {plugin.error && (
                             <p className="text-xs break-words text-destructive">{plugin.error}</p>
@@ -1090,6 +1185,7 @@ export const PluginsPage: SlotComponent<PluginsPageProps> = (props) => {
         marketOffline={marketOffline}
         marketError={marketError}
         compatiblePlugins={compatibleMarketPlugins}
+        compatibilityById={marketCompatibilityById}
         recommendedBundles={recommendedBundles}
         installedRows={rows}
         availableUpdatesCount={availableUpdates.length}
@@ -1168,6 +1264,8 @@ export const PluginsPage: SlotComponent<PluginsPageProps> = (props) => {
                 appVersion={appVersion}
                 platform={platform}
                 nativeCapabilities={nativeCapabilities}
+                environment={environment}
+                hasService={hasService}
                 loadErrors={loadErrors}
                 enablePlugin={enablePlugin}
                 disablePlugin={disablePlugin}

@@ -330,7 +330,7 @@ describe("@orahako/ui-plugin-manager", () => {
   })
 
   it("classifies and groups plugins by kind and category in canonical order", () => {
-    expect(pluginManagerPlugin.optionalInject).toEqual([])
+    expect(pluginManagerPlugin.optionalInject).toEqual(["pluginUpdates"])
     expect(pluginCategory({ kind: "provider" })).toBe("provider")
     expect(pluginCategory({ kind: "runtime" })).toBe("system")
     expect(pluginCategory({ kind: "shell" })).toBe("appearance")

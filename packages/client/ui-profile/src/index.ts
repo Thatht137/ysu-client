@@ -1,3 +1,4 @@
+import { createElement } from "react"
 import { User } from "lucide-react"
 import {
   definePlugin,
@@ -5,10 +6,12 @@ import {
   pluginPageHref,
   resolveContributionText,
   resolveNavigationGroups,
+  type ObservableSource,
   type PluginAppNavigationDefinition,
   type PluginLocale,
   type PluginManifest,
   type PluginNavigationContribution,
+  type PluginUpdatesSnapshot,
 } from "@orahako/sdk"
 import "./slots-declare"
 import { AppearanceAvatarRow } from "./appearance-avatar-row"
@@ -118,12 +121,35 @@ export const manifest: PluginManifest = {
 
 type AppNavigationEntry = PluginNavigationContribution & PluginAppNavigationDefinition
 
+const STATIC_PLUGIN_UPDATES_SNAPSHOT: PluginUpdatesSnapshot = {
+  updates: [],
+  count: 0,
+  checking: false,
+  lastCheckedAt: 0,
+}
+
+const STATIC_PLUGIN_UPDATES_SOURCE: ObservableSource<PluginUpdatesSnapshot> = {
+  getSnapshot: () => STATIC_PLUGIN_UPDATES_SNAPSHOT,
+  subscribe: () => () => {},
+}
+
+function ProfileUpdatesDot() {
+  return createElement("span", {
+    "aria-hidden": true,
+    "data-profile-updates-dot": "",
+    className:
+      "pointer-events-none absolute top-0.5 right-2.5 size-2 rounded-full bg-primary ring-2 ring-background",
+  })
+}
+
 export const uiProfilePlugin = definePlugin<
   readonly ["ui", "slots", "router", "navigation", "i18n", "storage", "native"],
-  ProfilePluginConfig
+  ProfilePluginConfig,
+  readonly ["pluginUpdates"]
 >({
   manifest,
   inject: ["ui", "slots", "router", "navigation", "i18n", "storage", "native"] as const,
+  optionalInject: ["pluginUpdates"] as const,
   configSchema: {
     type: "object",
     properties: {
@@ -252,16 +278,35 @@ export const uiProfilePlugin = definePlugin<
       }))
     }
 
-    ctx.ui.registerNavigation({
-      id: "me",
-      title: "我的",
-      titleKey: "nav.me",
-      page: "me",
-      icon: User,
-      group: "account",
-      order: 900,
-      primary: true,
-      sidebar: false,
+    const pluginUpdatesSource = ctx.pluginUpdates?.state ?? STATIC_PLUGIN_UPDATES_SOURCE
+    let meNavCleanup: (() => void) | null = null
+    let meNavHasUpdates = false
+
+    const syncMeNavigation = (): void => {
+      const hasUpdates = pluginUpdatesSource.getSnapshot().count > 0
+      if (meNavCleanup && hasUpdates === meNavHasUpdates) return
+      meNavCleanup?.()
+      meNavHasUpdates = hasUpdates
+      meNavCleanup = ctx.ui.registerNavigation({
+        id: "me",
+        title: "我的",
+        titleKey: "nav.me",
+        page: "me",
+        icon: User,
+        group: "account",
+        order: 900,
+        primary: true,
+        sidebar: false,
+        ...(hasUpdates ? { badge: ProfileUpdatesDot } : {}),
+      })
+    }
+
+    syncMeNavigation()
+    const unsubscribePluginUpdates = pluginUpdatesSource.subscribe(syncMeNavigation)
+    ctx.effect(() => () => {
+      unsubscribePluginUpdates()
+      meNavCleanup?.()
+      meNavCleanup = null
     })
 
     ctx.ui.registerPage(
@@ -280,6 +325,7 @@ export const uiProfilePlugin = definePlugin<
             avatarUrl: media.urlSource,
             navRevision: ctx.navigation.state,
             uiSnapshot: ctx.ui.state,
+            pluginUpdates: pluginUpdatesSource,
           },
           appVersion,
           appBuild,
@@ -317,6 +363,7 @@ export const uiProfilePlugin = definePlugin<
           inject: () => ({
             hooks: {
               navRevision: ctx.navigation.state,
+              pluginUpdates: pluginUpdatesSource,
             },
             hasPluginsPage: () => ctx.navigation.resolve("plugins") !== undefined,
             pluginsHref: ctx.router.href({ route: "plugins" }),

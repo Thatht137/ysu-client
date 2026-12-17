@@ -26,6 +26,7 @@ import type {
   PluginLocale,
   PluginNavigationGroupLayout,
   PluginUIServiceSnapshot,
+  PluginUpdatesSnapshot,
   SlotComponent,
 } from "@orahako/sdk"
 import "../slots-declare"
@@ -42,6 +43,8 @@ export interface ProfileNavItem {
   readonly href: string
   readonly label: string
   readonly icon: PluginIcon
+  readonly badgeText?: string
+  readonly showDot?: boolean
   readonly onNavigate: () => void
 }
 
@@ -57,6 +60,7 @@ export interface MePageInject {
     readonly avatarUrl: ObservableSource<string | null>
     readonly navRevision: ObservableSource<number>
     readonly uiSnapshot: ObservableSource<PluginUIServiceSnapshot>
+    readonly pluginUpdates: ObservableSource<PluginUpdatesSnapshot>
   }
   readonly appVersion: string
   readonly appBuild: string
@@ -270,6 +274,15 @@ function LinkCard({
               <Icon className="size-4" />
             </GroupedListIcon>
             <span className="flex-1 text-[15px]">{item.label}</span>
+            {item.badgeText && (
+              <span
+                data-me-nav-badge={item.id}
+                className="inline-flex shrink-0 items-center gap-1.5 text-xs font-medium text-primary"
+              >
+                {item.showDot && <span aria-hidden className="size-1.5 rounded-full bg-primary" />}
+                {item.badgeText}
+              </span>
+            )}
             {flashLabel && pinFlash && (
               <span
                 key={pinFlash.seq}
@@ -337,6 +350,7 @@ function CompactTileGrid({
 export interface MeHeaderActionsInject {
   readonly hooks: {
     readonly navRevision: ObservableSource<number>
+    readonly pluginUpdates: ObservableSource<PluginUpdatesSnapshot>
   }
   readonly hasPluginsPage: () => boolean
   readonly pluginsHref: string
@@ -356,8 +370,10 @@ export type MeHeaderActionsProps = DerivedComponentProps<
 export const MeHeaderActions: SlotComponent<MeHeaderActionsProps> = (props) => {
   const { t } = props
   const navRevision = props.useNavRevision()
+  const pluginUpdates = props.usePluginUpdates()
   void navRevision
   const showPlugins = props.hasPluginsPage()
+  const hasPluginUpdates = pluginUpdates.count > 0
 
   return (
     <div className="flex items-center gap-0.5 md:hidden" data-me-header-actions="">
@@ -373,8 +389,16 @@ export const MeHeaderActions: SlotComponent<MeHeaderActionsProps> = (props) => {
           <a
             href={props.pluginsHref}
             onClick={(event) => handleSpaClick(event, props.navigateToPlugins)}
+            className="relative"
           >
             <Puzzle className="size-4" />
+            {hasPluginUpdates && (
+              <span
+                aria-hidden
+                data-me-header-updates-dot=""
+                className="pointer-events-none absolute top-1.5 right-1.5 size-2 rounded-full bg-primary ring-2 ring-background"
+              />
+            )}
           </a>
         </Button>
       )}
@@ -402,6 +426,7 @@ export const MePage: SlotComponent<MePageProps> = (props) => {
   const avatarUrl = props.useAvatarUrl()
   const navRevision = props.useNavRevision()
   const uiSnapshot = props.useUiSnapshot()
+  const pluginUpdates = props.usePluginUpdates()
   void navRevision
   void uiSnapshot
 
@@ -472,6 +497,12 @@ export const MePage: SlotComponent<MePageProps> = (props) => {
             href: props.pluginsHref,
             label: t("me.plugins"),
             icon: Puzzle,
+            ...(pluginUpdates.count > 0
+              ? {
+                  showDot: true,
+                  badgeText: t("me.pluginUpdatesCount", { count: pluginUpdates.count }),
+                }
+              : {}),
             onNavigate: props.navigateToPlugins,
           },
         ]

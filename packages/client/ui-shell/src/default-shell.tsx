@@ -50,6 +50,7 @@ import {
   type PluginHostPreferenceSnapshot,
   type PluginPageContribution,
   type PluginUIServiceSnapshot,
+  type PluginUpdatesSnapshot,
   type RouteLocation,
   type ShellOwnerProps,
   type SlotComponent,
@@ -94,6 +95,7 @@ export interface DefaultShellInject {
     readonly backgroundUrl: ObservableSource<string | null>
     readonly preference: ObservableSource<PluginHostPreferenceSnapshot>
     readonly appearance: ObservableSource<AppearanceSnapshot>
+    readonly pluginUpdates: ObservableSource<PluginUpdatesSnapshot>
   }
   readonly setColorMode: (colorMode: AppearanceColorMode) => void
   readonly syncThemeColor?: () => void
@@ -577,6 +579,7 @@ export const DefaultShell: SlotComponent<DefaultShellProps> = (props) => {
   const backgroundUrl = props.useBackgroundUrl()
   const preference = props.usePreference()
   const appearance = props.useAppearance()
+  const pluginUpdates = props.usePluginUpdates()
   const startupPage = preference.startupPage ?? props.getStartupPreference()
 
   const backgroundImage = useStore((s) => s.backgroundImage)
@@ -618,11 +621,12 @@ export const DefaultShell: SlotComponent<DefaultShellProps> = (props) => {
 
   const resolveChrome = props.resolveChrome
   const chrome = useMemo(() => {
-    // Navigation filters and the startup preference live outside uiSnapshot.
+    // Navigation filters, plugin update counts, and the startup preference live outside uiSnapshot.
     void navRevision
     void startupPage
+    void pluginUpdates
     return resolveChrome(location, uiSnapshot, locale)
-  }, [locale, location, navRevision, resolveChrome, startupPage, uiSnapshot])
+  }, [locale, location, navRevision, pluginUpdates, resolveChrome, startupPage, uiSnapshot])
 
   const mainRef = useRef<HTMLElement>(null)
   const headerRef = useRef<HTMLElement>(null)
@@ -897,6 +901,7 @@ export const DefaultShell: SlotComponent<DefaultShellProps> = (props) => {
                   <SidebarMenu className="gap-1.5">
                     {group.items.map((item) => {
                       const Icon = item.icon
+                      const BadgeComponent = item.badge
                       return (
                         <SidebarMenuItem key={item.id}>
                           <SidebarMenuButton
@@ -911,7 +916,14 @@ export const DefaultShell: SlotComponent<DefaultShellProps> = (props) => {
                                 handleSpaClick(event, item.onNavigate)
                               }}
                             >
-                              <Icon />
+                              {BadgeComponent ? (
+                                <span className="relative inline-flex shrink-0">
+                                  <Icon />
+                                  <BadgeComponent />
+                                </span>
+                              ) : (
+                                <Icon />
+                              )}
                               <span>{item.title}</span>
                             </a>
                           </SidebarMenuButton>
@@ -931,6 +943,7 @@ export const DefaultShell: SlotComponent<DefaultShellProps> = (props) => {
                     <SidebarMenu className="gap-1.5">
                       {chrome.accountItems.map((item) => {
                         const Icon = item.icon
+                        const BadgeComponent = item.badge
                         return (
                           <SidebarMenuItem key={item.id}>
                             <SidebarMenuButton
@@ -945,7 +958,14 @@ export const DefaultShell: SlotComponent<DefaultShellProps> = (props) => {
                                   handleSpaClick(event, item.onNavigate)
                                 }}
                               >
-                                <Icon />
+                                {BadgeComponent ? (
+                                  <span className="relative inline-flex shrink-0">
+                                    <Icon />
+                                    <BadgeComponent />
+                                  </span>
+                                ) : (
+                                  <Icon />
+                                )}
                                 <span>{item.title}</span>
                               </a>
                             </SidebarMenuButton>

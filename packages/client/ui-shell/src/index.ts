@@ -1,3 +1,4 @@
+import { createElement } from "react"
 import {
   definePlugin,
   PLUGIN_API_VERSION,
@@ -11,6 +12,7 @@ import {
   type PluginManifest,
   type PluginPageContribution,
   type PluginUIServiceSnapshot,
+  type PluginUpdatesSnapshot,
   type RouteLocation,
   type RouteTargetInput,
   type SlotName,
@@ -143,6 +145,27 @@ export const manifest: PluginManifest = {
   ],
 }
 
+const STATIC_PLUGIN_UPDATES_SNAPSHOT: PluginUpdatesSnapshot = {
+  updates: [],
+  count: 0,
+  checking: false,
+  lastCheckedAt: 0,
+}
+
+const STATIC_PLUGIN_UPDATES_SOURCE: ObservableSource<PluginUpdatesSnapshot> = {
+  getSnapshot: () => STATIC_PLUGIN_UPDATES_SNAPSHOT,
+  subscribe: () => () => {},
+}
+
+function SidebarUpdatesDot() {
+  return createElement("span", {
+    "aria-hidden": true,
+    "data-sidebar-updates-dot": "",
+    className:
+      "pointer-events-none absolute -top-0.5 -right-0.5 size-2 rounded-full bg-primary ring-2 ring-sidebar",
+  })
+}
+
 export const uiShellPlugin = definePlugin<
   readonly [
     "ui",
@@ -156,7 +179,7 @@ export const uiShellPlugin = definePlugin<
     "appearance",
   ],
   ShellPluginConfig,
-  readonly ["haptics", "http"]
+  readonly ["haptics", "http", "pluginUpdates"]
 >({
   manifest,
   inject: [
@@ -170,7 +193,7 @@ export const uiShellPlugin = definePlugin<
     "packageRuntime",
     "appearance",
   ] as const,
-  optionalInject: ["haptics", "http"] as const,
+  optionalInject: ["haptics", "http", "pluginUpdates"] as const,
   configSchema: {
     type: "object",
     properties: {
@@ -303,8 +326,16 @@ export const uiShellPlugin = definePlugin<
         : location.href
 
       const appNav = ctx.navigation.forScope<AppNavContribution>("app")
+      const hasPluginUpdates = (ctx.pluginUpdates?.getSnapshot().count ?? 0) > 0
+      const resolvedAppNav = hasPluginUpdates
+        ? appNav.map((item) =>
+            !item.badge && item.pluginId === "orahako.plugin-manager" && item.page === "plugins"
+              ? { ...item, badge: SidebarUpdatesDot }
+              : item
+          )
+        : appNav
       const { mainGroups, accountItems } = buildSidebarGroups({
-        appNav,
+        appNav: resolvedAppNav,
         navigationGroups: uiSnapshot.navigationGroups,
         pages: uiSnapshot.pages,
         activePage,
@@ -435,6 +466,7 @@ export const uiShellPlugin = definePlugin<
             backgroundUrl: media.urlSource,
             preference: ctx.packageRuntime.preferenceState ?? STATIC_PREFERENCE_SOURCE,
             appearance: appearanceSource,
+            pluginUpdates: ctx.pluginUpdates?.state ?? STATIC_PLUGIN_UPDATES_SOURCE,
           },
           setColorMode,
           syncThemeColor: () => ctx.appearance?.syncThemeColor?.(),

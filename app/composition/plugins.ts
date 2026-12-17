@@ -24,7 +24,11 @@ import {
   nativeRuntimePlugin,
   widgetRuntimePlugin,
 } from "@orahako/runtime-native"
-import { assetsRuntimePlugin, installerRuntimePlugin } from "@orahako/runtime-packages"
+import {
+  assetsRuntimePlugin,
+  installerRuntimePlugin,
+  pluginUpdatesRuntimePlugin,
+} from "@orahako/runtime-packages"
 import { navigationRuntimePlugin, routerRuntimePlugin } from "@orahako/runtime-router"
 import { settingsRegistryPlugin } from "@orahako/runtime-settings"
 import { slotRegistryPlugin } from "@orahako/runtime-slots"
@@ -67,6 +71,7 @@ export const platformPlugins = [
   widgetRuntimePlugin,
   assetsRuntimePlugin,
   installerRuntimePlugin,
+  pluginUpdatesRuntimePlugin,
   themeDefaultPlugin,
   uiShellPlugin,
   uiSettingsPlugin,

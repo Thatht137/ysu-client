@@ -4,7 +4,7 @@ import type { PluginMotionService } from "./motion"
 import type { HttpRequest, HttpResponse, PluginHttpService } from "./http"
 import type { PluginI18nService } from "./i18n"
 import type { PluginManifest } from "./manifest"
-import type { MarketplaceIndex } from "./market"
+import type { AvailablePluginUpdate, MarketplaceIndex } from "./market"
 import type { PluginHapticsService, PluginNativeService } from "./native"
 import type { PluginNavigationService } from "./navigation"
 import type { ObservableSource } from "./observable"
@@ -109,6 +109,25 @@ export interface PluginInstallerService {
   installFromMarket(pluginId: string): Promise<PluginManifest>
 }
 
+export interface PluginUpdatesSnapshot {
+  readonly updates: readonly AvailablePluginUpdate[]
+  readonly count: number
+  readonly checking: boolean
+  readonly lastCheckedAt: number
+}
+
+export interface PluginUpdatesCheckOptions {
+  readonly force?: boolean
+  readonly marketIndex?: MarketplaceIndex
+}
+
+export interface PluginUpdatesService {
+  readonly state: ObservableSource<PluginUpdatesSnapshot>
+  getSnapshot(): PluginUpdatesSnapshot
+  check(options?: PluginUpdatesCheckOptions): Promise<readonly AvailablePluginUpdate[]>
+  recompute(marketIndex?: MarketplaceIndex): Promise<readonly AvailablePluginUpdate[]>
+}
+
 export interface PluginManagerState {
   readonly manifest: PluginManifest
   readonly source?: "builtin" | "external"
@@ -129,6 +148,8 @@ export interface PluginManagerService {
   readonly environment?: ObservableSource<PluginEnvironmentSnapshot>
   /** Updates the shared environment snapshot and returns a disposer that resets it when still active. */
   setEnvironment?(snapshot: PluginEnvironmentSnapshot): () => void
+  /** Returns true when a root service is currently provided by the host runtime. */
+  hasService?(name: string): boolean
   enable(id: string): Promise<void>
   /** Policy-only stop; unlike disable(), this never changes user preferences. */
   suspend(id: string): void
@@ -202,6 +223,7 @@ export interface OrahakoServiceMap {
   widgets: PluginWidgetService
   assets: PluginAssetService
   plugins: PluginInstallerService
+  pluginUpdates: PluginUpdatesService
   packageRuntime: PluginPackageRuntime
   pluginManager: PluginManagerService
   schedule: ScheduleService

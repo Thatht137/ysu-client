@@ -26,6 +26,7 @@ export interface ShellSidebarItem {
   readonly title: string
   readonly href: string
   readonly icon: PluginIcon
+  readonly badge?: ComponentType
   readonly isActive: boolean
   readonly onNavigate: () => void
 }
@@ -180,6 +181,7 @@ export function buildSidebarGroups(options: {
       }),
       href: options.formatHref(rawHref),
       icon: item.icon,
+      ...(item.badge ? { badge: item.badge } : {}),
       isActive: active,
       onNavigate: () => options.pushTarget(item.pluginId, item.page, item.params),
     }

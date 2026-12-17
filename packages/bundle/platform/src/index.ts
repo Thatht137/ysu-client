@@ -37,6 +37,7 @@ export const platformBundle = defineBundle({
     { id: "orahako.runtime.widgets", protected: true },
     { id: "orahako.runtime.assets", protected: true },
     { id: "orahako.runtime.installer", protected: true },
+    { id: "orahako.runtime.plugin-updates", protected: true },
     { id: "orahako.theme.default" },
     { id: "orahako.shell", protected: true },
     { id: "orahako.settings", protected: true },

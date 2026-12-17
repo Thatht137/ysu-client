@@ -15,6 +15,13 @@ import {
   type ScopedPluginService,
 } from "@orahako/sdk"
 
+export {
+  createPluginUpdatesService,
+  PLUGIN_UPDATES_CHECK_INTERVAL_MS,
+  pluginUpdatesRuntimePlugin,
+  type PluginUpdatesControllerOptions,
+} from "./plugin-updates"
+
 export type InstallerRuntimeConfig = {
   readonly marketUrl: string
   readonly appVersion: string

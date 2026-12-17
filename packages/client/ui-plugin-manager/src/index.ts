@@ -107,6 +107,7 @@ const STATIC_ENVIRONMENT_SOURCE: ObservableSource<PluginEnvironmentSnapshot> = {
 export const pluginManagerPlugin = definePlugin({
   manifest: pluginManagerManifest,
   inject: ["ui", "slots", "router", "i18n", "storage", "pluginManager", "packageRuntime"] as const,
+  optionalInject: ["pluginUpdates"] as const,
   apply(ctx) {
     const preferencesStore = pluginManagerPreferencesStore.create(ctx.storage)
     ctx.effect(() => () => preferencesStore.dispose())
@@ -131,7 +132,7 @@ export const pluginManagerPlugin = definePlugin({
 
     let scopedNavCleanups: Array<() => void> = []
     let registeredMarketActive = false
-    let currentHasUpdates = false
+    let currentHasUpdates = (ctx.pluginUpdates?.getSnapshot().count ?? 0) > 0
 
     const clearScopedNav = (): void => {
       for (const dispose of scopedNavCleanups) dispose()
@@ -199,8 +200,12 @@ export const pluginManagerPlugin = definePlugin({
 
     syncScopedNav()
     const unsubscribePrefNav = preferenceSource.subscribe(syncScopedNav)
+    const unsubscribeUpdatesNav = ctx.pluginUpdates?.state.subscribe(() => {
+      setHasUpdates((ctx.pluginUpdates?.getSnapshot().count ?? 0) > 0)
+    })
     ctx.effect(() => () => {
       unsubscribePrefNav()
+      unsubscribeUpdatesNav?.()
       clearScopedNav()
       clearReadmeCache()
     })
@@ -324,9 +329,13 @@ export const pluginManagerPlugin = definePlugin({
               })
             },
             setHasUpdates,
+            syncPluginUpdates: (index: MarketplaceIndex) => {
+              void ctx.pluginUpdates?.check({ marketIndex: index })
+            },
             markSessionInstalled: controller.markSessionInstalled,
             clearSessionInstalled: controller.clearSessionInstalled,
             isSafeMode: () => ctx.packageRuntime.safeMode?.() ?? false,
+            hasService: (name: string) => ctx.pluginManager.hasService?.(name) ?? true,
             getPlatform: getHostPlatform,
             registerPullRefresh: (handler) => {
               pullRefreshHandler = handler
@@ -389,6 +398,7 @@ export const pluginManagerPlugin = definePlugin({
           },
           markSessionInstalled: controller.markSessionInstalled,
           clearSessionInstalled: controller.clearSessionInstalled,
+          hasService: (name: string) => ctx.pluginManager.hasService?.(name) ?? true,
           getPlatform: getHostPlatform,
           openPluginDetail: (id: string) => {
             ctx.router.push({ route: "plugin-detail", params: { id } })
@@ -404,6 +414,7 @@ export const pluginManagerPlugin = definePlugin({
             location: ctx.router.current,
             states: ctx.pluginManager.state,
             ui: ctx.ui.state,
+            environment: environmentSource,
             preference: preferenceSource,
             installing: installingSource,
             activity: controller.activity,
