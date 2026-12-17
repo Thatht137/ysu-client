@@ -52,7 +52,7 @@
 3. 运行 `./scripts/release.sh`：预检（stable 必须来自 `main`、工作区干净、提交已推送、tag 不存在）→ 创建草稿 → 编辑 notes → 发布。
 4. 用 `gh run watch` 等待 `.github/workflows/release.yml` 完成。
 5. 用 `gh release view` 确认 `dist.zip`、`app-release-*-universal.apk`、`app-release-*-arm64-v8a.apk` 与 `app-release-*-armeabi-v7a.apk` 已上传，且 `/api/version` 已同步最新通道元数据。
-6. **本地构建并补传鸿蒙 HAP**（GitHub Actions 暂不支持自动化构建鸿蒙包）：`release.yml` 完成并同步 `/api/version` 后，在装有 `hvigorw` 的本机执行 `RELEASE_TOKEN=<token> scripts/release-harmony.sh v<version>`，上传 `app-harmony-<version>-unsigned.hap` 至该 Release 并将 `hapDownloadUrl`、`hapChecksum` 与 `minHarmonyVersionCode` 同步到 `/api/version`（鸿蒙壳版本有变更时务必执行，常规版本也建议随发版同步补传）。
+6. **本地构建并补传鸿蒙 HAP**（GitHub Actions 暂不支持自动化构建鸿蒙包）：`release.yml` 完成并同步 `/api/version` 后，在装有 `hvigorw` 的本机执行 `scripts/release-harmony.sh v<version>`，上传 `app-harmony-<version>-unsigned.hap` 至该 Release，并自动读取 `RELEASE_TOKEN`（优先环境变量，其次 `website/.env`，缺失时通过 `edgeone makers env pull` 拉取）将 `hapDownloadUrl`、`hapChecksum` 与 `minHarmonyVersionCode` 同步到 `/api/version`（鸿蒙壳版本有变更时务必执行，常规版本也建议随发版同步补传）。
 7. 发布后修改 notes 时，仅重跑原 Release Actions 的 `sync-version` job（`gh run rerun <run-id> --job <job-id>`），不要重跑整个 workflow；草稿阶段的编辑不会触发构建。
 
 ## 产物分发与校验
@@ -69,5 +69,5 @@
   scripts/release-harmony.sh           # 仅在本地产出 app-harmony-<version>-unsigned.hap 并打印 SHA-256
   scripts/release-harmony.sh v0.16.0   # 构建并上传至已有 GitHub Release v0.16.0
   ```
-  带 tag 上传且设置 `RELEASE_TOKEN` 时，脚本会读取鸿蒙壳 `versionCode`，并将 `"hapDownloadUrl"`、`"hapChecksum"` 与 `minHarmonyVersionCode` 同步至 `/api/version`；未设置时仅上传产物。支持的鸿蒙壳可在应用内下载、打开或保存 HAP。
+  带 tag 上传时，脚本会读取鸿蒙壳 `versionCode`，并按"环境变量 `RELEASE_TOKEN` → `website/.env` → `edgeone makers env pull`"的顺序自动获取 token，将 `"hapDownloadUrl"`、`"hapChecksum"` 与 `minHarmonyVersionCode` 同步至 `/api/version`；无法获取 token 时仅上传产物。支持的鸿蒙壳可在应用内下载、打开或保存 HAP。
 - **用户侧安装说明**：未上架 AppGallery 阶段发布的产物为未签名包（`*-unsigned.hap`），真机需通过 `Auto-Installer` / `HapSign` 等社区自签工具或 DevEco Studio 自动签名后安装；请勿将本地自动生成的 `harmony/.sign/` 或个人 `signingConfigs` 提交到仓库。

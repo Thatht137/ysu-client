@@ -50,7 +50,40 @@ if [[ -n "$TAG" ]]; then
   rm -f "$ASSET_NAME"
   echo "==> Uploaded $ASSET_NAME to $TAG"
 
-  if [[ -n "${RELEASE_TOKEN:-}" ]]; then
+  TOKEN="${RELEASE_TOKEN:-}"
+  read_env_token() {
+    node -e '
+      const fs = require("node:fs")
+      const file = process.argv[1]
+      if (!fs.existsSync(file)) process.exit(0)
+      for (const rawLine of fs.readFileSync(file, "utf8").split(/\r?\n/)) {
+        const line = rawLine.trim()
+        if (!line || line.startsWith("#")) continue
+        const match = line.match(/^(?:export\s+)?RELEASE_TOKEN\s*=\s*(.*)$/)
+        if (!match) continue
+        let value = match[1].trim()
+        if (
+          (value.startsWith("\"") && value.endsWith("\"")) ||
+          (value.startsWith("\x27") && value.endsWith("\x27"))
+        ) {
+          value = value.slice(1, -1)
+        }
+        process.stdout.write(value)
+        process.exit(0)
+      }
+    ' "$ROOT_DIR/website/.env"
+  }
+
+  if [[ -z "$TOKEN" ]]; then
+    TOKEN="$(read_env_token)"
+  fi
+  if [[ -z "$TOKEN" ]] && command -v edgeone >/dev/null 2>&1; then
+    echo "==> Pulling RELEASE_TOKEN via edgeone makers env pull..."
+    (cd "$ROOT_DIR/website" && edgeone makers env pull) || true
+    TOKEN="$(read_env_token)"
+  fi
+
+  if [[ -n "$TOKEN" ]]; then
     case "$VERSION" in
       *-canary*) CHANNEL="canary" ;;
       *-beta* | *-rc*) CHANNEL="beta" ;;
@@ -70,12 +103,12 @@ if [[ -n "$TAG" ]]; then
     )"
     echo "==> Syncing HarmonyOS HAP metadata to /api/version ($CHANNEL)..."
     curl -fsS -X PATCH "${VERSION_API_URL:-https://orahako.welain.com/api/version}" \
-      --header "Authorization: Bearer ${RELEASE_TOKEN}" \
+      --header "Authorization: Bearer ${TOKEN}" \
       --header "Content-Type: application/json" \
       --data "$SYNC_PAYLOAD"
     echo
   else
-    echo "==> /api/version not synced: RELEASE_TOKEN is unset."
+    echo "==> /api/version not synced: RELEASE_TOKEN is unavailable (set env or log in via edgeone CLI)."
   fi
 else
   echo "==> Local build ready at $ROOT_DIR/$ASSET_NAME (pass a release tag to upload)."
