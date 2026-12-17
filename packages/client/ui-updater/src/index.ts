@@ -72,6 +72,10 @@ export {
 }
 
 export type {
+  NativePackageAction,
+  NativePackageDeliveryResult,
+  NativePackageKind,
+  NativePackageUpdate,
   PluginUpdateService,
   UpdateApkVariant,
   UpdateChannel,
@@ -348,7 +352,7 @@ export const updaterPlugin = definePlugin<
           })
           .then((info) => {
             if (disposed) return
-            if (info.available || info.apkUpdateAvailable || info.shellUpdateRequired) {
+            if (info.available || info.shellUpdateRequired) {
               runtimeStore.actions.presentUpdate(info)
             }
           })

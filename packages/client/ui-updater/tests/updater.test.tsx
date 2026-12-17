@@ -28,6 +28,7 @@ import {
 } from "@orahako/sdk"
 import {
   ConfiguredUpdateService,
+  EMPTY_UPDATE,
   createPwaController,
   getVersionChannel,
   isNewer,
@@ -59,6 +60,7 @@ function jsonResponse(body: unknown): Response {
 
 const WEB_SHA = "a".repeat(64)
 const APK_SHA = "b".repeat(64)
+const HAP_SHA = "e".repeat(64)
 
 describe("@orahako/ui-updater", () => {
   beforeEach(() => {
@@ -248,9 +250,7 @@ describe("@orahako/ui-updater", () => {
       downloadUrl: "https://mirror.example.test/https://downloads.example.test/bundle.zip",
       webChecksum: WEB_SHA,
       body: "Release notes",
-      apkUpdateAvailable: false,
-      apkDownloadUrl: "",
-      apkChecksum: "",
+      nativePackage: null,
       shellUpdateRequired: false,
       releaseUrl: "",
     })
@@ -362,9 +362,7 @@ describe("@orahako/ui-updater", () => {
       downloadUrl: "https://downloads.example.test/dist-1.1.0-rc.1.zip",
       webChecksum: "",
       body: "Beta OTA",
-      apkUpdateAvailable: false,
-      apkDownloadUrl: "",
-      apkChecksum: "",
+      nativePackage: null,
       shellUpdateRequired: false,
       releaseUrl: "",
     })
@@ -401,9 +399,7 @@ describe("@orahako/ui-updater", () => {
       downloadUrl: "https://downloads.example.test/dist-1.2.0-canary.1.zip",
       webChecksum: "",
       body: "Canary OTA",
-      apkUpdateAvailable: false,
-      apkDownloadUrl: "",
-      apkChecksum: "",
+      nativePackage: null,
       shellUpdateRequired: false,
       releaseUrl: "",
     })
@@ -438,10 +434,12 @@ describe("@orahako/ui-updater", () => {
       downloadUrl: "https://downloads.example.test/dist-1.2.0-rc.1.zip",
       webChecksum: "",
       body: "Stable native",
-      apkUpdateAvailable: true,
-      apkDownloadUrl: "https://downloads.example.test/app-1.1.0.apk",
-      apkChecksum: APK_SHA,
-      shellUpdateRequired: false,
+      nativePackage: {
+        kind: "apk",
+        downloadUrl: "https://downloads.example.test/app-1.1.0.apk",
+        checksum: APK_SHA,
+      },
+      shellUpdateRequired: true,
       releaseUrl: "",
     })
   })
@@ -481,14 +479,20 @@ describe("@orahako/ui-updater", () => {
       }).checkForUpdate()
 
     await expect(check(async () => ["arm64-v8a", "armeabi-v7a"])).resolves.toMatchObject({
-      apkUpdateAvailable: true,
-      apkDownloadUrl: "https://downloads.example.test/app-arm64-v8a.apk",
-      apkChecksum: "d".repeat(64),
+      nativePackage: {
+        kind: "apk",
+        downloadUrl: "https://downloads.example.test/app-arm64-v8a.apk",
+        checksum: "d".repeat(64),
+      },
+      shellUpdateRequired: true,
     })
     await expect(check(async () => ["armeabi-v7a"])).resolves.toMatchObject({
-      apkUpdateAvailable: true,
-      apkDownloadUrl: "https://downloads.example.test/app-armeabi-v7a.apk",
-      apkChecksum: "c".repeat(64),
+      nativePackage: {
+        kind: "apk",
+        downloadUrl: "https://downloads.example.test/app-armeabi-v7a.apk",
+        checksum: "c".repeat(64),
+      },
+      shellUpdateRequired: true,
     })
 
     // A new Web OTA running in an old shell cannot query ABIs; universal keeps it safe.
@@ -497,9 +501,12 @@ describe("@orahako/ui-updater", () => {
         throw new Error("unimplemented")
       })
     ).resolves.toMatchObject({
-      apkUpdateAvailable: true,
-      apkDownloadUrl: "https://downloads.example.test/app-universal.apk",
-      apkChecksum: APK_SHA,
+      nativePackage: {
+        kind: "apk",
+        downloadUrl: "https://downloads.example.test/app-universal.apk",
+        checksum: APK_SHA,
+      },
+      shellUpdateRequired: true,
     })
 
     await expect(check(async () => ["x86_64"])).rejects.toThrow(
@@ -565,10 +572,12 @@ describe("@orahako/ui-updater", () => {
     })
 
     await expect(service.checkForUpdate()).resolves.toMatchObject({
-      apkUpdateAvailable: true,
-      apkDownloadUrl: "https://downloads.example.test/next-arm64-v8a.apk",
-      apkChecksum: "d".repeat(64),
-      shellUpdateRequired: false,
+      nativePackage: {
+        kind: "apk",
+        downloadUrl: "https://downloads.example.test/next-arm64-v8a.apk",
+        checksum: "d".repeat(64),
+      },
+      shellUpdateRequired: true,
       releaseUrl: "",
     })
   })
@@ -604,9 +613,7 @@ describe("@orahako/ui-updater", () => {
       downloadUrl: "https://downloads.example.test/dist-1.1.0.zip",
       webChecksum: WEB_SHA,
       body: "Harmony OTA allowed",
-      apkUpdateAvailable: false,
-      apkDownloadUrl: "",
-      apkChecksum: "",
+      nativePackage: null,
       shellUpdateRequired: false,
       releaseUrl: "https://github.com/Youwenqwq/orahako/releases/tag/v1.1.0",
     })
@@ -628,9 +635,7 @@ describe("@orahako/ui-updater", () => {
       downloadUrl: "https://downloads.example.test/dist-1.2.0.zip",
       webChecksum: WEB_SHA,
       body: "Harmony shell upgrade required",
-      apkUpdateAvailable: false,
-      apkDownloadUrl: "",
-      apkChecksum: "",
+      nativePackage: null,
       shellUpdateRequired: true,
       releaseUrl: "https://github.com/Youwenqwq/orahako/releases/tag/v1.2.0",
     })
@@ -652,12 +657,141 @@ describe("@orahako/ui-updater", () => {
       downloadUrl: "https://downloads.example.test/dist-1.0.0.zip",
       webChecksum: WEB_SHA,
       body: "Harmony shell refresh",
-      apkUpdateAvailable: false,
-      apkDownloadUrl: "",
-      apkChecksum: "",
+      nativePackage: null,
       shellUpdateRequired: true,
       releaseUrl: "https://github.com/Youwenqwq/orahako/releases/tag/v1.0.0",
     })
+  })
+
+  it("resolves mirrored HarmonyOS packages and falls back when HAP metadata is absent", async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal("fetch", fetchMock)
+    const service = new ConfiguredUpdateService({
+      manifestUrl: "https://orahako.example.test/api/version",
+      currentVersion: "1.0.0",
+      mirrorableOrigins: ["https://downloads.example.test"],
+      native: {
+        isNative: true,
+        platform: "harmony",
+        capabilities: {} as PluginNativeService["capabilities"],
+      },
+    })
+
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({
+        webVersion: "1.2.0",
+        webDownloadUrl: "https://downloads.example.test/dist-1.2.0.zip",
+        webChecksum: WEB_SHA,
+        minHarmonyVersionCode: 101,
+        hapDownloadUrl: " https://downloads.example.test/app-harmony-unsigned.hap ",
+        hapChecksum: HAP_SHA,
+      })
+    )
+    await expect(
+      service.checkForUpdate({ mirror: "https://mirror.example.test/" })
+    ).resolves.toMatchObject({
+      available: false,
+      shellUpdateRequired: true,
+      nativePackage: {
+        kind: "hap",
+        downloadUrl:
+          "https://mirror.example.test/https://downloads.example.test/app-harmony-unsigned.hap",
+        checksum: HAP_SHA,
+        fileName: "app-harmony-1.2.0-unsigned.hap",
+        mimeType: "openharmony.hap",
+      },
+    })
+
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({
+        webVersion: "1.2.0",
+        minHarmonyVersionCode: 101,
+      })
+    )
+    await expect(service.checkForUpdate()).resolves.toMatchObject({
+      available: false,
+      shellUpdateRequired: true,
+      nativePackage: null,
+    })
+  })
+
+  it("downloads and delivers HarmonyOS packages through native file capabilities", async () => {
+    let exportSaved = true
+    const invoke = vi.fn(async (_id: string, method: string) => {
+      if (method === "downloadFile") return { path: "/cache/app-harmony-unsigned.hap" }
+      if (method === "exportFile") return { saved: exportSaved }
+      return {}
+    })
+    const service = new ConfiguredUpdateService({
+      currentVersion: "1.0.0",
+      native: {
+        isNative: true,
+        platform: "harmony",
+        capabilities: {
+          list: () => [
+            {
+              id: "native.files",
+              version: 1,
+              methods: ["downloadFile", "openFile", "exportFile"],
+            },
+          ],
+          has: () => true,
+          acquire: async () => async () => {},
+          invoke: invoke as PluginNativeService["capabilities"]["invoke"],
+        },
+      },
+    })
+    const info = {
+      ...EMPTY_UPDATE,
+      nativePackage: {
+        kind: "hap" as const,
+        downloadUrl: "https://downloads.example.test/app-harmony-unsigned.hap",
+        checksum: HAP_SHA,
+        fileName: "app-harmony-1.2.0-unsigned.hap",
+        mimeType: "openharmony.hap",
+      },
+    }
+
+    expect(service.getNativePackageActions()).toEqual(["open", "save"])
+    await service.downloadNativePackage(info)
+    expect(invoke).toHaveBeenCalledWith("native.files", "downloadFile", {
+      url: "https://downloads.example.test/app-harmony-unsigned.hap",
+      sha256: HAP_SHA,
+      fileName: "app-harmony-1.2.0-unsigned.hap",
+    })
+
+    await expect(service.deliverNativePackage("open")).resolves.toEqual({ completed: true })
+    expect(invoke).toHaveBeenCalledWith("native.files", "openFile", {
+      path: "/cache/app-harmony-unsigned.hap",
+      mimeType: "openharmony.hap",
+    })
+
+    await expect(service.deliverNativePackage("save")).resolves.toEqual({ completed: true })
+    expect(invoke).toHaveBeenCalledWith("native.files", "exportFile", {
+      path: "/cache/app-harmony-unsigned.hap",
+      fileName: "app-harmony-1.2.0-unsigned.hap",
+    })
+
+    exportSaved = false
+    await expect(service.deliverNativePackage("save")).resolves.toEqual({ completed: false })
+  })
+
+  it("hides in-app HarmonyOS delivery when the shell cannot download files", () => {
+    const service = new ConfiguredUpdateService({
+      currentVersion: "1.0.0",
+      native: {
+        isNative: true,
+        platform: "harmony",
+        capabilities: {
+          list: () => [{ id: "native.files", version: 1, methods: ["openFile", "exportFile"] }],
+          has: () => true,
+          acquire: async () => async () => {},
+          invoke: (async () => undefined) as PluginNativeService["capabilities"]["invoke"],
+        },
+      },
+    })
+
+    expect(service.getNativePackageActions()).toEqual([])
   })
 
   it("notifies native.ota@1 on native startup, provides updater service, and contributes overlay/settings/about slots", async () => {
@@ -754,9 +888,7 @@ describe("@orahako/ui-updater", () => {
         downloadUrl: "https://downloads.example.test/dist.zip",
         webChecksum: WEB_SHA,
         body: "",
-        apkUpdateAvailable: false,
-        apkDownloadUrl: "",
-        apkChecksum: "",
+        nativePackage: null,
         shellUpdateRequired: false,
         releaseUrl: "",
       })
@@ -773,12 +905,16 @@ describe("@orahako/ui-updater", () => {
       await updater.resetToBuiltin()
       expect(invokeSpy).toHaveBeenCalledWith("native.ota", "reset", undefined)
       const apkInfo = await updater.checkForUpdate()
-      expect(apkInfo.apkUpdateAvailable).toBe(true)
+      expect(apkInfo.nativePackage).toEqual({
+        kind: "apk",
+        downloadUrl: "https://downloads.example.test/app-1.3.0.apk",
+        checksum: APK_SHA,
+      })
       expect(apkInfo.version).toBe("1.3.0")
-      expect(apkInfo.apkChecksum).toBe(APK_SHA)
+      expect(updater.getNativePackageActions()).toEqual(["install"])
 
-      await updater.downloadApkInApp(apkInfo)
-      await updater.installDownloadedApk()
+      await updater.downloadNativePackage(apkInfo)
+      await expect(updater.deliverNativePackage("install")).resolves.toEqual({ completed: true })
       expect(invokeSpy).toHaveBeenCalledWith("native.files", "downloadApk", {
         url: "https://downloads.example.test/app-1.3.0.apk",
         sha256: APK_SHA,

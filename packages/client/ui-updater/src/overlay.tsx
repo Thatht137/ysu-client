@@ -17,7 +17,8 @@ import {
 import type { UpdaterDictionary } from "./dictionary"
 import type { UpdaterRuntimeStore } from "./store"
 
-type DialogPhase = "idle" | "downloading" | "downloaded" | "installing" | "error"
+type DialogPhase =
+  "idle" | "downloading" | "downloaded" | "installing" | "opening" | "saving" | "error"
 
 export interface UpdaterOverlayInject {
   readonly updater: PluginUpdateService
@@ -39,27 +40,34 @@ export const UpdaterOverlay: SlotComponent<UpdaterOverlayProps> = (props) => {
   const [phase, setPhase] = useState<DialogPhase>("idle")
   const [progress, setProgress] = useState(0)
   const [errorMsg, setErrorMsg] = useState("")
+  const [packageSaved, setPackageSaved] = useState(false)
 
-  const isApk = updateInfo?.apkUpdateAvailable ?? false
-  const isShellUpdate = !isApk && (updateInfo?.shellUpdateRequired ?? false)
-  const isWebBundle = !isApk && !isShellUpdate && (updateInfo?.available ?? false)
-  const isBusy = phase === "downloading" || phase === "installing"
-  const canShowDialog = showDialog && updateInfo !== null && (isApk || isShellUpdate || isWebBundle)
+  const nativeActions = updater.getNativePackageActions()
+  const canDownloadNative = Boolean(updateInfo?.nativePackage && nativeActions.length > 0)
+  const isShellFallback = Boolean(updateInfo?.shellUpdateRequired && !canDownloadNative)
+  const isWebBundle = Boolean(!updateInfo?.shellUpdateRequired && updateInfo?.available)
+  const isHarmonyPackage = canDownloadNative && updateInfo?.nativePackage?.kind === "hap"
+  const isBusy =
+    phase === "downloading" || phase === "installing" || phase === "opening" || phase === "saving"
+  const canShowDialog =
+    showDialog && updateInfo !== null && (canDownloadNative || isShellFallback || isWebBundle)
 
   const handleClose = useCallback(() => {
     actions.setShowDialog(false)
     setPhase("idle")
     setProgress(0)
     setErrorMsg("")
+    setPackageSaved(false)
   }, [actions])
 
   const handleDownload = useCallback(async () => {
     if (!updateInfo) return
     setPhase("downloading")
     setProgress(0)
+    setPackageSaved(false)
     try {
-      if (isApk) {
-        await updater.downloadApkInApp(updateInfo, setProgress)
+      if (canDownloadNative) {
+        await updater.downloadNativePackage(updateInfo, setProgress)
       } else {
         await updater.downloadAndApply(updateInfo, setProgress)
       }
@@ -68,7 +76,7 @@ export const UpdaterOverlay: SlotComponent<UpdaterOverlayProps> = (props) => {
       setErrorMsg(t("errorDownload"))
       setPhase("error")
     }
-  }, [isApk, t, updateInfo, updater])
+  }, [canDownloadNative, t, updateInfo, updater])
 
   const handleRestart = useCallback(async () => {
     try {
@@ -79,10 +87,10 @@ export const UpdaterOverlay: SlotComponent<UpdaterOverlayProps> = (props) => {
     }
   }, [t, updater])
 
-  const handleInstallApk = useCallback(async () => {
+  const handleInstall = useCallback(async () => {
     setPhase("installing")
     try {
-      await updater.installDownloadedApk()
+      await updater.deliverNativePackage("install")
       handleClose()
     } catch {
       setErrorMsg(t("errorUnknown"))
@@ -90,24 +98,43 @@ export const UpdaterOverlay: SlotComponent<UpdaterOverlayProps> = (props) => {
     }
   }, [handleClose, t, updater])
 
+  const handleHarmonyDelivery = useCallback(
+    async (action: "open" | "save") => {
+      setPhase(action === "open" ? "opening" : "saving")
+      try {
+        const result = await updater.deliverNativePackage(action)
+        if (action === "open" && result.completed) {
+          handleClose()
+          return
+        }
+        if (action === "save" && result.completed) setPackageSaved(true)
+        setPhase("downloaded")
+      } catch {
+        setErrorMsg(t("errorUnknown"))
+        setPhase("error")
+      }
+    },
+    [handleClose, t, updater]
+  )
+
   const title =
-    isApk || isShellUpdate
+    canDownloadNative || isShellFallback
       ? t("apkNewVersionTitle", { version: updateInfo?.version ?? "" })
       : t("newVersionTitle", { version: updateInfo?.version ?? "" })
 
   const primaryLabel =
     phase === "downloaded"
-      ? isApk
+      ? canDownloadNative
         ? t("install")
         : t("restartNow")
       : phase === "installing"
         ? t("installing")
-        : isApk
+        : canDownloadNative
           ? t("apkDownload")
           : t("download")
 
   const primaryAction =
-    phase === "downloaded" ? (isApk ? handleInstallApk : handleRestart) : handleDownload
+    phase === "downloaded" ? (canDownloadNative ? handleInstall : handleRestart) : handleDownload
 
   return (
     <Dialog
@@ -141,10 +168,18 @@ export const UpdaterOverlay: SlotComponent<UpdaterOverlayProps> = (props) => {
             <p className="text-sm text-destructive">{errorMsg}</p>
           ) : (
             <div className="max-w-full min-w-0 space-y-2 overflow-x-clip text-sm wrap-anywhere">
-              {isShellUpdate && (
+              {isHarmonyPackage && (
+                <p className="rounded-lg bg-muted/60 px-3 py-2 text-xs leading-relaxed text-muted-foreground">
+                  {t("shellPackageNotice")}
+                </p>
+              )}
+              {isShellFallback && (
                 <p className="rounded-lg bg-muted/60 px-3 py-2 text-xs leading-relaxed text-muted-foreground">
                   {t("shellUpdateNotice")}
                 </p>
+              )}
+              {packageSaved && phase === "downloaded" && (
+                <p className="text-xs text-muted-foreground">{t("packageSaved")}</p>
               )}
               {updateInfo?.body ? (
                 <Suspense fallback={<p className="whitespace-pre-wrap">{updateInfo.body}</p>}>
@@ -157,8 +192,8 @@ export const UpdaterOverlay: SlotComponent<UpdaterOverlayProps> = (props) => {
           )}
         </div>
 
-        <DialogFooter>
-          {isShellUpdate ? (
+        <DialogFooter className="flex-wrap">
+          {isShellFallback ? (
             updateInfo?.releaseUrl ? (
               <>
                 <Button variant="outline" onClick={handleClose}>
@@ -178,6 +213,29 @@ export const UpdaterOverlay: SlotComponent<UpdaterOverlayProps> = (props) => {
             ) : (
               <Button onClick={handleClose}>{t("ok")}</Button>
             )
+          ) : isHarmonyPackage &&
+            (phase === "downloaded" || phase === "opening" || phase === "saving") ? (
+            <>
+              {!isBusy && (
+                <Button variant="outline" onClick={handleClose}>
+                  {packageSaved ? t("done") : t("skip")}
+                </Button>
+              )}
+              {nativeActions.includes("save") && (
+                <Button
+                  variant={nativeActions.includes("open") ? "outline" : "default"}
+                  onClick={() => void handleHarmonyDelivery("save")}
+                  disabled={isBusy}
+                >
+                  {phase === "saving" ? t("savingPackage") : t("savePackage")}
+                </Button>
+              )}
+              {nativeActions.includes("open") && (
+                <Button onClick={() => void handleHarmonyDelivery("open")} disabled={isBusy}>
+                  {phase === "opening" ? t("openingPackage") : t("openWithOtherApp")}
+                </Button>
+              )}
+            </>
           ) : (
             <>
               {!isBusy && (

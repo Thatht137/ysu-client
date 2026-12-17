@@ -22,6 +22,8 @@ export interface UpdateManifestEntry {
   readonly apkDownloadUrl?: string
   /** SHA-256 (lowercase hex) of the signed universal APK. */
   readonly apkChecksum?: string
+  readonly hapDownloadUrl?: string
+  readonly hapChecksum?: string
   readonly apkVariants?: Partial<Record<"arm64-v8a" | "armeabi-v7a", UpdateApkVariant>>
   readonly minApkVersionCode?: number
   readonly minHarmonyVersionCode?: number
@@ -33,15 +35,29 @@ export interface UpdateManifest extends UpdateManifestEntry {
   readonly channels?: Partial<Record<UpdateChannel, UpdateManifestEntry>>
 }
 
+export type NativePackageKind = "apk" | "hap"
+
+export type NativePackageAction = "install" | "open" | "save"
+
+export interface NativePackageUpdate {
+  readonly kind: NativePackageKind
+  readonly downloadUrl: string
+  readonly checksum: string
+  readonly fileName?: string
+  readonly mimeType?: string
+}
+
+export interface NativePackageDeliveryResult {
+  readonly completed: boolean
+}
+
 export interface UpdateInfo {
   readonly available: boolean
   readonly version: string
   readonly downloadUrl: string
   readonly webChecksum: string
   readonly body: string
-  readonly apkUpdateAvailable: boolean
-  readonly apkDownloadUrl: string
-  readonly apkChecksum: string
+  readonly nativePackage: NativePackageUpdate | null
   readonly shellUpdateRequired: boolean
   readonly releaseUrl: string
 }
@@ -58,10 +74,10 @@ export interface PluginUpdateService {
   downloadAndApply(info: UpdateInfo, onProgress?: (percent: number) => void): Promise<void>
   applyAndRestart(): Promise<void>
   resetToBuiltin(): Promise<void>
-  openApkDownload(url: string): void
-  downloadApkInApp(info: UpdateInfo, onProgress?: (percent: number) => void): Promise<void>
-  installDownloadedApk(): Promise<void>
-  clearApkCache(): Promise<void>
+  getNativePackageActions(): readonly NativePackageAction[]
+  downloadNativePackage(info: UpdateInfo, onProgress?: (percent: number) => void): Promise<void>
+  deliverNativePackage(action: NativePackageAction): Promise<NativePackageDeliveryResult>
+  clearNativePackageCache(): Promise<void>
 }
 
 import "@orahako/sdk"

@@ -10,6 +10,9 @@ import {
   type PluginNativeService,
 } from "@orahako/sdk"
 import type {
+  NativePackageAction,
+  NativePackageDeliveryResult,
+  NativePackageUpdate,
   PluginUpdateService,
   UpdateApkVariant,
   UpdateChannel,
@@ -30,9 +33,7 @@ export const EMPTY_UPDATE: UpdateInfo = {
   downloadUrl: "",
   webChecksum: "",
   body: "",
-  apkUpdateAvailable: false,
-  apkDownloadUrl: "",
-  apkChecksum: "",
+  nativePackage: null,
   shellUpdateRequired: false,
   releaseUrl: "",
 }
@@ -106,6 +107,8 @@ function toTopLevelEntry(data: UpdateManifest): UpdateManifestEntry {
     ...(data.apkVersionCode !== undefined ? { apkVersionCode: data.apkVersionCode } : {}),
     ...(data.apkDownloadUrl !== undefined ? { apkDownloadUrl: data.apkDownloadUrl } : {}),
     ...(data.apkChecksum !== undefined ? { apkChecksum: data.apkChecksum } : {}),
+    ...(data.hapDownloadUrl !== undefined ? { hapDownloadUrl: data.hapDownloadUrl } : {}),
+    ...(data.hapChecksum !== undefined ? { hapChecksum: data.hapChecksum } : {}),
     ...(data.apkVariants !== undefined ? { apkVariants: data.apkVariants } : {}),
     ...(data.minApkVersionCode !== undefined ? { minApkVersionCode: data.minApkVersionCode } : {}),
     ...(data.minHarmonyVersionCode !== undefined
@@ -226,7 +229,7 @@ export class ConfiguredUpdateService implements PluginUpdateService {
   private readonly getSupportedAbis: () => Promise<readonly string[]>
   private readonly memory = new Map<string, string>()
   private readonly now: () => number
-  private lastDownloadedApkPath: string | null = null
+  private lastDownloadedPackage: { path: string; package: NativePackageUpdate } | null = null
   private disposed = false
 
   constructor({
@@ -303,9 +306,7 @@ export class ConfiguredUpdateService implements PluginUpdateService {
       let available = Boolean(webUpdateCandidate)
       let version = displayCandidate.webVersion
       let body = displayCandidate.body ?? ""
-      let apkUpdateAvailable = false
-      let apkDownloadUrl = ""
-      let apkChecksum = ""
+      let nativePackage: NativePackageUpdate | null = null
       let shellUpdateRequired = false
       let releaseUrl = displayCandidate.releaseUrl?.trim() ?? ""
       const downloadUrl = displayCandidate.webDownloadUrl
@@ -325,11 +326,12 @@ export class ConfiguredUpdateService implements PluginUpdateService {
         if (apkCandidate) {
           version = apkCandidate.webVersion
           body = apkCandidate.body ?? ""
-          apkUpdateAvailable = true
-          apkDownloadUrl = apkCandidate.apkDownloadUrl
-            ? this.withMirror(mirror, apkCandidate.apkDownloadUrl)
-            : ""
-          apkChecksum = apkCandidate.apkChecksum ?? ""
+          shellUpdateRequired = true
+          nativePackage = {
+            kind: "apk",
+            downloadUrl: this.withMirror(mirror, apkCandidate.apkDownloadUrl!),
+            checksum: apkCandidate.apkChecksum!,
+          }
           releaseUrl = apkCandidate.releaseUrl?.trim() ?? releaseUrl
           available = false
         }
@@ -346,8 +348,19 @@ export class ConfiguredUpdateService implements PluginUpdateService {
           version = harmonyCandidate.webVersion
           body = harmonyCandidate.body ?? ""
           shellUpdateRequired = true
-          releaseUrl = harmonyCandidate.releaseUrl?.trim() ?? ""
           available = false
+          releaseUrl = harmonyCandidate.releaseUrl?.trim() ?? ""
+          const hapDownloadUrl = harmonyCandidate.hapDownloadUrl?.trim()
+          nativePackage =
+            hapDownloadUrl && isSha256(harmonyCandidate.hapChecksum ?? "")
+              ? {
+                  kind: "hap",
+                  downloadUrl: this.withMirror(mirror, hapDownloadUrl),
+                  checksum: harmonyCandidate.hapChecksum!,
+                  fileName: `app-harmony-${harmonyCandidate.webVersion}-unsigned.hap`,
+                  mimeType: "openharmony.hap",
+                }
+              : null
         }
       }
 
@@ -357,9 +370,7 @@ export class ConfiguredUpdateService implements PluginUpdateService {
         downloadUrl,
         webChecksum,
         body,
-        apkUpdateAvailable,
-        apkDownloadUrl,
-        apkChecksum,
+        nativePackage,
         shellUpdateRequired,
         releaseUrl,
       }
@@ -406,15 +417,39 @@ export class ConfiguredUpdateService implements PluginUpdateService {
     await this.invokeOta("reset")
   }
 
-  openApkDownload(url: string): void {
-    if (typeof window !== "undefined" && typeof window.open === "function") {
-      window.open(url, "_system")
+  getNativePackageActions(): readonly NativePackageAction[] {
+    if (this.disposed || !this.isNativePlatform()) return []
+
+    const capabilities = this.native?.capabilities ?? getNativeHostBridge().capabilities
+    const listCapabilities =
+      "list" in capabilities && typeof capabilities.list === "function"
+        ? capabilities.list
+        : undefined
+    if (this.isApkUpdatePlatform() && !this.native && !listCapabilities) {
+      return ["install"]
     }
+    const methods =
+      listCapabilities?.().find(({ id }: { id: string }) => id === "native.files")?.methods ?? []
+
+    if (this.isApkUpdatePlatform()) {
+      return methods.includes("downloadApk") && methods.includes("installApk") ? ["install"] : []
+    }
+    if (this.isHarmonyUpdatePlatform() && methods.includes("downloadFile")) {
+      return [
+        ...(methods.includes("openFile") ? (["open"] as const) : []),
+        ...(methods.includes("exportFile") ? (["save"] as const) : []),
+      ]
+    }
+    return []
   }
 
-  async downloadApkInApp(info: UpdateInfo, onProgress?: (percent: number) => void): Promise<void> {
-    if (!info.apkDownloadUrl) throw new Error("No APK download URL")
-    if (!info.apkChecksum) throw new Error("Release manifest missing APK checksum")
+  async downloadNativePackage(
+    info: UpdateInfo,
+    onProgress?: (percent: number) => void
+  ): Promise<void> {
+    const nativePackage = info.nativePackage
+    if (!nativePackage?.downloadUrl) throw new Error("No native package download URL")
+    if (!nativePackage.checksum) throw new Error("Release manifest missing native package checksum")
 
     const listener = await onNativeCapabilityEvent<{ percent: number }>(
       "native.files",
@@ -423,46 +458,56 @@ export class ConfiguredUpdateService implements PluginUpdateService {
     )
 
     try {
-      const result = this.native
-        ? await this.native.capabilities.invoke<{ path: string }>("native.files", "downloadApk", {
-            url: info.apkDownloadUrl,
-            sha256: info.apkChecksum,
-          })
-        : await invokeNativeCapability<{ path: string }>("native.files", "downloadApk", {
-            url: info.apkDownloadUrl,
-            sha256: info.apkChecksum,
-          })
-      this.lastDownloadedApkPath = result.path
+      const result =
+        nativePackage.kind === "apk"
+          ? await this.invokeFile<{ path: string }>("downloadApk", {
+              url: nativePackage.downloadUrl,
+              sha256: nativePackage.checksum,
+            })
+          : await this.invokeFile<{ path: string }>("downloadFile", {
+              url: nativePackage.downloadUrl,
+              sha256: nativePackage.checksum,
+              fileName: nativePackage.fileName,
+            })
+      this.lastDownloadedPackage = { path: result.path, package: nativePackage }
     } finally {
       await listener.remove()
     }
   }
 
-  async installDownloadedApk(): Promise<void> {
-    if (!this.lastDownloadedApkPath) throw new Error("No APK downloaded")
-    if (this.native) {
-      await this.native.capabilities.invoke("native.files", "installApk", {
-        path: this.lastDownloadedApkPath,
-      })
-    } else {
-      await invokeNativeCapability("native.files", "installApk", {
-        path: this.lastDownloadedApkPath,
-      })
+  async deliverNativePackage(action: NativePackageAction): Promise<NativePackageDeliveryResult> {
+    if (!this.lastDownloadedPackage) throw new Error("No native package downloaded")
+    const { path, package: nativePackage } = this.lastDownloadedPackage
+
+    if (action === "install") {
+      await this.invokeFile("installApk", { path })
+      return { completed: true }
     }
+    if (action === "open") {
+      await this.invokeFile("openFile", { path, mimeType: nativePackage.mimeType })
+      return { completed: true }
+    }
+    const result = await this.invokeFile<{ saved?: boolean } | undefined>("exportFile", {
+      path,
+      fileName: nativePackage.fileName,
+    })
+    return { completed: Boolean(result?.saved) }
   }
 
-  async clearApkCache(): Promise<void> {
-    if (this.native) {
-      await this.native.capabilities.invoke("native.files", "clearDirectory")
-    } else {
-      await invokeNativeCapability("native.files", "clearDirectory")
-    }
-    this.lastDownloadedApkPath = null
+  async clearNativePackageCache(): Promise<void> {
+    await this.invokeFile("clearDirectory")
+    this.lastDownloadedPackage = null
   }
 
   dispose(): void {
     this.disposed = true
-    this.lastDownloadedApkPath = null
+    this.lastDownloadedPackage = null
+  }
+
+  private invokeFile<T = void>(method: string, payload?: Record<string, unknown>): Promise<T> {
+    return this.native
+      ? this.native.capabilities.invoke<T>("native.files", method, payload)
+      : invokeNativeCapability<T>("native.files", method, payload)
   }
 
   private isNativePlatform(): boolean {
