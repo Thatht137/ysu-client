@@ -41,6 +41,7 @@ export const UpdaterOverlay: SlotComponent<UpdaterOverlayProps> = (props) => {
   const [progress, setProgress] = useState(0)
   const [errorMsg, setErrorMsg] = useState("")
   const [packageSaved, setPackageSaved] = useState(false)
+  const [deliveryNotice, setDeliveryNotice] = useState("")
 
   const nativeActions = updater.getNativePackageActions()
   const canDownloadNative = Boolean(updateInfo?.nativePackage && nativeActions.length > 0)
@@ -58,6 +59,7 @@ export const UpdaterOverlay: SlotComponent<UpdaterOverlayProps> = (props) => {
     setProgress(0)
     setErrorMsg("")
     setPackageSaved(false)
+    setDeliveryNotice("")
   }, [actions])
 
   const handleDownload = useCallback(async () => {
@@ -65,6 +67,7 @@ export const UpdaterOverlay: SlotComponent<UpdaterOverlayProps> = (props) => {
     setPhase("downloading")
     setProgress(0)
     setPackageSaved(false)
+    setDeliveryNotice("")
     try {
       if (canDownloadNative) {
         await updater.downloadNativePackage(updateInfo, setProgress)
@@ -101,6 +104,7 @@ export const UpdaterOverlay: SlotComponent<UpdaterOverlayProps> = (props) => {
   const handleHarmonyDelivery = useCallback(
     async (action: "open" | "save") => {
       setPhase(action === "open" ? "opening" : "saving")
+      setDeliveryNotice("")
       try {
         const result = await updater.deliverNativePackage(action)
         if (action === "open" && result.completed) {
@@ -110,6 +114,12 @@ export const UpdaterOverlay: SlotComponent<UpdaterOverlayProps> = (props) => {
         if (action === "save" && result.completed) setPackageSaved(true)
         setPhase("downloaded")
       } catch {
+        if (action === "open") {
+          // Keep the verified package ready so the user can save it locally without re-downloading.
+          setDeliveryNotice(t("openPackageUnavailable"))
+          setPhase("downloaded")
+          return
+        }
         setErrorMsg(t("errorUnknown"))
         setPhase("error")
       }
@@ -177,6 +187,9 @@ export const UpdaterOverlay: SlotComponent<UpdaterOverlayProps> = (props) => {
                 <p className="rounded-lg bg-muted/60 px-3 py-2 text-xs leading-relaxed text-muted-foreground">
                   {t("shellUpdateNotice")}
                 </p>
+              )}
+              {deliveryNotice && phase === "downloaded" && (
+                <p className="text-xs text-destructive">{deliveryNotice}</p>
               )}
               {packageSaved && phase === "downloaded" && (
                 <p className="text-xs text-muted-foreground">{t("packageSaved")}</p>

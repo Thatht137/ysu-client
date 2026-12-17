@@ -63,6 +63,7 @@ export const updaterDictionary = defineDictionary({
     openingPackage: "打开中...",
     savingPackage: "保存中...",
     packageSaved: "安装包已保存",
+    openPackageUnavailable: "未找到可打开此安装包的外部应用，可先另存到本地。",
     shellPackageNotice:
       "当前原生壳版本过低，无法直接热更新。下载的未签名安装包可通过其他应用签名安装，或另存到本地。",
     done: "完成",
@@ -140,6 +141,7 @@ export const updaterDictionary = defineDictionary({
     openingPackage: "Opening...",
     savingPackage: "Saving...",
     packageSaved: "Package saved",
+    openPackageUnavailable: "No app found to open this package. You can save it locally instead.",
     shellPackageNotice:
       "Your native shell is outdated for over-the-air updates. Download the unsigned package to open with another app or save locally.",
     done: "Done",
