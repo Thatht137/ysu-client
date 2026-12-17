@@ -138,6 +138,8 @@ export interface PluginManagerState {
 export interface PluginEnvironmentSnapshot {
   /** Active host/domain scope id (e.g. a school id in academic apps) for bundle matching. */
   readonly scopeId: string | null
+  /** Plugin id that provides the active scope (e.g. active school provider plugin), when known. */
+  readonly activeScopePluginId?: string | null
   /** Optional allowlist of supported feature plugin ids; undefined allows all plugins. */
   readonly supportedPlugins?: readonly string[]
 }

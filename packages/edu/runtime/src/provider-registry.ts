@@ -20,6 +20,7 @@ import {
 
 interface ProviderEntry {
   readonly id: string
+  readonly pluginId?: string
   readonly factory: ProviderFactory
   readonly context: Context
 }
@@ -47,10 +48,10 @@ export class ProviderPluginRegistry
     this.fallbackContext = fallbackContext
   }
 
-  [PLUGIN_SERVICE_SCOPE](ctx: Context, _manifest: PluginManifest): ProviderRegistryService {
+  [PLUGIN_SERVICE_SCOPE](ctx: Context, manifest: PluginManifest): ProviderRegistryService {
     return {
       registerProvider: (schoolId, factory) =>
-        trackPluginRegistration(ctx, () => this.addProvider(schoolId, factory, ctx)),
+        trackPluginRegistration(ctx, () => this.addProvider(schoolId, factory, ctx, manifest.id)),
       extendProvider: (schoolId, extender) =>
         trackPluginRegistration(ctx, () => this.addExtender(schoolId, extender, ctx)),
       registerReloginHandler: (schoolId, handler) =>
@@ -58,6 +59,7 @@ export class ProviderPluginRegistry
       runReloginHandlers: this.runReloginHandlers,
       hasProvider: this.hasProvider,
       listProviders: this.listProviders,
+      getProviderPluginId: this.getProviderPluginId,
       createProvider: this.createProvider,
       subscribe: this.subscribe,
     }
@@ -100,6 +102,10 @@ export class ProviderPluginRegistry
     return Array.from(this.entries.keys())
   }
 
+  getProviderPluginId = (schoolId: string): string | undefined => {
+    return this.entries.get(schoolId)?.pluginId
+  }
+
   createProvider = (schoolId: string): SchoolProvider => {
     const entry = this.entries.get(schoolId)
     if (!entry) {
@@ -128,11 +134,21 @@ export class ProviderPluginRegistry
     }
   }
 
-  private addProvider(schoolId: string, factory: ProviderFactory, context: Context): () => void {
+  private addProvider(
+    schoolId: string,
+    factory: ProviderFactory,
+    context: Context,
+    pluginId?: string
+  ): () => void {
     if (!schoolId || !schoolId.trim()) {
       throw new Error("Provider registration requires a non-empty school id")
     }
-    const entry: ProviderEntry = { id: schoolId, factory, context }
+    const entry: ProviderEntry = {
+      id: schoolId,
+      ...(pluginId ? { pluginId } : {}),
+      factory,
+      context,
+    }
     this.entries.set(schoolId, entry)
     this.publish(schoolId)
     return () => {

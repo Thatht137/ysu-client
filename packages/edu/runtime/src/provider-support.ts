@@ -13,7 +13,8 @@ export const providerSupportRuntimePlugin = definePlugin({
       "Reconciles feature plugin lifecycle and navigation visibility against school provider support.",
     inject: ["provider", "pluginManager", "navigation"],
   },
-  inject: ["provider", "pluginManager", "navigation"],
+  inject: ["provider", "pluginManager", "navigation"] as const,
+  optionalInject: ["providers"] as const,
   apply(ctx) {
     const providerDisabledIds = new Set<string>()
     let supportedPlugins = ctx.provider.getSnapshot().provider?.supportedPlugins
@@ -37,9 +38,13 @@ export const providerSupportRuntimePlugin = definePlugin({
     const syncEnvironment = (): (() => void) | undefined => {
       const snap = ctx.provider.getSnapshot()
       const scopeId = snap.provider?.id ?? snap.schoolId
+      const activeScopePluginId = scopeId
+        ? (ctx.providers?.getProviderPluginId?.(scopeId) ?? null)
+        : null
       const allowed = snap.provider?.supportedPlugins
       return ctx.pluginManager.setEnvironment?.({
         scopeId,
+        activeScopePluginId,
         ...(allowed !== undefined ? { supportedPlugins: allowed } : {}),
       })
     }
@@ -118,11 +123,15 @@ export const providerSupportRuntimePlugin = definePlugin({
     })
 
     const unsubscribeManager = ctx.pluginManager.state.subscribe(schedule)
+    const unsubscribeProviders = ctx.providers?.subscribe(() => {
+      disposeEnvironment = syncEnvironment()
+    })
 
     ctx.effect(() => () => {
       disposed = true
       revision += 1
       unsubscribeManager()
+      unsubscribeProviders?.()
       disposeFilter()
       disposeEnvironment?.()
     })

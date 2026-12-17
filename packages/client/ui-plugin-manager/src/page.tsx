@@ -557,11 +557,26 @@ export const PluginsPage: SlotComponent<PluginsPageProps> = (props) => {
     (pkg) => !states.some((state) => state.manifest.id === pkg.manifest.id)
   )
 
+  const activeScopePluginId = environment.activeScopePluginId
   const installedPluginVersions = new Map<string, string>()
   for (const state of states) {
+    if (
+      state.manifest.kind === "provider" &&
+      activeScopePluginId !== undefined &&
+      state.manifest.id !== activeScopePluginId
+    ) {
+      continue
+    }
     installedPluginVersions.set(state.manifest.id, state.manifest.version)
   }
   for (const pkg of packages) {
+    if (
+      pkg.manifest.kind === "provider" &&
+      activeScopePluginId !== undefined &&
+      pkg.manifest.id !== activeScopePluginId
+    ) {
+      continue
+    }
     if (!installedPluginVersions.has(pkg.manifest.id)) {
       installedPluginVersions.set(pkg.manifest.id, pkg.manifest.version)
     }

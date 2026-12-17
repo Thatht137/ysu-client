@@ -333,9 +333,11 @@ export class PluginHost {
   private readonly installingSource = createObservableSource<readonly string[]>([])
   private readonly environmentSource = createObservableSource<{
     readonly scopeId: string | null
+    readonly activeScopePluginId?: string | null
     readonly supportedPlugins?: readonly string[]
   }>({ scopeId: null }, (left, right) => {
     if (left.scopeId !== right.scopeId) return false
+    if (left.activeScopePluginId !== right.activeScopePluginId) return false
     if (left.supportedPlugins === right.supportedPlugins) return true
     if (!left.supportedPlugins || !right.supportedPlugins) return false
     return (

@@ -142,6 +142,7 @@ describe("ProviderPluginRegistry & providerRegistryRuntimePlugin", () => {
     await runtime.startAndWait(contributorA.manifest.id)
 
     const providersRoot = runtime.context.get("providers")!
+    expect(providersRoot.getProviderPluginId?.("ysu")).toBe("school.ysu")
     const createdA = providersRoot.createProvider("ysu")
     expect(createdA.name).toBe("YSU A")
     expect(factoryReceivedCtx).toBeDefined()
@@ -150,6 +151,7 @@ describe("ProviderPluginRegistry & providerRegistryRuntimePlugin", () => {
 
     // Starting contributorB replaces "ysu"; stopping contributorA must NOT revoke contributorB!
     await runtime.startAndWait(contributorB.manifest.id)
+    expect(providersRoot.getProviderPluginId?.("ysu")).toBe("school.ysu.override")
     expect(providersRoot.createProvider("ysu").name).toBe("YSU B")
 
     runtime.stop(contributorA.manifest.id)

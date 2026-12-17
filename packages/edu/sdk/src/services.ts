@@ -53,6 +53,8 @@ export interface ProviderRegistryService {
   ): Promise<ProviderReloginResult | null>
   hasProvider(schoolId: string): boolean
   listProviders(): readonly string[]
+  /** Returns the contributing plugin id that registered `schoolId`, when known. */
+  getProviderPluginId?(schoolId: string): string | undefined
   createProvider(schoolId: string): SchoolProvider
   subscribe(listener: (schoolId: string) => void): () => void
 }
