@@ -68,4 +68,5 @@
   scripts/release-harmony.sh           # 仅在本地产出 app-harmony-<version>-unsigned.hap 并打印 SHA-256
   scripts/release-harmony.sh v0.16.0   # 构建并上传至已有 GitHub Release v0.16.0
   ```
+  带 tag 上传且设置 `RELEASE_TOKEN` 时，脚本会读取鸿蒙壳 `versionCode`，并将 `"hapDownloadUrl"`、`"hapChecksum"` 与 `minHarmonyVersionCode` 同步至 `/api/version`；未设置时仅上传产物。支持的鸿蒙壳可在应用内下载、打开或保存 HAP。
 - **用户侧安装说明**：未上架 AppGallery 阶段发布的产物为未签名包（`*-unsigned.hap`），真机需通过 `Auto-Installer` / `HapSign` 等社区自签工具或 DevEco Studio 自动签名后安装；请勿将本地自动生成的 `harmony/.sign/` 或个人 `signingConfigs` 提交到仓库。
