@@ -50,6 +50,13 @@ if [[ -n "$TAG" ]]; then
   rm -f "$ASSET_NAME"
   echo "==> Uploaded $ASSET_NAME to $TAG"
 
+  echo "==> Triggering sync-harmony-hap.yml to mirror HAP to R2 and update /api/version..."
+  if gh workflow run sync-harmony-hap.yml -f "tag=${TAG}" -f "min_harmony_version_code=${HARMONY_VERSION_CODE}"; then
+    echo "==> Dispatched sync-harmony-hap.yml (check with: gh run list --workflow sync-harmony-hap.yml --limit 1)."
+    exit 0
+  fi
+
+  echo "==> Falling back to direct /api/version sync with GitHub Release URL..."
   TOKEN="${RELEASE_TOKEN:-}"
   read_env_token() {
     node -e '

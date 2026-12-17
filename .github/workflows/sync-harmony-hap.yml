@@ -1,0 +1,146 @@
+name: Sync HarmonyOS HAP
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag containing app-harmony-<version>-unsigned.hap (e.g. v0.16.0)"
+        required: true
+        type: string
+      min_harmony_version_code:
+        description: "Optional minHarmonyVersionCode to update in /api/version"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  sync-hap:
+    runs-on: ubuntu-latest
+    # Share the version-sync concurrency group with release.yml to avoid racing KV writes.
+    concurrency:
+      group: release-version-sync
+      cancel-in-progress: false
+
+    env:
+      TAG: ${{ inputs.tag }}
+      MIN_HARMONY_VERSION_CODE: ${{ inputs.min_harmony_version_code }}
+      REPO: ${{ github.repository }}
+      DISTRIBUTION_BASE_URL: ${{ vars.DISTRIBUTION_BASE_URL || 'https://orahako-cdn.uwen.me' }}
+      VERSION_API_URL: ${{ vars.VERSION_API_URL || 'https://orahako.welain.com/api/version' }}
+
+    steps:
+      - name: Download HAP from GitHub Release
+        id: download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          VERSION="${TAG#v}"
+          case "$VERSION" in
+            *-canary*) CHANNEL="canary" ;;
+            *-beta* | *-rc*) CHANNEL="beta" ;;
+            *) CHANNEL="stable" ;;
+          esac
+          ASSET_NAME="app-harmony-${VERSION}-unsigned.hap"
+
+          gh release download "$TAG" --repo "$REPO" --pattern "$ASSET_NAME" --clobber
+          HAP_CHECKSUM="$(sha256sum "$ASSET_NAME" | cut -d' ' -f1)"
+
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "channel=${CHANNEL}" >> "$GITHUB_OUTPUT"
+          echo "asset_name=${ASSET_NAME}" >> "$GITHUB_OUTPUT"
+          echo "hap_checksum=${HAP_CHECKSUM}" >> "$GITHUB_OUTPUT"
+          echo "Downloaded ${ASSET_NAME} (SHA-256: ${HAP_CHECKSUM})"
+
+      - name: Upload HAP to Cloudflare R2
+        id: r2_upload
+        env:
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          AWS_EC2_METADATA_DISABLED: "true"
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+          CHANNEL: ${{ steps.download.outputs.channel }}
+          ASSET_NAME: ${{ steps.download.outputs.asset_name }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${R2_ENDPOINT:-}" || -z "${R2_ACCESS_KEY_ID:-}" || -z "${R2_SECRET_ACCESS_KEY:-}" ]]; then
+            echo "::notice::R2 secrets not configured; falling back to GitHub Release URL."
+            echo "uploaded=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          read -r ENDPOINT BUCKET < <(node - <<'NODE'
+          const raw = (process.env.R2_ENDPOINT || '').trim().replace(/\/+$/, '');
+          const url = new URL(raw);
+          const segments = url.pathname.split('/').filter(Boolean);
+          let bucket = (process.env.R2_BUCKET || '').trim();
+          if (!bucket && segments.length > 0) bucket = segments[0];
+          if (!bucket) {
+            console.error('R2_BUCKET is required when not embedded in R2_ENDPOINT');
+            process.exit(1);
+          }
+          console.log(`${url.origin} ${bucket}`);
+          NODE
+          )
+
+          export AWS_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID"
+          export AWS_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY"
+          PREFIX="releases/${CHANNEL}/${TAG}"
+
+          aws s3 cp "$ASSET_NAME" "s3://${BUCKET}/${PREFIX}/${ASSET_NAME}" \
+            --endpoint-url "$ENDPOINT" \
+            --content-type "application/octet-stream" \
+            --cache-control "public, max-age=31536000, immutable" \
+            --only-show-errors
+
+          echo "Uploaded ${ASSET_NAME} to s3://${BUCKET}/${PREFIX}/"
+          echo "uploaded=true" >> "$GITHUB_OUTPUT"
+
+      - name: Sync HAP metadata to EdgeOne /api/version
+        env:
+          RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN }}
+          VERSION: ${{ steps.download.outputs.version }}
+          CHANNEL: ${{ steps.download.outputs.channel }}
+          ASSET_NAME: ${{ steps.download.outputs.asset_name }}
+          HAP_CHECKSUM: ${{ steps.download.outputs.hap_checksum }}
+          R2_UPLOADED: ${{ steps.r2_upload.outputs.uploaded }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${RELEASE_TOKEN:-}" ]]; then
+            echo "::error::RELEASE_TOKEN secret not set — cannot sync /api/version"
+            exit 1
+          fi
+
+          if [[ "${R2_UPLOADED}" == "true" ]]; then
+            HAP_URL="${DISTRIBUTION_BASE_URL%/}/releases/${CHANNEL}/${TAG}/${ASSET_NAME}"
+          else
+            HAP_URL="https://github.com/${REPO}/releases/download/${TAG}/${ASSET_NAME}"
+          fi
+
+          PAYLOAD="$(
+            node -e '
+              const payload = {
+                channel: process.argv[1],
+                webVersion: process.argv[2],
+                hapDownloadUrl: process.argv[3],
+                hapChecksum: process.argv[4],
+              }
+              const minCode = Number(process.argv[5])
+              if (Number.isInteger(minCode) && minCode > 0) {
+                payload.minHarmonyVersionCode = minCode
+              }
+              console.log(JSON.stringify(payload))
+            ' "$CHANNEL" "$VERSION" "$HAP_URL" "$HAP_CHECKSUM" "${MIN_HARMONY_VERSION_CODE:-}"
+          )"
+
+          curl -fsS -X PATCH "${VERSION_API_URL}" \
+            -H "Content-Type: application/json" \
+            -H "Authorization: Bearer ${RELEASE_TOKEN}" \
+            --data "$PAYLOAD"
+          echo ""
