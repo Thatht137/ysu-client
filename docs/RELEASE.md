@@ -52,7 +52,8 @@
 3. 运行 `./scripts/release.sh`：预检（stable 必须来自 `main`、工作区干净、提交已推送、tag 不存在）→ 创建草稿 → 编辑 notes → 发布。
 4. 用 `gh run watch` 等待 `.github/workflows/release.yml` 完成。
 5. 用 `gh release view` 确认 `dist.zip`、`app-release-*-universal.apk`、`app-release-*-arm64-v8a.apk` 与 `app-release-*-armeabi-v7a.apk` 已上传，且 `/api/version` 已同步最新通道元数据。
-6. 发布后修改 notes 时，仅重跑原 Release Actions 的 `sync-version` job（`gh run rerun <run-id> --job <job-id>`），不要重跑整个 workflow；草稿阶段的编辑不会触发构建。
+6. **本地构建并补传鸿蒙 HAP**（GitHub Actions 暂不支持自动化构建鸿蒙包）：`release.yml` 完成并同步 `/api/version` 后，在装有 `hvigorw` 的本机执行 `RELEASE_TOKEN=<token> scripts/release-harmony.sh v<version>`，上传 `app-harmony-<version>-unsigned.hap` 至该 Release 并将 `hapDownloadUrl`、`hapChecksum` 与 `minHarmonyVersionCode` 同步到 `/api/version`（鸿蒙壳版本有变更时务必执行，常规版本也建议随发版同步补传）。
+7. 发布后修改 notes 时，仅重跑原 Release Actions 的 `sync-version` job（`gh run rerun <run-id> --job <job-id>`），不要重跑整个 workflow；草稿阶段的编辑不会触发构建。
 
 ## 产物分发与校验
 
