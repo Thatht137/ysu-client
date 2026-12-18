@@ -886,6 +886,7 @@ export const DefaultShell: SlotComponent<DefaultShellProps> = (props) => {
               ) : (
                 <OrahakoBrandMark
                   data-shell-brand-mark=""
+                  themed={Boolean(dynamicColorCss)}
                   className="size-7 shrink-0 text-primary transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)]"
                 />
               )}

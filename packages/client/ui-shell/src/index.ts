@@ -20,7 +20,7 @@ import {
 import "./slots-declare"
 import { AppearanceSettingsSection } from "./appearance-settings"
 import { BackgroundMediaController, isRenderableBackgroundUrl } from "./background-media"
-import { OrahakoBrandMark } from "./brand-mark"
+import { OrahakoBrandMark, type OrahakoBrandMarkProps } from "./brand-mark"
 import { DefaultShell, defaultShellChildren, type ResolvedShellChrome } from "./default-shell"
 import { shellDictionary } from "./dictionary"
 import {
@@ -99,6 +99,7 @@ export {
   type CardStyle,
   type DynamicColorSeed,
   type DynamicColorSource,
+  type OrahakoBrandMarkProps,
   type ResolvedShellChrome,
   type ShellMobileTab,
   type ShellSidebarGroup,

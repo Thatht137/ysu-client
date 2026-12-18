@@ -1816,22 +1816,52 @@ describe("Non-Academic Community Composition Integration (<OrahakoApp />)", () =
 })
 
 describe("OrahakoBrandMark", () => {
-  it("defines non-inverted dark mode palette overrides instead of reusing --card/--foreground", () => {
-    const html = renderToStaticMarkup(<OrahakoBrandMark />)
-    expect(html).toContain("fill:var(--brand-face)")
-    expect(html).toContain("fill:var(--brand-eye)")
-    expect(html).toContain(".dark .orahako-brand-svg {")
+  it("renders Shixi's default warm palette by default and switches to --primary when themed", () => {
+    const defaultHtml = renderToStaticMarkup(<OrahakoBrandMark />)
+    const defaultSvgTag = defaultHtml.split(">")[0] ?? ""
+    expect(defaultSvgTag).not.toContain("data-brand-themed")
+    expect(defaultHtml).toContain("fill:var(--brand-face)")
+    expect(defaultHtml).toContain("fill:var(--brand-eye)")
 
-    const darkBlock = html.split(".dark .orahako-brand-svg {")[1]?.split("}")[0] ?? ""
-    expect(darkBlock).toContain("--brand-face:")
-    expect(darkBlock).toContain("--brand-eye:")
-    expect(darkBlock).toContain("--brand-streak:")
-    expect(darkBlock).toContain("--brand-star:")
-    expect(darkBlock).toContain("--brand-ear-outer:")
-    expect(darkBlock).toContain("--brand-ear-mid:")
-    expect(darkBlock).toContain("--brand-ear-light:")
-    expect(darkBlock).not.toContain("var(--card")
-    expect(darkBlock).not.toContain("var(--foreground")
-    expect(darkBlock).not.toContain("var(--sidebar")
+    const lightDefaultBlock =
+      defaultHtml.split(":where(.orahako-brand-svg) {")[1]?.split("}")[0] ?? ""
+    expect(lightDefaultBlock).toContain("--brand-hair: oklch(")
+    expect(lightDefaultBlock).toContain("--brand-accent: oklch(")
+    expect(lightDefaultBlock).not.toContain("var(--primary)")
+
+    const darkDefaultBlock =
+      defaultHtml.split(":where(.dark .orahako-brand-svg) {")[1]?.split("}")[0] ?? ""
+    expect(darkDefaultBlock).toContain("--brand-hair: oklch(")
+    expect(darkDefaultBlock).toContain("--brand-face:")
+    expect(darkDefaultBlock).toContain("--brand-eye:")
+    expect(darkDefaultBlock).not.toContain("var(--primary)")
+    expect(darkDefaultBlock).not.toContain("var(--card")
+    expect(darkDefaultBlock).not.toContain("var(--foreground")
+    expect(darkDefaultBlock).not.toContain("var(--sidebar")
+
+    const themedHtml = renderToStaticMarkup(<OrahakoBrandMark themed />)
+    const themedSvgTag = themedHtml.split(">")[0] ?? ""
+    expect(themedSvgTag).toContain('data-brand-themed="true"')
+
+    const lightThemedBlock =
+      themedHtml
+        .split(':where(.orahako-brand-svg[data-brand-themed="true"]) {')[1]
+        ?.split("}")[0] ?? ""
+    expect(lightThemedBlock).toContain("var(--primary)")
+
+    const darkThemedBlock =
+      themedHtml
+        .split(':where(.dark .orahako-brand-svg[data-brand-themed="true"]) {')[1]
+        ?.split("}")[0] ?? ""
+    expect(darkThemedBlock).toContain("--brand-face:")
+    expect(darkThemedBlock).toContain("--brand-eye:")
+    expect(darkThemedBlock).toContain("--brand-streak:")
+    expect(darkThemedBlock).toContain("--brand-star:")
+    expect(darkThemedBlock).toContain("--brand-ear-outer:")
+    expect(darkThemedBlock).toContain("--brand-ear-mid:")
+    expect(darkThemedBlock).toContain("--brand-ear-light:")
+    expect(darkThemedBlock).not.toContain("var(--card")
+    expect(darkThemedBlock).not.toContain("var(--foreground")
+    expect(darkThemedBlock).not.toContain("var(--sidebar")
   })
 })

@@ -12,7 +12,33 @@ const BRAND_MARK_STYLE = `
   65% { transform: scale(0.97, 1.04); }
   100% { transform: scale(1, 1); }
 }
-.orahako-brand-svg {
+:where(.orahako-brand-svg) {
+  --brand-hair: oklch(0.425 0.064 38);
+  --brand-ear-outer: oklch(0.36 0.022 32);
+  --brand-ear-mid: oklch(0.755 0.05 34);
+  --brand-ear-light: oklch(0.962 0.011 63);
+  --brand-face: oklch(0.956 0.024 62);
+  --brand-streak: oklch(0.97 0.01 63);
+  --brand-star: oklch(0.99 0 0);
+  --brand-clip-gold: oklch(0.84 0.13 86);
+  --brand-accent: oklch(0.65 0.145 9);
+  --brand-blush: oklch(0.845 0.078 7);
+  --brand-eye: oklch(0.24 0.008 275);
+}
+:where(.dark .orahako-brand-svg) {
+  --brand-hair: oklch(0.5 0.064 38);
+  --brand-ear-outer: oklch(0.41 0.025 32);
+  --brand-ear-mid: oklch(0.76 0.048 34);
+  --brand-ear-light: oklch(0.955 0.01 63);
+  --brand-face: oklch(0.95 0.022 62);
+  --brand-streak: oklch(0.975 0.008 63);
+  --brand-star: oklch(0.98 0 0);
+  --brand-clip-gold: oklch(0.85 0.13 86);
+  --brand-accent: oklch(0.68 0.145 9);
+  --brand-blush: oklch(0.82 0.082 7);
+  --brand-eye: oklch(0.22 0.008 275);
+}
+:where(.orahako-brand-svg[data-brand-themed="true"]) {
   --brand-hair: color-mix(in oklch, var(--primary) 70%, var(--sidebar, #fff));
   --brand-ear-outer: color-mix(in oklch, var(--primary) 62%, var(--foreground));
   --brand-ear-mid: color-mix(in oklch, var(--primary) 34%, var(--card, #fff));
@@ -25,7 +51,7 @@ const BRAND_MARK_STYLE = `
   --brand-blush: color-mix(in oklch, var(--primary) 42%, oklch(0.78 0.14 5));
   --brand-eye: var(--foreground);
 }
-.dark .orahako-brand-svg {
+:where(.dark .orahako-brand-svg[data-brand-themed="true"]) {
   --brand-hair: color-mix(in oklch, var(--primary) 62%, oklch(0.22 0 0));
   --brand-ear-outer: color-mix(in oklch, var(--primary) 34%, oklch(0.2 0 0));
   --brand-ear-mid: color-mix(in oklch, var(--primary) 35%, oklch(0.76 0 0));
@@ -70,18 +96,30 @@ const TONE = {
   eye: "var(--brand-eye)",
 } as const
 
+export interface OrahakoBrandMarkProps extends SVGProps<SVGSVGElement> {
+  /**
+   * When true (e.g. dynamic color is active), synthesizes a harmonious tonal palette
+   * from `--primary`. Otherwise uses Shixi's default warm chestnut palette.
+   * Built-in palette rules use `:where(...)` (zero specificity) so third-party themes
+   * can freely override `--brand-*` tokens on `.orahako-brand-svg`.
+   */
+  readonly themed?: boolean
+}
+
 /**
- * Theme-adaptive flat-vector chibi Shixi ("时隙") brand mark for Orahako ("酸橙盒").
- * Synthesizes a harmonious tonal palette from `--primary` in both light and dark modes
- * (keeping light skin, dark eyes, white bang streak, and dark-rimmed ears intact under `.dark`),
+ * Flat-vector chibi Shixi ("时隙") brand mark for Orahako ("酸橙盒").
+ * Renders in Shixi's default warm chestnut palette by default and switches to a
+ * `--primary`-derived tonal palette when `themed` is enabled (keeping light skin,
+ * dark eyes, white bang streak, and dark-rimmed ears intact under `.dark`),
  * with blinking vertical pill eyes and a soft hover squish.
  */
-export function OrahakoBrandMark({ className, ...props }: SVGProps<SVGSVGElement>) {
+export function OrahakoBrandMark({ className, themed = false, ...props }: OrahakoBrandMarkProps) {
   return (
     <svg
       viewBox="0 0 100 100"
       fill="none"
       aria-hidden="true"
+      data-brand-themed={themed ? "true" : undefined}
       className={className ? `orahako-brand-svg ${className}` : "orahako-brand-svg"}
       {...props}
     >
