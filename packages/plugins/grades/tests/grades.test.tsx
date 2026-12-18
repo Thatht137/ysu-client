@@ -64,7 +64,14 @@ import {
 import { ToggleGroup } from "@orahako/ui-primitives"
 import * as gradesPublic from "../src"
 import { GRADES_PLUGIN_ID, gradesPlugin } from "../src"
-import { gradeGachaStore, gradeKey, gradesSettingsStore, resolvePrimaryGpa } from "../src/store"
+import {
+  deriveEffectivePending,
+  gradeGachaStore,
+  gradeKey,
+  gradesSettingsStore,
+  resolveDisplayedGpa,
+  resolvePrimaryGpa,
+} from "../src/store"
 
 type EventListenerFn = (event: unknown) => void
 
@@ -637,6 +644,16 @@ describe("@orahako/plugin-grades export discipline, gacha store & runtime integr
     runtime.context.set("http", new StatelessHttpService())
 
     let liveGrades: Grade[] = [SAMPLE_GRADES[0]!]
+    let liveGpa = {
+      gpaInitial: "4.60",
+      numericGpaInitial: 4.6,
+      gpaHighest: "4.65",
+      weightedAvg: "93.2",
+      arithmeticAvg: "92.0",
+      requiredCreditEarned: "64",
+      electiveCreditEarned: "16",
+      planName: "数学与应用数学培养方案",
+    }
     const getGradeStatistics = vi.fn(async () => ({
       highestScore: 99,
       lowestScore: 62,
@@ -678,16 +695,7 @@ describe("@orahako/plugin-grades export discipline, gacha store & runtime integr
             }
             return liveGrades
           },
-          getGPAStats: async () => ({
-            gpaInitial: "4.60",
-            numericGpaInitial: 4.6,
-            gpaHighest: "4.65",
-            weightedAvg: "93.2",
-            arithmeticAvg: "92.0",
-            requiredCreditEarned: "64",
-            electiveCreditEarned: "16",
-            planName: "数学与应用数学培养方案",
-          }),
+          getGPAStats: async () => liveGpa,
           getGradeStatistics,
           getGradeDistribution,
           getGradeRanking,
@@ -965,23 +973,33 @@ describe("@orahako/plugin-grades export discipline, gacha store & runtime integr
     expect(detailHero?.textContent).not.toContain("MATH301")
     expect(detailHero?.textContent).not.toContain("开课学院")
 
-    // Publish a second grade -> triggers gacha modal & hides unrevealed grade from list until collected
+    // Publish a second grade + updated GPA -> triggers gacha modal, freezes GPA at old snapshot,
+    // and hides unrevealed grade from list until collected
     liveGrades = [...SAMPLE_GRADES]
+    liveGpa = {
+      ...liveGpa,
+      gpaInitial: "4.82",
+      numericGpaInitial: 4.82,
+      gpaHighest: "4.85",
+    }
     const queryService = runtime.context.get("query")!
     await act(async () => {
+      queryService.invalidate({ feature: "gpa-stats" })
       queryService.invalidate({ feature: "grades" })
     })
     await vi.waitFor(() => {
       expect(dom.bodyEl.textContent).toContain("新成绩出炉!")
       expect(dom.bodyEl.textContent).toContain("1 门课程发布了成绩")
     })
-    // Before collecting, new course ("音乐鉴赏") is hidden from main grades grid
+    // Before collecting, new course ("音乐鉴赏") is hidden and GPA stays frozen at 4.60
     const gridCardsBefore = dom.container.findAll(
       (n) => n.getAttribute("data-grade-card") === "音乐鉴赏"
     )
     expect(gridCardsBefore).toHaveLength(0)
+    expect(main.textContent).toContain("4.60")
+    expect(main.textContent).not.toContain("4.82")
 
-    // Click Skip/Collect in gacha modal -> commits pending & reveals "音乐鉴赏" in main list
+    // Click Skip/Collect in gacha modal -> commits pending, reveals "音乐鉴赏" & updates GPA to 4.82
     const skipBtn = dom.bodyEl.findAll(
       (n) => n.tagName === "BUTTON" && n.textContent === "跳过"
     )[0]!
@@ -994,6 +1012,7 @@ describe("@orahako/plugin-grades export discipline, gacha store & runtime integr
       expect(
         dom.container.findAll((n) => n.getAttribute("data-grade-card") === "音乐鉴赏")
       ).toHaveLength(1)
+      expect(main.textContent).toContain("4.82")
     })
 
     const visibleCourses = () =>
@@ -1045,7 +1064,7 @@ describe("@orahako/plugin-grades export discipline, gacha store & runtime integr
     await dom.render(<ContributionOutlet entry={gpaSlotEntry} slots={slots} i18n={i18n} />)
     await vi.waitFor(() => {
       expect(dom.container.textContent).toContain("初始绩点")
-      expect(dom.container.textContent).toContain("4.60")
+      expect(dom.container.textContent).toContain("4.82")
       const gpaBtn = dom.container.findAll(
         (node) => node.getAttribute("data-overview-gpa-summary") !== null
       )[0]!
@@ -1199,5 +1218,99 @@ describe("@orahako/plugin-grades export discipline, gacha store & runtime integr
       text: "3.42",
       mode: "initial",
     })
+  })
+
+  it("freezes displayed GPA snapshot while grades are refreshing or unrevealed and commits atomically", async () => {
+    const storage = {
+      local: createMemoryStorage(),
+      secure: createMemoryStorage(),
+      blobs: createMemoryBlobStorage(),
+    }
+    const gacha = gradeGachaStore.create(storage)
+    await vi.waitFor(() => expect(gacha.hydrated.getSnapshot()).toBe(true))
+
+    const oldGpa = { gpaInitial: "3.80", numericGpaInitial: 3.8 }
+    const newGpa = { gpaInitial: "3.92", numericGpaInitial: 3.92 }
+
+    // Seed baseline + initial revealed GPA snapshot
+    gacha.actions.stageGrades("student-a", [SAMPLE_GRADES[0]!], true)
+    gacha.actions.syncRevealedGpa("student-a", oldGpa)
+    expect(gacha.source.getSnapshot().revealedGpaByUser["student-a"]).toEqual(oldGpa)
+
+    // 1. gpa-stats returns faster than grades (gradesPending = true) -> keeps oldGpa
+    expect(
+      resolveDisplayedGpa({
+        liveGpa: newGpa,
+        revealedGpa: gacha.source.getSnapshot().revealedGpaByUser["student-a"],
+        gachaEnabled: true,
+        gachaHydrated: true,
+        hasBaseline: true,
+        hasUnrevealedGrades: false,
+        gradesPending: true,
+      })
+    ).toEqual(oldGpa)
+
+    // 2. grades returns with a new grade -> deriveEffectivePending catches it synchronously
+    const effective = deriveEffectivePending(
+      gacha.source.getSnapshot(),
+      "student-a",
+      SAMPLE_GRADES,
+      true,
+      true
+    )
+    expect(effective).toHaveLength(1)
+    expect(effective[0]?.courseName).toBe("音乐鉴赏")
+    expect(
+      resolveDisplayedGpa({
+        liveGpa: newGpa,
+        revealedGpa: gacha.source.getSnapshot().revealedGpaByUser["student-a"],
+        gachaEnabled: true,
+        gachaHydrated: true,
+        hasBaseline: true,
+        hasUnrevealedGrades: effective.length > 0,
+        gradesPending: false,
+      })
+    ).toEqual(oldGpa)
+
+    // 3. commitPending atomically reveals grade keys and updates revealedGpaByUser
+    gacha.actions.commitPending(
+      "student-a",
+      newGpa,
+      effective.map((item) => item.key)
+    )
+    expect(gacha.source.getSnapshot().revealedGpaByUser["student-a"]).toEqual(newGpa)
+    expect(
+      deriveEffectivePending(gacha.source.getSnapshot(), "student-a", SAMPLE_GRADES, true, true)
+    ).toEqual([])
+    expect(
+      resolveDisplayedGpa({
+        liveGpa: newGpa,
+        revealedGpa: gacha.source.getSnapshot().revealedGpaByUser["student-a"],
+        gachaEnabled: true,
+        gachaHydrated: true,
+        hasBaseline: true,
+        hasUnrevealedGrades: false,
+        gradesPending: false,
+      })
+    ).toEqual(newGpa)
+
+    // 4. When gacha is disabled, liveGpa is always shown immediately
+    expect(
+      resolveDisplayedGpa({
+        liveGpa: newGpa,
+        revealedGpa: oldGpa,
+        gachaEnabled: false,
+        gachaHydrated: true,
+        hasBaseline: true,
+        hasUnrevealedGrades: true,
+        gradesPending: true,
+      })
+    ).toEqual(newGpa)
+
+    // 5. clearUser removes revealedGpaByUser too
+    gacha.actions.clearUser("student-a")
+    expect(gacha.source.getSnapshot().revealedGpaByUser["student-a"]).toBeUndefined()
+
+    gacha.dispose()
   })
 })

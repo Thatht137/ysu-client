@@ -170,16 +170,93 @@ export type GradesSettingsStoreInstance = StoreInstance<
 export interface GradeGachaState {
   readonly revealedByUser: Readonly<Record<string, readonly string[]>>
   readonly pendingByUser: Readonly<Record<string, readonly PendingGrade[]>>
+  readonly revealedGpaByUser: Readonly<Record<string, GPAStats>>
 }
 
 function uniqueStrings(values: Iterable<string>): string[] {
   return Array.from(new Set(values))
 }
 
+function areGpaStatsEqual(left: GPAStats | undefined, right: GPAStats | undefined): boolean {
+  if (left === right) return true
+  if (!left || !right) return false
+  const leftKeys = Object.keys(left) as (keyof GPAStats)[]
+  const rightKeys = Object.keys(right) as (keyof GPAStats)[]
+  if (leftKeys.length !== rightKeys.length) return false
+  for (const key of leftKeys) {
+    if (!Object.is(left[key], right[key])) return false
+  }
+  return true
+}
+
+export function deriveEffectivePending(
+  state: GradeGachaState,
+  username: string | null | undefined,
+  grades: readonly Grade[],
+  gachaEnabled: boolean,
+  gachaHydrated: boolean
+): readonly PendingGrade[] {
+  if (!gachaEnabled) return []
+  const user = normalizeGradeUser(username)
+  const existingPending = state.pendingByUser[user] ?? []
+  if (!gachaHydrated) return existingPending
+  const hasBaseline = Object.prototype.hasOwnProperty.call(state.revealedByUser, user)
+  if (!hasBaseline) return existingPending
+
+  const revealedSet = new Set(state.revealedByUser[user] ?? [])
+  const pendingSet = new Set(existingPending.map((item) => item.key))
+  let additions: PendingGrade[] | null = null
+
+  for (const grade of grades) {
+    if (!isGradeScored(grade)) continue
+    const key = gradeKey(grade)
+    if (revealedSet.has(key) || pendingSet.has(key)) continue
+    if (!additions) additions = []
+    additions.push(toPendingGrade(grade))
+    pendingSet.add(key)
+  }
+
+  return additions ? [...existingPending, ...additions] : existingPending
+}
+
+export interface ResolveDisplayedGpaInput {
+  readonly liveGpa: GPAStats | undefined
+  readonly revealedGpa: GPAStats | undefined
+  readonly gachaEnabled: boolean
+  readonly gachaHydrated: boolean
+  readonly hasBaseline: boolean
+  readonly hasUnrevealedGrades: boolean
+  readonly gradesPending: boolean
+}
+
+export function shouldFreezeDisplayedGpa(
+  input: Omit<ResolveDisplayedGpaInput, "liveGpa" | "revealedGpa">
+): boolean {
+  if (!input.gachaEnabled) return false
+  if (!input.gachaHydrated) return true
+  if (input.hasUnrevealedGrades) return true
+  if (input.hasBaseline && input.gradesPending) return true
+  return false
+}
+
+export function resolveDisplayedGpa(input: ResolveDisplayedGpaInput): GPAStats | undefined {
+  if (!shouldFreezeDisplayedGpa(input)) {
+    return input.liveGpa
+  }
+  if (input.revealedGpa !== undefined) {
+    return input.revealedGpa
+  }
+  if (!input.gachaHydrated || input.hasUnrevealedGrades) {
+    return undefined
+  }
+  return input.liveGpa
+}
+
 export const gradeGachaStore = defineStore({
   init: (): GradeGachaState => ({
     revealedByUser: {},
     pendingByUser: {},
+    revealedGpaByUser: {},
   }),
   persist: {
     key: "grade-gacha",
@@ -191,6 +268,7 @@ export const gradeGachaStore = defineStore({
       const user = normalizeGradeUser(username)
       const keys = uniqueStrings(grades.filter(isGradeScored).map(gradeKey))
       ctx.set((prev) => ({
+        ...prev,
         revealedByUser: {
           ...prev.revealedByUser,
           [user]: keys,
@@ -236,6 +314,7 @@ export const gradeGachaStore = defineStore({
 
         if (!hasBaseline && existingPending.length === 0) {
           return {
+            ...prev,
             revealedByUser: {
               ...prev.revealedByUser,
               [user]: uniqueStrings(scored.map(gradeKey)),
@@ -269,6 +348,21 @@ export const gradeGachaStore = defineStore({
       })
     },
 
+    syncRevealedGpa(ctx, username: string | null | undefined, gpa: GPAStats | undefined) {
+      if (!gpa) return
+      const user = normalizeGradeUser(username)
+      ctx.set((prev) => {
+        if (areGpaStatsEqual(prev.revealedGpaByUser[user], gpa)) return prev
+        return {
+          ...prev,
+          revealedGpaByUser: {
+            ...prev.revealedGpaByUser,
+            [user]: gpa,
+          },
+        }
+      })
+    },
+
     revealKeys(ctx, username: string | null | undefined, keys: readonly string[]) {
       if (keys.length === 0) return
       const user = normalizeGradeUser(username)
@@ -279,6 +373,7 @@ export const gradeGachaStore = defineStore({
         const nextRevealed = uniqueStrings([...existingRevealed, ...keys])
         const nextPending = existingPending.filter((item) => !toReveal.has(item.key))
         return {
+          ...prev,
           revealedByUser: {
             ...prev.revealedByUser,
             [user]: nextRevealed,
@@ -291,16 +386,23 @@ export const gradeGachaStore = defineStore({
       })
     },
 
-    commitPending(ctx, username: string | null | undefined) {
+    commitPending(
+      ctx,
+      username: string | null | undefined,
+      gpa?: GPAStats,
+      extraKeys?: readonly string[]
+    ) {
       const user = normalizeGradeUser(username)
       ctx.set((prev) => {
         const existingPending = prev.pendingByUser[user] ?? []
-        if (existingPending.length === 0) return prev
+        const keysToReveal = [...existingPending.map((item) => item.key), ...(extraKeys ?? [])]
+        const gpaChanged = gpa !== undefined && !areGpaStatsEqual(prev.revealedGpaByUser[user], gpa)
+        if (keysToReveal.length === 0 && !gpaChanged) return prev
         const existingRevealed = prev.revealedByUser[user] ?? []
-        const nextRevealed = uniqueStrings([
-          ...existingRevealed,
-          ...existingPending.map((item) => item.key),
-        ])
+        const nextRevealed =
+          keysToReveal.length > 0
+            ? uniqueStrings([...existingRevealed, ...keysToReveal])
+            : existingRevealed
         return {
           revealedByUser: {
             ...prev.revealedByUser,
@@ -310,6 +412,12 @@ export const gradeGachaStore = defineStore({
             ...prev.pendingByUser,
             [user]: [],
           },
+          revealedGpaByUser: gpaChanged
+            ? {
+                ...prev.revealedGpaByUser,
+                [user]: gpa,
+              }
+            : prev.revealedGpaByUser,
         }
       })
     },
@@ -319,17 +427,21 @@ export const gradeGachaStore = defineStore({
       ctx.set((prev) => {
         if (
           !Object.prototype.hasOwnProperty.call(prev.revealedByUser, user) &&
-          !Object.prototype.hasOwnProperty.call(prev.pendingByUser, user)
+          !Object.prototype.hasOwnProperty.call(prev.pendingByUser, user) &&
+          !Object.prototype.hasOwnProperty.call(prev.revealedGpaByUser, user)
         ) {
           return prev
         }
         const nextRevealed = { ...prev.revealedByUser }
         const nextPending = { ...prev.pendingByUser }
+        const nextRevealedGpa = { ...prev.revealedGpaByUser }
         delete nextRevealed[user]
         delete nextPending[user]
+        delete nextRevealedGpa[user]
         return {
           revealedByUser: nextRevealed,
           pendingByUser: nextPending,
+          revealedGpaByUser: nextRevealedGpa,
         }
       })
     },

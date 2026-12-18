@@ -19,9 +19,11 @@ import {
 } from "@orahako/ui-primitives"
 import type { GradesDictionary } from "./dictionary"
 import {
+  deriveEffectivePending,
   gradeKey,
   isGradeScored,
   normalizeGradeUser,
+  resolveDisplayedGpa,
   resolvePrimaryGpa,
   type GradeGachaState,
   type GradesSettingsStoreInstance,
@@ -35,7 +37,11 @@ function hasErrorCode(error: Error | null, code: ProviderErrorCode): boolean {
 
 export interface GpaSummaryWidgetInject {
   readonly hooks: {
+    readonly session: ObservableSource<SessionSnapshot>
+    readonly grades: ObservableSource<QuerySnapshot<Grade[]>>
     readonly gpa: ObservableSource<QuerySnapshot<GPAStats>>
+    readonly gacha: ObservableSource<GradeGachaState>
+    readonly gachaHydrated: ObservableSource<boolean>
   }
 }
 
@@ -49,11 +55,38 @@ export type GpaSummaryWidgetProps = DerivedComponentProps<
 
 export const GpaSummaryWidget: SlotComponent<GpaSummaryWidgetProps> = (props) => {
   const { t, useStore, actions } = props
+  const session = props.useSession()
+  const gradesQuery = props.useGrades()
   const query = props.useGpa()
+  const gachaState = props.useGacha()
+  const gachaHydrated = props.useGachaHydrated()
   const compact = useIsMobile()
   const visible = useStore((state) => state.gpaVisible)
   const gpaDisplayMode = useStore((state) => state.gpaDisplayMode)
-  const data = query.data
+  const gachaEnabled = useStore((state) => state.gradeGachaEnabled)
+
+  const user = normalizeGradeUser(session.username)
+  const hasBaseline = Object.prototype.hasOwnProperty.call(gachaState.revealedByUser, user)
+  const effectivePending = deriveEffectivePending(
+    gachaState,
+    session.username,
+    gradesQuery.data ?? [],
+    gachaEnabled,
+    gachaHydrated
+  )
+  const gradesPending =
+    gradesQuery.isLoading ||
+    gradesQuery.isRefreshing ||
+    (gradesQuery.data === undefined && gradesQuery.error === null)
+  const data = resolveDisplayedGpa({
+    liveGpa: query.data,
+    revealedGpa: gachaState.revealedGpaByUser[user],
+    gachaEnabled,
+    gachaHydrated,
+    hasBaseline,
+    hasUnrevealedGrades: effectivePending.length > 0,
+    gradesPending,
+  })
   const primaryGpa = resolvePrimaryGpa(data, gpaDisplayMode)
   const gpaLabelKey = primaryGpa.mode === "highest" ? "grades.gpaHighest" : "grades.gpaInitial"
   const gpa = primaryGpa.text ?? "-"
@@ -75,7 +108,7 @@ export const GpaSummaryWidget: SlotComponent<GpaSummaryWidgetProps> = (props) =>
       }
       className="flex w-full min-w-0 flex-col gap-0.5 rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-ring active:opacity-70"
     >
-      {data === undefined && query.isLoading ? (
+      {data === undefined && (query.isLoading || (gachaEnabled && !gachaHydrated)) ? (
         <Skeleton
           className={compact ? "h-5 w-12" : "h-6 w-14"}
           aria-label={t("widgets.recentGrades.loading")}
@@ -110,6 +143,7 @@ export interface RecentGradesWidgetInject {
     readonly grades: ObservableSource<QuerySnapshot<Grade[]>>
     readonly gpa: ObservableSource<QuerySnapshot<GPAStats>>
     readonly gacha: ObservableSource<GradeGachaState>
+    readonly gachaHydrated: ObservableSource<boolean>
   }
   readonly openGrades: () => void
 }
@@ -128,16 +162,38 @@ export const RecentGradesWidget: SlotComponent<RecentGradesWidgetProps> = (props
   const gradesQuery = props.useGrades()
   const gpaQuery = props.useGpa()
   const gachaState = props.useGacha()
+  const gachaHydrated = props.useGachaHydrated()
 
   const gpaVisible = useStore((s) => s.gpaVisible)
   const gpaDisplayMode = useStore((s) => s.gpaDisplayMode)
   const gachaEnabled = useStore((s) => s.gradeGachaEnabled)
-  const primaryGpa = resolvePrimaryGpa(gpaQuery.data, gpaDisplayMode)
 
   const user = normalizeGradeUser(session.username)
-  const pendingKeys = new Set((gachaState.pendingByUser[user] ?? []).map((item) => item.key))
-
+  const hasBaseline = Object.prototype.hasOwnProperty.call(gachaState.revealedByUser, user)
   const allGrades = gradesQuery.data ?? []
+  const effectivePending = deriveEffectivePending(
+    gachaState,
+    session.username,
+    allGrades,
+    gachaEnabled,
+    gachaHydrated
+  )
+  const gradesPending =
+    gradesQuery.isLoading ||
+    gradesQuery.isRefreshing ||
+    (gradesQuery.data === undefined && gradesQuery.error === null)
+  const displayedGpa = resolveDisplayedGpa({
+    liveGpa: gpaQuery.data,
+    revealedGpa: gachaState.revealedGpaByUser[user],
+    gachaEnabled,
+    gachaHydrated,
+    hasBaseline,
+    hasUnrevealedGrades: effectivePending.length > 0,
+    gradesPending,
+  })
+  const primaryGpa = resolvePrimaryGpa(displayedGpa, gpaDisplayMode)
+
+  const pendingKeys = new Set(effectivePending.map((item) => item.key))
   const visibleGrades = gachaEnabled
     ? allGrades.filter((grade) => !pendingKeys.has(gradeKey(grade)))
     : allGrades

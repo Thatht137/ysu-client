@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { ArrowDown, ArrowUp, ArrowUpDown, Dices, Search } from "lucide-react"
 import { toast } from "sonner"
 import type {
@@ -49,14 +49,15 @@ import {
 } from "@orahako/ui-primitives"
 import type { GradesDictionary } from "./dictionary"
 import { GpaSummary } from "./gpa-summary"
-const LazyGradeGachaModal = lazy(() =>
-  import("./grade-gacha").then((mod) => ({ default: mod.GradeGachaModal }))
-)
+import { GradeGachaModal } from "./grade-gacha"
 import {
   ALL_TERM,
+  deriveEffectivePending,
   gradeKey,
   isGradeScored,
   normalizeGradeUser,
+  resolveDisplayedGpa,
+  shouldFreezeDisplayedGpa,
   toPendingGrade,
   type GradeGachaState,
   type GradesSettingsStoreInstance,
@@ -107,7 +108,12 @@ export interface GradesPageInject {
     grades: readonly Grade[],
     gachaEnabled: boolean
   ) => void
-  readonly commitGachaPending: (username: string | null | undefined) => void
+  readonly syncRevealedGpa: (username: string | null | undefined, gpa: GPAStats | undefined) => void
+  readonly commitGachaPending: (
+    username: string | null | undefined,
+    gpa?: GPAStats,
+    extraKeys?: readonly string[]
+  ) => void
 }
 
 export type GradesPageProps = DerivedComponentProps<
@@ -146,7 +152,6 @@ export const GradesPage: SlotComponent<GradesPageProps> = (props) => {
   const [rankingResult, setRankingResult] = useState<GradeRanking | null>(null)
   const [statsError, setStatsError] = useState<string | null>(null)
   const [statsScope, setStatsScope] = useState<"class" | "course">("class")
-  const [gachaOpen, setGachaOpen] = useState(false)
   const [playItems, setPlayItems] = useState<PendingGrade[] | null>(null)
   const didAutoSelectTerm = useRef(false)
 
@@ -170,12 +175,34 @@ export const GradesPage: SlotComponent<GradesPageProps> = (props) => {
   const loading = gradesQuery.isLoading || gradesQuery.isRefreshing
 
   const activeUser = normalizeGradeUser(session.username)
+  const hasBaseline = Object.prototype.hasOwnProperty.call(gachaState.revealedByUser, activeUser)
   const gachaPending = useMemo(
-    () => gachaState.pendingByUser[activeUser] ?? [],
-    [gachaState.pendingByUser, activeUser]
+    () => deriveEffectivePending(gachaState, session.username, grades, gachaEnabled, gachaHydrated),
+    [gachaState, session.username, grades, gachaEnabled, gachaHydrated]
   )
+  const gachaOpen = gachaEnabled && gachaPending.length > 0
+  const gradesPending =
+    gradesQuery.isLoading ||
+    gradesQuery.isRefreshing ||
+    (gradesQuery.data === undefined && gradesQuery.error === null)
+  const freezeGpa = shouldFreezeDisplayedGpa({
+    gachaEnabled,
+    gachaHydrated,
+    hasBaseline,
+    hasUnrevealedGrades: gachaPending.length > 0,
+    gradesPending,
+  })
+  const displayedGpa = resolveDisplayedGpa({
+    liveGpa: gpaQuery.data,
+    revealedGpa: gachaState.revealedGpaByUser[activeUser],
+    gachaEnabled,
+    gachaHydrated,
+    hasBaseline,
+    hasUnrevealedGrades: gachaPending.length > 0,
+    gradesPending,
+  })
 
-  const { stageGachaGrades } = props
+  const { stageGachaGrades, syncRevealedGpa } = props
   useEffect(() => {
     if (!gachaHydrated || gradesQuery.data === undefined || queriedCourseName) return
     stageGachaGrades(session.username, gradesQuery.data, gachaEnabled)
@@ -189,10 +216,9 @@ export const GradesPage: SlotComponent<GradesPageProps> = (props) => {
   ])
 
   useEffect(() => {
-    if (gachaEnabled && gachaPending.length > 0) {
-      setGachaOpen(true)
-    }
-  }, [gachaEnabled, gachaPending.length])
+    if (!gachaHydrated || !gpaQuery.data || freezeGpa) return
+    syncRevealedGpa(session.username, gpaQuery.data)
+  }, [gachaHydrated, gpaQuery.data, freezeGpa, session.username, syncRevealedGpa])
 
   const pendingKeys = useMemo(() => new Set(gachaPending.map((item) => item.key)), [gachaPending])
 
@@ -494,7 +520,7 @@ export const GradesPage: SlotComponent<GradesPageProps> = (props) => {
   return (
     <div data-page="grades" className="flex flex-col gap-5 md:gap-8">
       <GpaSummary
-        gpa={gpaQuery.data}
+        gpa={displayedGpa}
         gpaScale={gpaScale}
         termWeightedGpa={termWeightedGpa}
         gpaVisible={gpaVisible}
@@ -964,31 +990,33 @@ export const GradesPage: SlotComponent<GradesPageProps> = (props) => {
         </ResponsiveModalContent>
       </ResponsiveModal>
 
-      {(gachaOpen || playItems !== null) && (
-        <Suspense fallback={null}>
-          {gachaOpen && (
-            <LazyGradeGachaModal
-              open={gachaOpen}
-              pending={gachaPending}
-              gradeScale={gradeScale}
-              onCommit={() => props.commitGachaPending(session.username)}
-              onClose={() => setGachaOpen(false)}
-              performHaptic={props.performHaptic}
-              t={t}
-            />
-          )}
-          {playItems !== null && (
-            <LazyGradeGachaModal
-              open
-              pending={playItems}
-              gradeScale={gradeScale}
-              isPlay
-              onClose={() => setPlayItems(null)}
-              performHaptic={props.performHaptic}
-              t={t}
-            />
-          )}
-        </Suspense>
+      {gachaOpen && (
+        <GradeGachaModal
+          open={gachaOpen}
+          pending={gachaPending}
+          gradeScale={gradeScale}
+          onCommit={() =>
+            props.commitGachaPending(
+              session.username,
+              gpaQuery.data,
+              gachaPending.map((item) => item.key)
+            )
+          }
+          onClose={() => {}}
+          performHaptic={props.performHaptic}
+          t={t}
+        />
+      )}
+      {playItems !== null && (
+        <GradeGachaModal
+          open
+          pending={playItems}
+          gradeScale={gradeScale}
+          isPlay
+          onClose={() => setPlayItems(null)}
+          performHaptic={props.performHaptic}
+          t={t}
+        />
       )}
     </div>
   )

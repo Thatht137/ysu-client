@@ -269,7 +269,13 @@ export const gradesPlugin = definePlugin({
         dictionary: gradesDictionary,
         store: settingsStore,
         inject: (): GpaSummaryWidgetInject => ({
-          hooks: { gpa: gpaSource },
+          hooks: {
+            session: session.state,
+            grades: defaultGradesSource,
+            gpa: gpaSource,
+            gacha: gachaStore.source,
+            gachaHydrated: gachaStore.hydrated,
+          },
         }),
       },
       GpaSummaryWidget
@@ -295,6 +301,7 @@ export const gradesPlugin = definePlugin({
             grades: defaultGradesSource,
             gpa: gpaSource,
             gacha: gachaStore.source,
+            gachaHydrated: gachaStore.hydrated,
           },
           openGrades: () => {
             router.push({ route: "grades" })
@@ -404,8 +411,11 @@ export const gradesPlugin = definePlugin({
           stageGachaGrades: (username, grades, gachaEnabled) => {
             gachaStore.actions.stageGrades(username, grades, gachaEnabled)
           },
-          commitGachaPending: (username) => {
-            gachaStore.actions.commitPending(username)
+          syncRevealedGpa: (username, gpa) => {
+            gachaStore.actions.syncRevealedGpa(username, gpa)
+          },
+          commitGachaPending: (username, gpa, extraKeys) => {
+            gachaStore.actions.commitPending(username, gpa, extraKeys)
           },
         }),
       },
