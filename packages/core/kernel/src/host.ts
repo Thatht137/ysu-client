@@ -334,16 +334,18 @@ export class PluginHost {
   private readonly environmentSource = createObservableSource<{
     readonly scopeId: string | null
     readonly activeScopePluginId?: string | null
+    readonly inactiveScopePluginIds?: readonly string[]
     readonly supportedPlugins?: readonly string[]
   }>({ scopeId: null }, (left, right) => {
+    const sameList = (a?: readonly string[], b?: readonly string[]): boolean => {
+      if (a === b) return true
+      if (!a || !b) return false
+      return a.length === b.length && a.every((id, index) => id === b[index])
+    }
     if (left.scopeId !== right.scopeId) return false
     if (left.activeScopePluginId !== right.activeScopePluginId) return false
-    if (left.supportedPlugins === right.supportedPlugins) return true
-    if (!left.supportedPlugins || !right.supportedPlugins) return false
-    return (
-      left.supportedPlugins.length === right.supportedPlugins.length &&
-      left.supportedPlugins.every((id, index) => id === right.supportedPlugins![index])
-    )
+    if (!sameList(left.inactiveScopePluginIds, right.inactiveScopePluginIds)) return false
+    return sameList(left.supportedPlugins, right.supportedPlugins)
   })
   private environmentToken = 0
 

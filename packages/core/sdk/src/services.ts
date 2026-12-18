@@ -140,6 +140,8 @@ export interface PluginEnvironmentSnapshot {
   readonly scopeId: string | null
   /** Plugin id that provides the active scope (e.g. active school provider plugin), when known. */
   readonly activeScopePluginId?: string | null
+  /** Plugin ids of registered primary scope providers that are not active in the current scope. */
+  readonly inactiveScopePluginIds?: readonly string[]
   /** Optional allowlist of supported feature plugin ids; undefined allows all plugins. */
   readonly supportedPlugins?: readonly string[]
 }

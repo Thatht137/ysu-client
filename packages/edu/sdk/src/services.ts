@@ -55,6 +55,8 @@ export interface ProviderRegistryService {
   listProviders(): readonly string[]
   /** Returns the contributing plugin id that registered `schoolId`, when known. */
   getProviderPluginId?(schoolId: string): string | undefined
+  /** Returns all contributing plugin ids that registered a primary school provider. */
+  listProviderPluginIds?(): readonly string[]
   createProvider(schoolId: string): SchoolProvider
   subscribe(listener: (schoolId: string) => void): () => void
 }

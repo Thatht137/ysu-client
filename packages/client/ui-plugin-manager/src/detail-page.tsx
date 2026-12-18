@@ -502,24 +502,16 @@ export function PluginDetailContent(props: PluginDetailContentProps) {
     )
   }
 
-  const activeScopePluginId = environment?.activeScopePluginId
+  const inactiveScopePluginIds = new Set(environment?.inactiveScopePluginIds ?? [])
   const installedPluginVersions = new Map<string, string>()
   for (const state of states) {
-    if (
-      state.manifest.kind === "provider" &&
-      activeScopePluginId !== undefined &&
-      state.manifest.id !== activeScopePluginId
-    ) {
+    if (inactiveScopePluginIds.has(state.manifest.id)) {
       continue
     }
     installedPluginVersions.set(state.manifest.id, state.manifest.version)
   }
   for (const pkg of packages) {
-    if (
-      pkg.manifest.kind === "provider" &&
-      activeScopePluginId !== undefined &&
-      pkg.manifest.id !== activeScopePluginId
-    ) {
+    if (inactiveScopePluginIds.has(pkg.manifest.id)) {
       continue
     }
     if (!installedPluginVersions.has(pkg.manifest.id)) {

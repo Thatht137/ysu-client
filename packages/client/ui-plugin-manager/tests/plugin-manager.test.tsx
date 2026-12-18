@@ -4737,4 +4737,139 @@ describe("@orahako/ui-plugin-manager", () => {
       host2.dispose()
     }
   })
+
+  it("keeps companion provider plugins compatible while excluding and hiding inactive built-in school providers", async () => {
+    const activeProvider = definePlugin({
+      manifest: {
+        id: "ysu.provider",
+        name: "燕山大学",
+        version: "1.0.0",
+        apiVersion: PLUGIN_API_VERSION,
+        kind: "provider",
+        entry: "index.js",
+        categories: ["campus"],
+      },
+      apply() {},
+    })
+    const inactiveBuiltinProvider = definePlugin({
+      manifest: {
+        id: "orahako.demo.provider",
+        name: "演示学校",
+        version: "1.0.0",
+        apiVersion: PLUGIN_API_VERSION,
+        kind: "provider",
+        entry: "index.js",
+        categories: ["campus"],
+      },
+      apply() {},
+    })
+    const companionProvider = definePlugin({
+      manifest: {
+        id: "ysu.provider.cpdaily",
+        name: "今日校园登录扩展",
+        version: "1.0.8",
+        apiVersion: PLUGIN_API_VERSION,
+        kind: "provider",
+        entry: "index.js",
+        categories: ["campus"],
+        requires: { "ysu.provider": ">=1.0.0" },
+      },
+      apply() {},
+    })
+    const attendanceFeature = definePlugin({
+      manifest: {
+        id: "ysu.cpdaily.attendance",
+        name: "查寝签到",
+        version: "1.0.0",
+        apiVersion: PLUGIN_API_VERSION,
+        kind: "feature",
+        entry: "index.js",
+        categories: ["campus"],
+        providerIndependent: true,
+        requires: { "ysu.provider.cpdaily": ">=1.0.0" },
+      },
+      apply() {},
+    })
+    const demoDependentFeature = definePlugin({
+      manifest: {
+        id: "demo.only.feature",
+        name: "演示专属功能",
+        version: "1.0.0",
+        apiVersion: PLUGIN_API_VERSION,
+        kind: "feature",
+        entry: "index.js",
+        categories: ["campus"],
+        providerIndependent: true,
+        requires: { "orahako.demo.provider": ">=1.0.0" },
+      },
+      apply() {},
+    })
+
+    const host = new PluginHost(
+      {
+        appVersion: "0.15.0",
+        appBuild: "test",
+        composition: {
+          id: "test.pm.provider-extensions",
+          version: 1,
+          defaults: {},
+          plugins: [
+            { id: slotRegistryPlugin.manifest.id, protected: true },
+            { id: uiRegistryPlugin.manifest.id, protected: true },
+            { id: routerRuntimePlugin.manifest.id, protected: true },
+            { id: i18nRegistryPlugin.manifest.id, protected: true },
+            { id: storageRuntimePlugin.manifest.id, protected: true },
+            { id: pluginManagerPlugin.manifest.id, protected: true },
+            { id: activeProvider.manifest.id },
+            { id: inactiveBuiltinProvider.manifest.id },
+            { id: companionProvider.manifest.id },
+            { id: attendanceFeature.manifest.id },
+            { id: demoDependentFeature.manifest.id },
+          ],
+        },
+        plugins: [
+          slotRegistryPlugin,
+          uiRegistryPlugin,
+          routerRuntimePlugin,
+          i18nRegistryPlugin,
+          storageRuntimePlugin,
+          pluginManagerPlugin,
+          activeProvider,
+          inactiveBuiltinProvider,
+          companionProvider,
+          attendanceFeature,
+          demoDependentFeature,
+        ],
+      },
+      { platformModules: {} }
+    )
+
+    try {
+      await host.bootstrap()
+      const pluginManager = host.runtime.context.get("pluginManager")!
+      pluginManager.setEnvironment!({
+        scopeId: "ysu",
+        activeScopePluginId: "ysu.provider",
+        inactiveScopePluginIds: ["orahako.demo.provider"],
+      })
+
+      const pageEntry = host.ui!.findPage("orahako.plugin-manager", "plugins")!
+      const html = renderToStaticMarkup(
+        <ContributionOutlet entry={pageEntry} slots={host.slots} i18n={host.i18n} />
+      )
+
+      // Companion provider and its dependent feature stay visible and compatible.
+      expect(html).toContain("今日校园登录扩展")
+      expect(html).toContain("查寝签到")
+      expect(html).not.toContain("缺少所需前置插件：ysu.provider.cpdaily")
+
+      // Inactive built-in school provider is hidden from default Installed list,
+      // and a feature requiring it is flagged as incompatible.
+      expect(html).not.toContain("演示学校")
+      expect(html).toContain("演示专属功能")
+      expect(html).toContain("缺少所需前置插件：orahako.demo.provider")
+    } finally {
+      host.dispose()
+    }
+  })
 })

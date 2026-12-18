@@ -41,10 +41,16 @@ export const providerSupportRuntimePlugin = definePlugin({
       const activeScopePluginId = scopeId
         ? (ctx.providers?.getProviderPluginId?.(scopeId) ?? null)
         : null
+      const registeredProviderPluginIds = ctx.providers?.listProviderPluginIds?.() ?? []
+      const inactiveScopePluginIds =
+        activeScopePluginId !== null
+          ? registeredProviderPluginIds.filter((id) => id !== activeScopePluginId)
+          : registeredProviderPluginIds
       const allowed = snap.provider?.supportedPlugins
       return ctx.pluginManager.setEnvironment?.({
         scopeId,
         activeScopePluginId,
+        inactiveScopePluginIds,
         ...(allowed !== undefined ? { supportedPlugins: allowed } : {}),
       })
     }

@@ -557,24 +557,16 @@ export const PluginsPage: SlotComponent<PluginsPageProps> = (props) => {
     (pkg) => !states.some((state) => state.manifest.id === pkg.manifest.id)
   )
 
-  const activeScopePluginId = environment.activeScopePluginId
+  const inactiveScopePluginIds = new Set(environment.inactiveScopePluginIds ?? [])
   const installedPluginVersions = new Map<string, string>()
   for (const state of states) {
-    if (
-      state.manifest.kind === "provider" &&
-      activeScopePluginId !== undefined &&
-      state.manifest.id !== activeScopePluginId
-    ) {
+    if (inactiveScopePluginIds.has(state.manifest.id)) {
       continue
     }
     installedPluginVersions.set(state.manifest.id, state.manifest.version)
   }
   for (const pkg of packages) {
-    if (
-      pkg.manifest.kind === "provider" &&
-      activeScopePluginId !== undefined &&
-      pkg.manifest.id !== activeScopePluginId
-    ) {
+    if (inactiveScopePluginIds.has(pkg.manifest.id)) {
       continue
     }
     if (!installedPluginVersions.has(pkg.manifest.id)) {
@@ -698,10 +690,14 @@ export const PluginsPage: SlotComponent<PluginsPageProps> = (props) => {
   const categories = resolvePluginCategories(market?.index.categories)
 
   // External plugins are always visible so users can manage or uninstall anything they installed.
+  // Built-in inactive school providers (e.g. demo.provider while logged into a real school) are
+  // hidden by default alongside system plugins to avoid cluttering the Installed list.
   const visibleRows = showSystemPlugins
     ? rows
     : rows.filter(
-        (row) => row.source === "external" || pluginCategory(row, categories) !== "system"
+        (row) =>
+          row.source === "external" ||
+          (pluginCategory(row, categories) !== "system" && !inactiveScopePluginIds.has(row.id))
       )
 
   const installedGroups = groupByPluginCategory(visibleRows, categories).map((group) => ({

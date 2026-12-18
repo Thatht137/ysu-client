@@ -60,6 +60,7 @@ export class ProviderPluginRegistry
       hasProvider: this.hasProvider,
       listProviders: this.listProviders,
       getProviderPluginId: this.getProviderPluginId,
+      listProviderPluginIds: this.listProviderPluginIds,
       createProvider: this.createProvider,
       subscribe: this.subscribe,
     }
@@ -104,6 +105,14 @@ export class ProviderPluginRegistry
 
   getProviderPluginId = (schoolId: string): string | undefined => {
     return this.entries.get(schoolId)?.pluginId
+  }
+
+  listProviderPluginIds = (): readonly string[] => {
+    const ids = new Set<string>()
+    for (const entry of this.entries.values()) {
+      if (entry.pluginId) ids.add(entry.pluginId)
+    }
+    return Array.from(ids).sort()
   }
 
   createProvider = (schoolId: string): SchoolProvider => {
