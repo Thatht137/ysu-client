@@ -475,6 +475,7 @@ export const uiShellPlugin = definePlugin<
             ? {
                 saveImage: async (blob: Blob, fileName?: string) => {
                   await ctx.native.saveImage(blob, fileName)
+                  return { status: "saved" as const }
                 },
               }
             : {}),

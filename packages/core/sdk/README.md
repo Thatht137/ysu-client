@@ -178,6 +178,15 @@ callback takes **no arguments** — capture `ctx` from `apply` directly. See
 [docs/UI_GUIDELINES.md](../../../docs/UI_GUIDELINES.md) for visual, layout,
 primitive selection, and haptics conventions.
 
+To save a `Blob` image from a component without writing platform-specific
+fallbacks, call `useSaveImage()` from `@orahako/ui-primitives`. Native hosts
+save directly to the device gallery (`{ status: "saved" }`), while Web falls
+back automatically to `navigator.share({ files })` on touch/mobile devices
+(`{ status: "shared" }` or `{ status: "cancelled" }` when dismissed) and
+`<a download>` with delayed ObjectURL revocation on desktop or when share is
+unavailable (`{ status: "downloaded" }`, or `{ status: "unsupported" }` outside
+a DOM environment).
+
 ## Shell replacement and host preferences
 
 A replacement shell registers the same public child slots as the default shell

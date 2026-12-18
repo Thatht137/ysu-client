@@ -728,19 +728,16 @@ function ImageLightbox({
       }
       if (blob) {
         const fileName = buildSaveFileName(blob.type, item.src || targetUrl)
-        if (hostSaveImage) {
-          await hostSaveImage(blob, fileName)
-        } else {
-          const objectUrl = URL.createObjectURL(blob)
-          try {
-            triggerBrowserDownload(objectUrl, fileName)
-          } finally {
-            setTimeout(() => URL.revokeObjectURL(objectUrl), 1000)
-          }
+        const result = await hostSaveImage(blob, fileName)
+        if (result.status === "cancelled" || result.status === "shared") {
+          setSaveSheetOpen(false)
+          return
         }
-        toast.success(labels.saveSuccess)
-        setSaveSheetOpen(false)
-        return
+        if (result.status === "saved" || result.status === "downloaded") {
+          toast.success(labels.saveSuccess)
+          setSaveSheetOpen(false)
+          return
+        }
       }
       if (targetUrl) {
         triggerBrowserDownload(targetUrl, buildSaveFileName("", targetUrl), true)

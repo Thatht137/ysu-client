@@ -11,12 +11,15 @@ export {
 } from "./haptics"
 export {
   ImageSaveProvider,
+  saveImageInBrowser,
   useImageSave,
   useSaveImage,
   type FetchImageHandler,
   type ImageSaveContextValue,
   type ImageSaveProviderProps,
   type SaveImageHandler,
+  type SaveImageResult,
+  type SaveImageStatus,
 } from "./image-save"
 export {
   OVERLAY_Z_BASE,
