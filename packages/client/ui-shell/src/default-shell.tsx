@@ -660,7 +660,8 @@ export const DefaultShell: SlotComponent<DefaultShellProps> = (props) => {
     return () => clearTimeout(timer)
   }, [titleDissolve.previous, titleDissolve.revision])
 
-  const hideChromeShell = chrome.fullscreen && chrome.activePage?.root === true
+  const hideChromeShell =
+    chrome.fullscreen && (chrome.activePage?.root === true || chrome.activePage?.immersive === true)
   const useLargeMobileTitle =
     !hideChromeShell &&
     !chrome.fullscreen &&

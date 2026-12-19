@@ -260,6 +260,7 @@ export class PluginUIRegistry
       ...(spec.requiresProvider !== undefined ? { requiresProvider: spec.requiresProvider } : {}),
       ...(spec.primary !== undefined ? { primary: spec.primary } : {}),
       ...(spec.fullscreen !== undefined ? { fullscreen: spec.fullscreen } : {}),
+      ...(spec.immersive !== undefined ? { immersive: spec.immersive } : {}),
       ...(spec.mobileHeader !== undefined ? { mobileHeader: spec.mobileHeader } : {}),
       ...(spec.parent !== undefined ? { parent: spec.parent } : {}),
       ...(spec.root !== undefined ? { root: spec.root } : {}),

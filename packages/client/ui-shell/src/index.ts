@@ -321,7 +321,7 @@ export const uiShellPlugin = definePlugin<
       const showBack = activePage
         ? !activePage.root && !isPagePrimary(activePage, uiSnapshot.navigation)
         : false
-      const fullscreen = Boolean(activePage?.fullscreen)
+      const fullscreen = Boolean(activePage?.fullscreen || activePage?.immersive)
       const routeKey = activePage
         ? `${location.pathname}?${activePage.pluginId}:${activePage.id}`
         : location.href

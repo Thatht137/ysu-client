@@ -1164,6 +1164,16 @@ describe("Non-Academic Community Composition Integration (<OrahakoApp />)", () =
           },
           () => <div>PAGE_FULL</div>
         )
+        ctx.ui.registerPage(
+          {
+            id: "reader",
+            title: "Reader",
+            parent: "beta",
+            immersive: true,
+            requiresProvider: false,
+          },
+          () => <div>PAGE_READER</div>
+        )
       },
     })
 
@@ -1239,6 +1249,19 @@ describe("Non-Academic Community Composition Integration (<OrahakoApp />)", () =
     expect(
       dom.container.findByAttr("data-shell-page-outlet")?.getAttribute("data-shell-transition")
     ).toBeNull()
+    expect(dom.container.findByAttr("data-shell-header")).toBeDefined()
+
+    await act(async () => {
+      router.push({ pluginId: "demo.transition", pageId: "reader" })
+    })
+    expect(dom.container.textContent).toContain("PAGE_READER")
+    expect(dom.container.findByAttr("data-shell-header")).toBeUndefined()
+    expect(dom.container.findByAttr("data-sidebar")).toBeUndefined()
+    await act(async () => {
+      router.back()
+    })
+    expect(dom.container.textContent).toContain("PAGE_FULL")
+    expect(dom.container.findByAttr("data-shell-header")).toBeDefined()
 
     activeUnmount = undefined
     await dom.unmount()

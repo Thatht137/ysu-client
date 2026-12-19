@@ -20,8 +20,10 @@ export interface PageSpec<
   /** Defaults to true; provider-independent tools must opt out explicitly. */
   readonly requiresProvider?: boolean
   readonly primary?: boolean
-  /** Allows the active shell to provide an edge-to-edge mobile presentation. */
+  /** Hides bottom navigation. */
   readonly fullscreen?: boolean
+  /** Hides all shell navigation, including the header and sidebar. The page provides its own exit. */
+  readonly immersive?: boolean
   /**
    * Mobile header presentation for primary pages without back navigation.
    * "large" uses an inline large title that collapses on scroll (default);
@@ -78,6 +80,7 @@ export interface PluginPageContribution {
   readonly requiresProvider?: boolean
   readonly primary?: boolean
   readonly fullscreen?: boolean
+  readonly immersive?: boolean
   readonly mobileHeader?: "large" | "compact"
   readonly parent?: string
   readonly root?: boolean

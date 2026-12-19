@@ -119,6 +119,7 @@ export interface LazyPageDescriptor {
   readonly requiresProvider?: boolean
   readonly primary?: boolean
   readonly fullscreen?: boolean
+  readonly immersive?: boolean
   readonly mobileHeader?: "large" | "compact"
   readonly parent?: string
   readonly root?: boolean
