@@ -158,7 +158,7 @@ function createDirectCasFetch(tgc = "TGT-direct"): JarFetch {
 }
 
 describe("YSU SchoolProvider API v1 contract & grade scale", () => {
-  it("constructs a plain SchoolProvider with zero BaseProvider inheritance and all 15 built-in slices", () => {
+  it("constructs a plain SchoolProvider with all built-in slices", () => {
     const { ctx } = createTestContext()
     const provider = createYsuSchoolProvider({
       session: ctx.session,

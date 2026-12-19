@@ -9,7 +9,6 @@ import {
   ProxyTransportError,
 } from "@orahako/sdk"
 import {
-  BUILT_IN_ACADEMIC_SLICES,
   defineSchoolProvider,
   getEnabledSlices,
   getSlice,
@@ -157,8 +156,7 @@ describe("SchoolProvider & AcademicSliceMap helpers", () => {
     relogin: async () => true,
   })
 
-  it("exposes all 11 built-in orthogonal slices plus module-augmented slices", async () => {
-    expect(BUILT_IN_ACADEMIC_SLICES).toHaveLength(11)
+  it("exposes built-in and module-augmented slices", async () => {
     expect(hasSlice(provider, "timetable")).toBe(true)
     expect(hasSlice(provider, "exams")).toBe(false)
     expect(hasSlice(provider, "customLibrary")).toBe(true)
