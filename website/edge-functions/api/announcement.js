@@ -62,6 +62,55 @@ async function isSiteActive(env) {
 
 const HISTORY_KEY = 'announcement:history';
 const MAX_HISTORY = 20;
+const SEMANTIC_ROUTE_PATTERN = /^[a-z0-9][a-z0-9._-]{0,127}$/i;
+const RESERVED_ROUTE_PARAMS = { route: true, plugin: true, page: true };
+
+function isRecord(value) {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function normalizeAnnouncementAction(value) {
+  if (!isRecord(value)) return { error: 'action must be an object' };
+  const label = typeof value.label === 'string' ? value.label.trim() : '';
+  const route = typeof value.route === 'string' ? value.route.trim() : '';
+  if (!label || !route) return { error: 'action.label and action.route are required' };
+  if (!SEMANTIC_ROUTE_PATTERN.test(route)) {
+    return { error: 'action.route must be an internal semantic route identifier' };
+  }
+  if (value.dismissOnClick !== undefined && typeof value.dismissOnClick !== 'boolean') {
+    return { error: 'action.dismissOnClick must be a boolean' };
+  }
+
+  let params;
+  if (value.params !== undefined) {
+    if (!isRecord(value.params)) return { error: 'action.params must be an object' };
+    const entries = Object.entries(value.params);
+    for (const [key, param] of entries) {
+      if (!key || key !== key.trim() || RESERVED_ROUTE_PARAMS[key]) {
+        return { error: `Invalid action params key: ${key || '(empty)'}` };
+      }
+      if (typeof param !== 'string') {
+        return { error: `action.params.${key} must be a string` };
+      }
+    }
+    params = Object.fromEntries(entries);
+  }
+
+  return {
+    action: {
+      label,
+      route,
+      ...(params !== undefined ? { params } : {}),
+      dismissOnClick: value.dismissOnClick !== false,
+    },
+  };
+}
+
+function supportsActions(url) {
+  return url.searchParams.getAll('capabilities').some((value) =>
+    value.split(',').some((capability) => capability.trim() === 'actions')
+  );
+}
 
 export async function onRequestGet({ request, env }) {
   try {
@@ -123,6 +172,13 @@ export async function onRequestGet({ request, env }) {
     if (data.expireAt && new Date(data.expireAt).getTime() <= Date.now()) {
       return new Response(
         JSON.stringify({ message: 'Announcement expired' }),
+        { status: 404, headers: corsHeaders() }
+      );
+    }
+
+    if (!isAdmin && !supportsActions(url) && isRecord(data) && data.action !== undefined) {
+      return new Response(
+        JSON.stringify({ message: 'Announcement requires an action-capable client' }),
         { status: 404, headers: corsHeaders() }
       );
     }
@@ -194,6 +250,18 @@ export async function onRequestPost({ request, env }) {
       );
     }
 
+    let action;
+    if (body.action !== undefined) {
+      const normalized = normalizeAnnouncementAction(body.action);
+      if (normalized.error) {
+        return new Response(JSON.stringify({ error: normalized.error }), {
+          status: 400,
+          headers: corsHeaders(),
+        });
+      }
+      action = normalized.action;
+    }
+
     // Archive current announcement to history before overwriting
     const current = await kv.get(KV_KEY, 'json');
     if (current) {
@@ -213,6 +281,7 @@ export async function onRequestPost({ request, env }) {
       publishedAt,
       submittedAt: new Date().toISOString(),
       ...(expireAt ? { expireAt } : {}),
+      ...(action ? { action } : {}),
     };
 
     await kv.put(KV_KEY, JSON.stringify(announcement));

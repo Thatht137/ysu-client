@@ -76,6 +76,8 @@ import {
 import type { PLUGIN_DETAIL_PAGE_CHILDREN } from "./slots-declare"
 
 export interface PluginDetailPageInject {
+  readonly enableMarket?: () => void
+  readonly launchAction: (location: RouteLocation) => (() => void) | undefined
   readonly enablePlugin: (id: string) => Promise<void>
   readonly disablePlugin: (id: string) => void
   readonly isProtected: (id: string) => boolean
@@ -145,6 +147,8 @@ type TranslateFn = (
 ) => string
 
 export interface PluginDetailContentProps {
+  readonly enableMarket?: () => void
+  readonly launchPlugin?: () => void
   readonly pluginId: string
   readonly inDialog?: boolean
   readonly market?: PluginMarketResult
@@ -484,16 +488,20 @@ export function PluginDetailContent(props: PluginDetailContentProps) {
     if (loadingMarket) {
       return <Skeleton className="h-44 w-full" />
     }
+    const enableMarket = pluginId ? props.enableMarket : undefined
     return (
       <Empty>
         <EmptyHeader>
           <EmptyMedia variant="icon">
             <Puzzle />
           </EmptyMedia>
-          <EmptyTitle>{t("detailNotFound")}</EmptyTitle>
-          <EmptyDescription>{t("detailNotFoundDesc")}</EmptyDescription>
+          <EmptyTitle>{t(enableMarket ? "detailMarketOff" : "detailNotFound")}</EmptyTitle>
+          <EmptyDescription>
+            {t(enableMarket ? "settings.enableMarketDesc" : "detailNotFoundDesc")}
+          </EmptyDescription>
         </EmptyHeader>
         <EmptyContent>
+          {enableMarket && <Button onClick={enableMarket}>{t("settings.enableMarket")}</Button>}
           <Button variant="outline" onClick={navigateBack}>
             {t("detailBackToPlugins")}
           </Button>
@@ -720,6 +728,12 @@ export function PluginDetailContent(props: PluginDetailContentProps) {
                   ? "update"
                   : "install"
             )}
+          </Button>
+        )}
+        {status === "active" && props.launchPlugin && (
+          <Button size="sm" onClick={props.launchPlugin}>
+            {t("openPlugin")}
+            <ArrowRight data-icon="inline-end" className="size-3.5" />
           </Button>
         )}
         {appearanceAction}
@@ -1192,7 +1206,8 @@ export const PluginDetailPage: SlotComponent<PluginDetailPageProps> = (props) =>
   const marketEnabled = preference.marketEnabled ?? false
   const customMarketUrl = preference.customMarketUrl ?? ""
   const [defaultMarketUrl] = useState(() => getMarketUrl())
-  const marketUrl = marketEnabled ? customMarketUrl.trim() || defaultMarketUrl : undefined
+  const marketSource = customMarketUrl.trim() || defaultMarketUrl
+  const marketUrl = marketEnabled ? marketSource : undefined
 
   const activeShellId = preference.activeShell ?? getActiveShell?.() ?? getDefaultShell?.()
   const activeThemeId = preference.activeTheme ?? getActiveTheme?.() ?? ""
@@ -1227,6 +1242,9 @@ export const PluginDetailPage: SlotComponent<PluginDetailPageProps> = (props) =>
 
   return (
     <PluginDetailContent
+      key={marketUrl}
+      enableMarket={!marketEnabled && marketSource ? props.enableMarket : undefined}
+      launchPlugin={props.launchAction(location)}
       pluginId={pluginId}
       marketUrl={marketUrl}
       t={t}

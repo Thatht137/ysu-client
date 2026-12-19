@@ -606,6 +606,20 @@ describe("EdgeOne /api/version Edge Function", () => {
 })
 
 describe("EdgeOne /api/announcement Edge Function", () => {
+  function publish(env: { STATS_KV: MemoryKv; ADMIN_PASSWORD: string }, body: unknown) {
+    return postAnnouncement({
+      request: new Request("https://orahako.welain.com/api/announcement", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: "Bearer admin-secret",
+        },
+        body: JSON.stringify(body),
+      }),
+      env,
+    })
+  }
+
   it("enforces site-active guard for public reads while allowing admin access", async () => {
     const kv = createMemoryKv()
     const env = { STATS_KV: kv, ADMIN_PASSWORD: "admin-secret" }
@@ -687,5 +701,103 @@ describe("EdgeOne /api/announcement Edge Function", () => {
       env: { STATS_KV: kv },
     })
     expect(unconfiguredPost.status).toBe(403)
+  })
+
+  it("validates actions and hides campaigns from legacy public clients only", async () => {
+    const kv = createMemoryKv()
+    const env = { STATS_KV: kv, ADMIN_PASSWORD: "admin-secret" }
+    const response = await publish(env, {
+      id: "year-review-2026",
+      title: "Year review",
+      content: "Your year in review is ready",
+      action: {
+        label: " Open review ",
+        route: "year-review",
+        params: { year: "2026", empty: "" },
+      },
+    })
+
+    expect(response.status).toBe(200)
+    await expect(response.json()).resolves.toMatchObject({
+      announcement: {
+        action: {
+          label: "Open review",
+          route: "year-review",
+          params: { year: "2026", empty: "" },
+          dismissOnClick: true,
+        },
+      },
+    })
+
+    const legacy = await getAnnouncement({
+      request: new Request("https://orahako.welain.com/api/announcement"),
+      env,
+    })
+    expect(legacy.status).toBe(404)
+
+    const admin = await getAnnouncement({
+      request: new Request("https://orahako.welain.com/api/announcement", {
+        headers: { authorization: "Bearer admin-secret" },
+      }),
+      env,
+    })
+    expect(admin.status).toBe(200)
+    await expect(admin.json()).resolves.toMatchObject({
+      id: "year-review-2026",
+      action: { route: "year-review", dismissOnClick: true },
+    })
+
+    const capable = await getAnnouncement({
+      request: new Request(
+        "https://orahako.welain.com/api/announcement?capabilities=other,actions"
+      ),
+      env,
+    })
+    await expect(capable.json()).resolves.toMatchObject({
+      id: "year-review-2026",
+      action: {
+        route: "year-review",
+        params: { year: "2026", empty: "" },
+        dismissOnClick: true,
+      },
+    })
+  })
+
+  it("rejects malformed actions before replacing the current announcement", async () => {
+    const kv = createMemoryKv()
+    const env = { STATS_KV: kv, ADMIN_PASSWORD: "admin-secret" }
+    const valid = await publish(env, {
+      id: "current",
+      title: "Current",
+      content: "Still current",
+    })
+    expect(valid.status).toBe(200)
+
+    const invalidActions: unknown[] = [
+      null,
+      [],
+      { label: "Missing route" },
+      { label: "External", route: "https://example.com" },
+      { label: "Unsafe", route: "javascript:alert(1)" },
+      { label: "Bad params", route: "year-review", params: [] },
+      { label: "Bad params", route: "year-review", params: { year: 2026 } },
+      { label: "Bad params", route: "year-review", params: { route: "settings" } },
+      { label: "Bad flag", route: "year-review", dismissOnClick: "false" },
+    ]
+    for (const action of invalidActions) {
+      const response = await publish(env, {
+        id: "replacement",
+        title: "Replacement",
+        content: "Must not be stored",
+        action,
+      })
+      expect(response.status).toBe(400)
+    }
+
+    const current = await getAnnouncement({
+      request: new Request("https://orahako.welain.com/api/announcement"),
+      env,
+    })
+    await expect(current.json()).resolves.toMatchObject({ id: "current" })
   })
 })

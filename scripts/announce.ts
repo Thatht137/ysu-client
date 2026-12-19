@@ -11,6 +11,13 @@ const DEFAULT_ENDPOINT = "https://orahako.welain.com/api/announcement"
 const LEVELS = ["info", "warning", "critical"] as const
 type AnnouncementLevel = (typeof LEVELS)[number]
 
+export interface AnnouncementAction {
+  label: string
+  route: string
+  params?: Record<string, string>
+  dismissOnClick: boolean
+}
+
 interface Announcement {
   id: string
   title: string
@@ -19,6 +26,7 @@ interface Announcement {
   publishedAt: string
   submittedAt?: string
   expireAt?: string
+  action?: AnnouncementAction
 }
 
 function printUsage(): void {
@@ -33,7 +41,13 @@ function printUsage(): void {
   --content <text>             公告正文（不传则打开 $EDITOR 编辑）
   --published-at <iso>         生效时间（默认当前时间，支持 ISO 或本地日期时间）
   --expire-at <iso>            过期时间（可选）
+  --action-label <text>        内部跳转按钮文案（需与 --action-route 同用）
+  --action-route <route>       内部语义路由（如 plugin-detail，不接受 URL）
+  --action-params <json>       跳转参数 JSON 对象，值须为字符串
   --yes                        跳过发布前二次确认
+
+年度回顾示例（已安装时打开回顾，未安装时打开插件详情）:
+  pnpm run announce publish --action-label "查看年度回顾" --action-route plugin-detail --action-params '{"id":"orahako.year-review","openRoute":"year-review","year":"2026"}'
 
 环境变量与本地凭证（按优先级读取）:
   ORAHAKO_ADMIN_PASSWORD       管理员密码（未配置时交互输入）
@@ -106,6 +120,64 @@ function parseFlags(argv: string[]): Record<string, string | boolean> {
     }
   }
   return flags
+}
+
+const SEMANTIC_ROUTE_PATTERN = /^[a-z0-9][a-z0-9._-]{0,127}$/i
+const RESERVED_ROUTE_PARAMS: Record<string, true> = { route: true, plugin: true, page: true }
+
+export function parseAnnouncementActionFlags(
+  flags: Record<string, string | boolean>
+): AnnouncementAction | undefined {
+  const readTextFlag = (name: string): string | undefined => {
+    const value = flags[name]
+    if (value === undefined) return undefined
+    if (typeof value !== "string") throw new Error(`--${name} 需要一个字符串参数`)
+    return value.trim()
+  }
+
+  const label = readTextFlag("action-label")
+  const route = readTextFlag("action-route")
+  const rawParams = flags["action-params"]
+  if (label === undefined && route === undefined && rawParams === undefined) return undefined
+  if (!label || !route) {
+    throw new Error("--action-label 与 --action-route 必须同时提供非空值")
+  }
+  if (!SEMANTIC_ROUTE_PATTERN.test(route)) {
+    throw new Error("--action-route 必须是内部语义路由标识，不能是 URL、路径或查询字符串")
+  }
+  if (rawParams !== undefined && typeof rawParams !== "string") {
+    throw new Error("--action-params 需要一个 JSON 字符串参数")
+  }
+
+  let params: Record<string, string> | undefined
+  if (typeof rawParams === "string") {
+    let parsed: unknown
+    try {
+      parsed = JSON.parse(rawParams)
+    } catch {
+      throw new Error("--action-params 不是有效 JSON")
+    }
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+      throw new Error("--action-params 必须是 JSON 对象")
+    }
+    const entries = Object.entries(parsed)
+    for (const [key, value] of entries) {
+      if (!key || key !== key.trim() || RESERVED_ROUTE_PARAMS[key]) {
+        throw new Error(`--action-params 包含无效参数名: ${key || "(empty)"}`)
+      }
+      if (typeof value !== "string") {
+        throw new Error(`--action-params.${key} 必须是字符串`)
+      }
+    }
+    params = Object.fromEntries(entries) as Record<string, string>
+  }
+
+  return {
+    label,
+    route,
+    ...(params !== undefined ? { params } : {}),
+    dismissOnClick: true,
+  }
 }
 
 function defaultAnnouncementId(now: Date): string {
@@ -237,6 +309,7 @@ async function handlePublish(
       ? flags["expire-at"].trim()
       : (await rl.question("过期时间（可选，留空永不过期）: ")).trim()
   const expireAt = expireAtInput ? parseIsoTime(expireAtInput, "expireAt") : undefined
+  const action = parseAnnouncementActionFlags(flags)
 
   const content = typeof flags.content === "string" ? flags.content.trim() : openEditorForContent()
   if (!content) {
@@ -250,6 +323,7 @@ async function handlePublish(
     level,
     publishedAt,
     ...(expireAt ? { expireAt } : {}),
+    ...(action ? { action } : {}),
   }
 
   console.log("\n即将发布以下公告:")

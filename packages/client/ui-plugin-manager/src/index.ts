@@ -107,7 +107,7 @@ const STATIC_ENVIRONMENT_SOURCE: ObservableSource<PluginEnvironmentSnapshot> = {
 export const pluginManagerPlugin = definePlugin({
   manifest: pluginManagerManifest,
   inject: ["ui", "slots", "router", "i18n", "storage", "pluginManager", "packageRuntime"] as const,
-  optionalInject: ["pluginUpdates"] as const,
+  optionalInject: ["pluginUpdates", "navigation"] as const,
   apply(ctx) {
     const preferencesStore = pluginManagerPreferencesStore.create(ctx.storage)
     ctx.effect(() => () => preferencesStore.dispose())
@@ -367,6 +367,14 @@ export const pluginManagerPlugin = definePlugin({
         children: PLUGIN_DETAIL_PAGE_CHILDREN,
         declareChildren: false,
         inject: (): PluginDetailPageInject => ({
+          enableMarket: ctx.packageRuntime.setMarketEnabled
+            ? () => ctx.packageRuntime.setMarketEnabled?.(true)
+            : undefined,
+          launchAction: ({ params }) => {
+            const { id, openRoute, ...rest } = params
+            if (!id || !openRoute || ctx.navigation?.resolve(openRoute)?.pluginId !== id) return
+            return () => ctx.router.push({ route: openRoute, params: rest })
+          },
           enablePlugin: (id: string) => ctx.pluginManager.enable(id),
           disablePlugin: (id: string) => ctx.pluginManager.disable(id),
           isProtected: (id: string) => ctx.pluginManager.isProtected(id),

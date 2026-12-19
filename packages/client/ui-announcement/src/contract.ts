@@ -1,5 +1,12 @@
 export type AnnouncementLevel = "info" | "warning" | "critical"
 
+export interface AnnouncementAction {
+  readonly label: string
+  readonly route: string
+  readonly params?: Readonly<Record<string, string>>
+  readonly dismissOnClick?: boolean
+}
+
 export interface PluginAnnouncement {
   readonly id: string
   readonly title: string
@@ -7,6 +14,7 @@ export interface PluginAnnouncement {
   readonly level: AnnouncementLevel
   readonly publishedAt?: string
   readonly expireAt?: string
+  readonly action?: AnnouncementAction
 }
 
 export interface AnnouncementCheckOptions {

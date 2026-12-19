@@ -1,5 +1,6 @@
 import type { PluginKeyValueStorage } from "@orahako/sdk"
 import type {
+  AnnouncementAction,
   AnnouncementCheckOptions,
   AnnouncementLevel,
   PluginAnnouncement,
@@ -9,6 +10,15 @@ import type {
 export const DEFAULT_DISMISSED_STORAGE_KEY = "dismissed-id"
 
 const VALID_LEVELS: readonly AnnouncementLevel[] = ["info", "warning", "critical"]
+const SEMANTIC_ROUTE_PATTERN = /^[a-z0-9][a-z0-9._-]{0,127}$/i
+const RESERVED_ROUTE_PARAMS: Record<string, true> = { route: true, plugin: true, page: true }
+const ACTIONS_CAPABILITY = "actions"
+
+function endpointWithActionsCapability(endpoint: string): string {
+  const url = new URL(endpoint)
+  url.searchParams.append("capabilities", ACTIONS_CAPABILITY)
+  return url.toString()
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value)
@@ -16,6 +26,38 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function isValidAnnouncementLevel(value: unknown): value is AnnouncementLevel {
   return typeof value === "string" && VALID_LEVELS.some((level) => level === value)
+}
+
+function parseAnnouncementAction(value: unknown): AnnouncementAction | undefined {
+  if (!isRecord(value)) return undefined
+  const label = typeof value.label === "string" ? value.label.trim() : ""
+  const route = typeof value.route === "string" ? value.route.trim() : ""
+  if (!label || !SEMANTIC_ROUTE_PATTERN.test(route)) return undefined
+  if (value.dismissOnClick !== undefined && typeof value.dismissOnClick !== "boolean") {
+    return undefined
+  }
+
+  let params: Record<string, string> | undefined
+  if (value.params !== undefined) {
+    if (!isRecord(value.params)) return undefined
+    const entries = Object.entries(value.params)
+    if (
+      entries.some(
+        ([key, param]) =>
+          !key || key !== key.trim() || RESERVED_ROUTE_PARAMS[key] || typeof param !== "string"
+      )
+    ) {
+      return undefined
+    }
+    params = Object.fromEntries(entries) as Record<string, string>
+  }
+
+  return {
+    label,
+    route,
+    ...(params !== undefined ? { params } : {}),
+    dismissOnClick: value.dismissOnClick !== false,
+  }
 }
 
 export interface ConfiguredAnnouncementOptions {
@@ -68,7 +110,7 @@ export class ConfiguredAnnouncementService implements PluginAnnouncementService 
     options.signal?.addEventListener("abort", onExternalAbort, { once: true })
 
     try {
-      const response = await this.fetchImpl(this.endpoint, {
+      const response = await this.fetchImpl(endpointWithActionsCapability(this.endpoint), {
         signal: controller.signal,
       })
       if (!response.ok || this.disposed) return null
@@ -89,6 +131,7 @@ export class ConfiguredAnnouncementService implements PluginAnnouncementService 
 
       const content = typeof raw.content === "string" ? raw.content : ""
       const level: AnnouncementLevel = isValidAnnouncementLevel(raw.level) ? raw.level : "info"
+      const action = parseAnnouncementAction(raw.action)
 
       return {
         id,
@@ -97,6 +140,7 @@ export class ConfiguredAnnouncementService implements PluginAnnouncementService 
         level,
         ...(publishedAt !== undefined ? { publishedAt } : {}),
         ...(expireAt !== undefined ? { expireAt } : {}),
+        ...(action !== undefined ? { action } : {}),
       }
     } catch {
       return null

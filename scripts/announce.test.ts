@@ -2,7 +2,11 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, describe, expect, it } from "vitest"
-import { getCredentialFilePaths, resolveAnnounceConfig } from "./announce"
+import {
+  getCredentialFilePaths,
+  parseAnnouncementActionFlags,
+  resolveAnnounceConfig,
+} from "./announce"
 
 const tempDirs: string[] = []
 
@@ -16,6 +20,53 @@ afterEach(() => {
   while (tempDirs.length > 0) {
     rmSync(tempDirs.pop()!, { recursive: true, force: true })
   }
+})
+
+describe("announce action flags", () => {
+  it("builds a semantic action with string params and dismiss-on-click enabled", () => {
+    expect(
+      parseAnnouncementActionFlags({
+        "action-label": "  查看年度回顾  ",
+        "action-route": " plugin-detail ",
+        "action-params":
+          '{"id":"orahako.year-review","openRoute":"year-review","year":"2026","empty":""}',
+      })
+    ).toEqual({
+      label: "查看年度回顾",
+      route: "plugin-detail",
+      params: {
+        id: "orahako.year-review",
+        openRoute: "year-review",
+        year: "2026",
+        empty: "",
+      },
+      dismissOnClick: true,
+    })
+    expect(parseAnnouncementActionFlags({})).toBeUndefined()
+  })
+
+  it.each<Record<string, string | boolean>>([
+    { "action-label": "Missing route" },
+    { "action-route": "year-review" },
+    { "action-params": "{}" },
+    { "action-label": "Open", "action-route": "https://example.com/year-review" },
+    { "action-label": "Open", "action-route": "javascript:alert(1)" },
+    { "action-label": true, "action-route": "year-review" },
+    { "action-label": "Open", "action-route": "year-review", "action-params": "{" },
+    { "action-label": "Open", "action-route": "year-review", "action-params": "[]" },
+    {
+      "action-label": "Open",
+      "action-route": "year-review",
+      "action-params": '{"year":2026}',
+    },
+    {
+      "action-label": "Open",
+      "action-route": "year-review",
+      "action-params": '{"route":"settings"}',
+    },
+  ])("rejects incomplete or unsafe action flags: %j", (flags) => {
+    expect(() => parseAnnouncementActionFlags(flags)).toThrow()
+  })
 })
 
 describe("announce credential resolution", () => {

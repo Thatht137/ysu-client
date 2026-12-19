@@ -103,6 +103,8 @@ export const pluginsDictionary = defineDictionary({
     installDialogConfirmInstall: "继续安装",
     installDialogConfirmUpdate: "继续更新",
     detailTitle: "插件详情",
+    detailMarketOff: "插件市场尚未启用",
+    openPlugin: "打开插件",
     detailNotFound: "未找到该插件",
     detailNotFoundDesc: "该插件可能已卸载或未在当前插件市场中提供。",
     detailBackToPlugins: "返回插件列表",
@@ -301,6 +303,8 @@ export const pluginsDictionary = defineDictionary({
     installDialogConfirmInstall: "Install",
     installDialogConfirmUpdate: "Update",
     detailTitle: "Plugin details",
+    detailMarketOff: "Plugin market is off",
+    openPlugin: "Open plugin",
     detailNotFound: "Plugin not found",
     detailNotFoundDesc:
       "This plugin may have been uninstalled or is not in the active marketplace.",

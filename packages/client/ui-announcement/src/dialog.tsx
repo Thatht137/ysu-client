@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, type ReactNode } from "react"
 import type { DerivedComponentProps, SlotComponentOwner, TranslationKeyOf } from "@orahako/sdk"
 
 const LazyMarkdown = lazy(() => import("react-markdown"))
-import type { AnnouncementLevel } from "./contract"
+import type { AnnouncementAction, AnnouncementLevel } from "./contract"
 import {
   Badge,
   Button,
@@ -25,6 +25,7 @@ declare module "@orahako/sdk" {
 
 export interface AnnouncementDialogInject {
   readonly dismiss: (id: string) => void
+  readonly navigate?: (action: AnnouncementAction) => void
 }
 
 export type AnnouncementDialogProps = DerivedComponentProps<
@@ -48,7 +49,7 @@ const LEVEL_LABEL_KEY: Record<AnnouncementLevel, TranslationKeyOf<AnnouncementDi
 }
 
 export function AnnouncementDialog(props: AnnouncementDialogProps): ReactNode {
-  const { t, useStore, actions, dismiss } = props
+  const { t, useStore, actions, dismiss, navigate } = props
   const announcementInfo = useStore((state) => state.announcement)
   const open = useStore((state) => state.open)
 
@@ -62,6 +63,16 @@ export function AnnouncementDialog(props: AnnouncementDialogProps): ReactNode {
     }
     actions.close()
   }, [actions, announcementInfo, dismiss])
+
+  const handleAction = useCallback(() => {
+    const action = announcementInfo?.action
+    if (!action || !navigate) return
+    if (announcementInfo.id && action.dismissOnClick !== false) {
+      dismiss(announcementInfo.id)
+    }
+    actions.close()
+    navigate(action)
+  }, [actions, announcementInfo, dismiss, navigate])
 
   if (!announcementInfo) return null
 
@@ -108,6 +119,11 @@ export function AnnouncementDialog(props: AnnouncementDialogProps): ReactNode {
           <Button variant="secondary" onClick={handleDismiss}>
             {t("announcement.dismiss")}
           </Button>
+          {announcementInfo.action && navigate && (
+            <Button onClick={handleAction} data-announcement-action="">
+              {announcementInfo.action.label}
+            </Button>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>

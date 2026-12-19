@@ -503,6 +503,48 @@ describe("@orahako/ui-announcement", () => {
     expect(await inflight).toBeNull()
   })
 
+  it("opts into semantic actions and normalizes or rejects action data", async () => {
+    const requestedUrls: string[] = []
+    let action: unknown = {
+      label: " Open review ",
+      route: "year-review",
+      params: { year: "2026", empty: "" },
+    }
+    const service = new ConfiguredAnnouncementService({
+      endpoint: "https://example.com/announcement.json?channel=stable&capabilities=other",
+      fetchImpl: async (url) => {
+        requestedUrls.push(String(url))
+        return new Response(
+          JSON.stringify({ id: "ann-action", title: "Review", content: "Body", action }),
+          { status: 200 }
+        )
+      },
+    })
+
+    expect((await service.check())?.action).toEqual({
+      label: "Open review",
+      route: "year-review",
+      params: { year: "2026", empty: "" },
+      dismissOnClick: true,
+    })
+    expect(requestedUrls[0]).toBe(
+      "https://example.com/announcement.json?channel=stable&capabilities=other&capabilities=actions"
+    )
+
+    action = { label: "Open", route: "year-review", dismissOnClick: false }
+    expect((await service.check())?.action?.dismissOnClick).toBe(false)
+
+    for (const invalidAction of [
+      { label: "External", route: "https://example.com" },
+      { label: "Bad params", route: "year-review", params: { year: 2026 } },
+      { label: "Bad params", route: "year-review", params: { route: "settings" } },
+      { label: "Bad flag", route: "year-review", dismissOnClick: "false" },
+    ]) {
+      action = invalidAction
+      expect((await service.check())?.action).toBeUndefined()
+    }
+  })
+
   it("auto-checks on startup and renders AnnouncementDialog with Markdown body, Got it close, and persistent Don't remind again via ContributionOutlet", async () => {
     const dom = mountInteractiveDom()
     activeUnmount = dom.unmount
@@ -606,5 +648,214 @@ describe("@orahako/ui-announcement", () => {
       await dom.unmount()
       runtime.dispose()
     }
+  })
+
+  it.each([
+    {
+      name: "an installed plugin through openRoute with remaining params",
+      deferred: false,
+      openRoutePluginId: "orahako.year-review",
+      expectedTarget: { route: "year-review", params: { year: "2026" } },
+    },
+    {
+      name: "an uninstalled plugin through plugin-detail after the route becomes available",
+      deferred: true,
+      openRoutePluginId: undefined,
+      expectedTarget: {
+        route: "plugin-detail",
+        params: { id: "orahako.year-review", openRoute: "year-review", year: "2026" },
+      },
+    },
+    {
+      name: "a mismatched openRoute through plugin-detail",
+      deferred: false,
+      openRoutePluginId: "orahako.other-plugin",
+      expectedTarget: {
+        route: "plugin-detail",
+        params: { id: "orahako.year-review", openRoute: "year-review", year: "2026" },
+      },
+    },
+  ])("navigates $name and dismisses by default", async (scenario) => {
+    const dom = mountInteractiveDom()
+    activeUnmount = () => dom.unmount()
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          id: "notice-recap-2026",
+          title: "2026 学期终总结上线啦",
+          content: "装个小插件看看这学期上了多少节早八。",
+          level: "info",
+          action: {
+            label: "去看看",
+            route: "plugin-detail",
+            params: { id: "orahako.year-review", openRoute: "year-review", year: "2026" },
+          },
+        }),
+      })
+    )
+
+    const localBackend = new MemoryKeyValueStorage()
+    const secureBackend = new MemoryKeyValueStorage()
+    const slots = new PluginSlotRegistry()
+    const i18n = new PluginI18nRegistry()
+    slots.declare({ name: "shell.overlay", kind: "list" })
+
+    const pushedTargets: unknown[] = []
+    let actionRouteAvailable = !scenario.deferred
+    let navigationListener: (() => void) | undefined
+    const unsubscribeNavigation = vi.fn()
+    const runtime = new PluginRuntime()
+    runtime.context.set("slots", slots)
+    runtime.context.set("i18n", i18n)
+    runtime.context.set(
+      "storage",
+      new NamespacedStorageService({ local: localBackend, secure: secureBackend })
+    )
+    runtime.context.set("navigation", {
+      state: {
+        getSnapshot: () => 0,
+        subscribe: (listener: () => void) => {
+          navigationListener = listener
+          return unsubscribeNavigation
+        },
+      },
+      resolve: (route: string) => {
+        if (actionRouteAvailable && route === "plugin-detail") {
+          return { pluginId: "orahako.plugin-manager", pageId: "detail", source: "page" }
+        }
+        if (scenario.openRoutePluginId && route === "year-review") {
+          return { pluginId: scenario.openRoutePluginId, pageId: "index", source: "page" }
+        }
+        return undefined
+      },
+    })
+    runtime.context.set("router", {
+      current: {
+        getSnapshot: () => ({
+          pathname: "/",
+          search: "",
+          href: "/",
+          params: {},
+        }),
+        subscribe: () => () => {},
+      },
+      push: (target: unknown) => {
+        pushedTargets.push(target)
+      },
+      replace: () => {},
+      back: () => {},
+      href: () => "/",
+      registerBackGuard: () => () => {},
+      registerBackFallback: () => () => {},
+    })
+
+    try {
+      runtime.register(announcementPlugin, "builtin", {
+        endpoint: "https://example.com/announcement.json",
+      })
+      await runtime.startAndWait(announcementPlugin.manifest.id)
+      await new Promise<void>((resolve) => setTimeout(resolve, 10))
+
+      const overlayEntry = slots.select("shell.overlay")[0]!
+      await dom.render(
+        <ContributionOutlet
+          entry={overlayEntry}
+          slots={slots}
+          i18n={i18n}
+          onError={(err) => {
+            throw err
+          }}
+        />
+      )
+
+      if (scenario.deferred) {
+        expect(dom.bodyEl.textContent).not.toContain("2026 学期终总结上线啦")
+        expect(navigationListener).toBeDefined()
+
+        actionRouteAvailable = true
+        await act(async () => {
+          navigationListener?.()
+        })
+      }
+
+      const actionBtn = dom.bodyEl.findAll(
+        (n) => n.tagName === "BUTTON" && n.textContent.includes("去看看")
+      )[0]!
+      expect(actionBtn).toBeDefined()
+      expect(unsubscribeNavigation).toHaveBeenCalledTimes(scenario.deferred ? 1 : 0)
+
+      await act(async () => {
+        const onClick = findReactProps(actionBtn).onClick as (() => void) | undefined
+        onClick?.()
+        await Promise.resolve()
+      })
+
+      expect(pushedTargets).toEqual([scenario.expectedTarget])
+      expect(
+        localBackend.data.get(
+          `orahako-plugin:${ANNOUNCEMENT_PLUGIN_ID}:${DEFAULT_DISMISSED_STORAGE_KEY}`
+        )
+      ).toBe("notice-recap-2026")
+    } finally {
+      activeUnmount = undefined
+      await dom.unmount()
+      runtime.dispose()
+    }
+  })
+
+  it("disposes a pending action-route subscription without presenting the announcement", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          id: "unsupported-review",
+          title: "Unsupported review",
+          action: { label: "Open", route: "year-review" },
+        }),
+      })
+    )
+
+    const localBackend = new MemoryKeyValueStorage()
+    const secureBackend = new MemoryKeyValueStorage()
+    const slots = new PluginSlotRegistry()
+    slots.declare({ name: "shell.overlay", kind: "list" })
+    const i18n = new PluginI18nRegistry()
+    const unsubscribeNavigation = vi.fn()
+    const runtime = new PluginRuntime()
+    runtime.context.set("slots", slots)
+    runtime.context.set("i18n", i18n)
+    runtime.context.set(
+      "storage",
+      new NamespacedStorageService({ local: localBackend, secure: secureBackend })
+    )
+    runtime.context.set("navigation", {
+      state: { getSnapshot: () => 0, subscribe: () => unsubscribeNavigation },
+      resolve: () => undefined,
+    })
+    runtime.context.set("router", {
+      current: {
+        getSnapshot: () => ({ pathname: "/", search: "", href: "/", params: {} }),
+        subscribe: () => () => {},
+      },
+      push: () => {},
+      replace: () => {},
+      back: () => {},
+      href: () => "/",
+      registerBackGuard: () => () => {},
+      registerBackFallback: () => () => {},
+    })
+
+    runtime.register(announcementPlugin, "builtin", {
+      endpoint: "https://example.com/announcement.json",
+    })
+    await runtime.startAndWait(announcementPlugin.manifest.id)
+    await new Promise<void>((resolve) => setTimeout(resolve, 10))
+    runtime.dispose()
+
+    expect(unsubscribeNavigation).toHaveBeenCalledTimes(1)
   })
 })

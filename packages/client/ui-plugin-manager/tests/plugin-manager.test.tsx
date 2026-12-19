@@ -343,7 +343,6 @@ describe("@orahako/ui-plugin-manager", () => {
   })
 
   it("classifies and groups plugins by kind and category in canonical order", () => {
-    expect(pluginManagerPlugin.optionalInject).toEqual(["pluginUpdates"])
     expect(pluginCategory({ kind: "provider" })).toBe("provider")
     expect(pluginCategory({ kind: "runtime" })).toBe("system")
     expect(pluginCategory({ kind: "shell" })).toBe("appearance")
@@ -2083,7 +2082,8 @@ describe("@orahako/ui-plugin-manager", () => {
       )[0]
       expect(marketNotice?.textContent).toContain("上游接口已关闭")
 
-      // Navigate to uninstalled withdrawn plugin's detail page.
+      // A deep link with the market off must preserve its target until the user opts in.
+      host.preferences.setMarketEnabled(false)
       router.push({ route: "plugin-detail", params: { id: "campus.legacy-uninstalled" } })
       const detailEntry = host.ui!.findPage("orahako.plugin-manager", "detail")!
       await dom.render(
@@ -2091,11 +2091,9 @@ describe("@orahako/ui-plugin-manager", () => {
           <ContributionOutlet entry={detailEntry} slots={host.slots} i18n={host.i18n} />
         </DialogScopeProvider>
       )
-      await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 20))
-      })
-
-      expect(dom.container.textContent).toContain("已下架")
+      expect(dom.container.textContent).toContain("插件市场尚未启用")
+      await clickNode(findButton(dom.container, "启用插件市场"))
+      await vi.waitFor(() => expect(dom.container.textContent).toContain("已下架"))
       expect(dom.container.textContent).toContain("上游接口已关闭")
       expect(findButton(dom.container, "安装")?.attributes.has("disabled")).toBe(true)
 

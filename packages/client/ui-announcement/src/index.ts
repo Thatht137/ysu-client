@@ -1,5 +1,6 @@
 export { announcementDictionary, type AnnouncementDictionary } from "./dictionary"
 export type {
+  AnnouncementAction,
   AnnouncementCheckOptions,
   AnnouncementLevel,
   PluginAnnouncement,
