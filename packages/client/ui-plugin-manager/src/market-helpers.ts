@@ -3,6 +3,7 @@ import {
   selectCompatibleRelease,
   type MarketplaceBundle,
   type MarketplaceCategory,
+  type MarketplaceFeaturedItem,
   type MarketplacePlugin,
   type MarketplacePluginStats,
   type MarketplaceRelease,
@@ -249,4 +250,60 @@ export function formatPublishedRelative(
   const month = String(d.getUTCMonth() + 1).padStart(2, "0")
   const day = String(d.getUTCDate()).padStart(2, "0")
   return year === nowYear ? `${month}-${day}` : `${year}-${month}-${day}`
+}
+
+export function resolveLocalizedMarketText(
+  map: Readonly<Record<string, string>> | undefined,
+  locale: PluginLocale
+): string | undefined {
+  if (!map) return undefined
+  const direct = map[locale]
+  if (typeof direct === "string" && direct.trim().length > 0) return direct.trim()
+  const prefix = locale.toLowerCase().split("-")[0]
+  if (prefix) {
+    for (const [key, value] of Object.entries(map)) {
+      if (key.toLowerCase().split("-")[0] === prefix && value.trim().length > 0) {
+        return value.trim()
+      }
+    }
+  }
+  const fallback = map.zh ?? map.en ?? Object.values(map)[0]
+  return typeof fallback === "string" && fallback.trim().length > 0 ? fallback.trim() : undefined
+}
+
+export interface ResolvedFeaturedItem {
+  readonly item: MarketplaceFeaturedItem
+  readonly plugin: MarketplacePlugin
+}
+
+export function selectActiveFeaturedItems(
+  featured: readonly MarketplaceFeaturedItem[] | undefined,
+  compatiblePlugins: readonly MarketplacePlugin[],
+  options: {
+    readonly scopeId?: string | null
+    readonly nowMs?: number
+  } = {}
+): ResolvedFeaturedItem[] {
+  if (!featured || featured.length === 0 || compatiblePlugins.length === 0) return []
+  const nowMs = options.nowMs ?? Date.now()
+  const scopeId = options.scopeId ?? null
+  const pluginById = new Map(compatiblePlugins.map((plugin) => [plugin.id, plugin]))
+  const resolved: ResolvedFeaturedItem[] = []
+
+  for (const item of featured) {
+    if (item.schoolId && item.schoolId !== scopeId) continue
+    if (item.startsAt) {
+      const startMs = Date.parse(item.startsAt)
+      if (Number.isFinite(startMs) && startMs > nowMs) continue
+    }
+    if (item.expireAt) {
+      const expireMs = Date.parse(item.expireAt)
+      if (Number.isFinite(expireMs) && expireMs <= nowMs) continue
+    }
+    const plugin = pluginById.get(item.pluginId)
+    if (!plugin || plugin.withdrawn) continue
+    resolved.push({ item, plugin })
+  }
+
+  return resolved
 }

@@ -310,8 +310,8 @@ export const PluginsPage: SlotComponent<PluginsPageProps> = (props) => {
   const [checking, setChecking] = useState(false)
   const [fallbackTab, setFallbackTab] = useState<PluginManagerTab>("discover")
   const [categoriesInitialCategory, setCategoriesInitialCategory] = useState<
-    PluginCategory | "all"
-  >("all")
+    PluginCategory | "all" | null
+  >(null)
   const [pendingInstall, setPendingInstall] = useState<{
     plugin: MarketplacePlugin
     release: MarketplaceRelease
@@ -1186,7 +1186,12 @@ export const PluginsPage: SlotComponent<PluginsPageProps> = (props) => {
     marketUrl && (activeTab === "discover" || activeTab === "categories") ? (
       <MarketSection
         mode={activeTab}
-        initialCategory={activeTab === "categories" ? categoriesInitialCategory : "all"}
+        initialCategory={activeTab === "categories" ? categoriesInitialCategory : null}
+        onCategorySelectionChange={(next) => {
+          if (activeTab === "categories") {
+            setCategoriesInitialCategory(next)
+          }
+        }}
         searchOpen={searchOpen}
         onSearchOpenChange={(open) => setSearchOpen?.(open)}
         t={t}
@@ -1198,6 +1203,7 @@ export const PluginsPage: SlotComponent<PluginsPageProps> = (props) => {
         compatiblePlugins={compatibleMarketPlugins}
         compatibilityById={marketCompatibilityById}
         recommendedBundles={recommendedBundles}
+        scopeId={environment.scopeId}
         installedRows={rows}
         availableUpdatesCount={availableUpdates.length}
         appVersion={appVersion}

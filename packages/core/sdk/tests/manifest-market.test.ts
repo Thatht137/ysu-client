@@ -319,6 +319,92 @@ describe("marketplace index validation & v1 release selection", () => {
     }
   })
 
+  it("validates optional editorial featured entries in marketplace indexes", () => {
+    const validated = validateMarketplaceIndex({
+      ...marketJson,
+      featured: [
+        {
+          id: " 2026-recap ",
+          pluginId: " zmu.provider ",
+          eyebrow: { zh: " 年末特辑 ", en: " Featured " },
+          title: { zh: "2026 学期终总结", en: "2026 Semester Recap" },
+          tagline: { zh: "看看这学期上了多少节早八", en: "Relive your semester highlights" },
+          coverImage: " https://example.com/cover.webp ",
+          schoolId: " ysu ",
+          startsAt: "2026-12-01T00:00:00Z",
+          expireAt: "2027-02-01T00:00:00Z",
+        },
+        {
+          id: "local-cover",
+          pluginId: "zmu.provider",
+          tagline: { zh: "本地封面路径" },
+          coverImage: "/preview/recap.png",
+        },
+      ],
+    })
+
+    expect(validated.featured).toEqual([
+      {
+        id: "2026-recap",
+        pluginId: "zmu.provider",
+        eyebrow: { zh: "年末特辑", en: "Featured" },
+        title: { zh: "2026 学期终总结", en: "2026 Semester Recap" },
+        tagline: { zh: "看看这学期上了多少节早八", en: "Relive your semester highlights" },
+        coverImage: "https://example.com/cover.webp",
+        schoolId: "ysu",
+        startsAt: "2026-12-01T00:00:00Z",
+        expireAt: "2027-02-01T00:00:00Z",
+      },
+      {
+        id: "local-cover",
+        pluginId: "zmu.provider",
+        tagline: { zh: "本地封面路径" },
+        coverImage: "/preview/recap.png",
+      },
+    ])
+
+    for (const invalidFeatured of [
+      "not-an-array",
+      [{ id: "", pluginId: "zmu.provider", tagline: { zh: "x" } }],
+      [
+        { id: "dup", pluginId: "zmu.provider", tagline: { zh: "a" } },
+        { id: "dup", pluginId: "zmu.provider", tagline: { zh: "b" } },
+      ],
+      [{ id: "bad-tagline", pluginId: "zmu.provider", tagline: {} }],
+      [
+        {
+          id: "bad-cover",
+          pluginId: "zmu.provider",
+          tagline: { zh: "x" },
+          coverImage: "javascript:alert(1)",
+        },
+      ],
+      [
+        {
+          id: "bad-cover-protocol-relative",
+          pluginId: "zmu.provider",
+          tagline: { zh: "x" },
+          coverImage: "//evil.example/a.png",
+        },
+      ],
+      [
+        {
+          id: "bad-expire",
+          pluginId: "zmu.provider",
+          tagline: { zh: "x" },
+          expireAt: "not-a-date",
+        },
+      ],
+    ]) {
+      expect(() =>
+        validateMarketplaceIndex({
+          ...marketJson,
+          featured: invalidFeatured,
+        })
+      ).toThrow()
+    }
+  })
+
   it("filters API, app version, and platforms without gating optional native capabilities", () => {
     // 3.0.0 has apiVersion 2 -> must be ignored!
     // 2.2.0 requires app 0.20.0 -> ignored on 0.16.0!

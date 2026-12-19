@@ -181,6 +181,19 @@ export interface MarketplaceCategory {
   icon?: string
 }
 
+/** Editorial spotlight item promoted at the top of the marketplace Discover view. */
+export interface MarketplaceFeaturedItem {
+  readonly id: string
+  readonly pluginId: string
+  readonly eyebrow?: Readonly<Record<string, string>>
+  readonly title?: Readonly<Record<string, string>>
+  readonly tagline: Readonly<Record<string, string>>
+  readonly coverImage?: string
+  readonly schoolId?: string
+  readonly startsAt?: string
+  readonly expireAt?: string
+}
+
 export interface MarketplaceIndex {
   schemaVersion: 1
   updatedAt: string
@@ -189,6 +202,8 @@ export interface MarketplaceIndex {
   bundles?: MarketplaceBundle[]
   /** Optional so indexes published before dynamic categories remain valid. */
   categories?: MarketplaceCategory[]
+  /** Optional editorial spotlight items displayed at the top of the Discover view. */
+  featured?: MarketplaceFeaturedItem[]
 }
 
 const MARKET_CACHE_PREFIX = "orahako-plugin-market-cache:"
@@ -667,6 +682,8 @@ export function validateMarketplaceIndex(input: unknown): MarketplaceIndex {
     input.bundles !== undefined ? validateMarketplaceBundles(input.bundles) : undefined
   const categories =
     input.categories !== undefined ? validateMarketplaceCategories(input.categories) : undefined
+  const featured =
+    input.featured !== undefined ? validateMarketplaceFeatured(input.featured) : undefined
 
   return {
     schemaVersion: 1,
@@ -674,6 +691,7 @@ export function validateMarketplaceIndex(input: unknown): MarketplaceIndex {
     plugins,
     ...(bundles !== undefined ? { bundles } : {}),
     ...(categories !== undefined ? { categories } : {}),
+    ...(featured !== undefined ? { featured } : {}),
   }
 }
 
@@ -751,6 +769,93 @@ function validateMarketplaceCategories(categories: unknown): MarketplaceCategory
       id,
       labels,
       ...(category.icon !== undefined ? { icon: category.icon.trim() } : {}),
+    })
+  }
+  return validated
+}
+
+function validateLocalizedTextRecord(
+  value: unknown,
+  fieldName: string,
+  ownerLabel: string
+): Record<string, string> {
+  if (!isPlainRecord(value)) {
+    throw new Error(`Invalid ${fieldName} for ${ownerLabel}`)
+  }
+  const entries = Object.entries(value)
+  if (entries.length === 0) {
+    throw new Error(`Invalid ${fieldName} for ${ownerLabel}`)
+  }
+  const normalized: Record<string, string> = {}
+  for (const [locale, text] of entries) {
+    if (!isNonEmptyString(locale) || !isNonEmptyString(text)) {
+      throw new Error(`Invalid ${fieldName} "${locale}" for ${ownerLabel}`)
+    }
+    normalized[locale.trim()] = text.trim()
+  }
+  return normalized
+}
+
+function isValidIsoTimestamp(value: unknown): value is string {
+  return isNonEmptyString(value) && Number.isFinite(Date.parse(value))
+}
+
+function isValidCoverImageUrl(value: unknown): value is string {
+  if (!isNonEmptyString(value)) return false
+  const trimmed = value.trim()
+  return (
+    trimmed.startsWith("https://") ||
+    trimmed.startsWith("http://") ||
+    (trimmed.startsWith("/") && !trimmed.startsWith("//"))
+  )
+}
+
+function validateMarketplaceFeatured(featured: unknown): MarketplaceFeaturedItem[] {
+  if (!Array.isArray(featured)) throw new Error("Invalid plugin market featured list")
+  const ids = new Set<string>()
+  const validated: MarketplaceFeaturedItem[] = []
+  for (const entry of featured) {
+    if (!isPlainRecord(entry) || !isNonEmptyString(entry.id) || !isNonEmptyString(entry.pluginId)) {
+      throw new Error("Invalid plugin market featured item")
+    }
+    const id = entry.id.trim()
+    if (ids.has(id)) throw new Error(`Duplicate featured id: ${id}`)
+    ids.add(id)
+
+    const pluginId = entry.pluginId.trim()
+    const tagline = validateLocalizedTextRecord(entry.tagline, "tagline", `featured item ${id}`)
+    const eyebrow =
+      entry.eyebrow !== undefined
+        ? validateLocalizedTextRecord(entry.eyebrow, "eyebrow", `featured item ${id}`)
+        : undefined
+    const title =
+      entry.title !== undefined
+        ? validateLocalizedTextRecord(entry.title, "title", `featured item ${id}`)
+        : undefined
+
+    if (entry.coverImage !== undefined && !isValidCoverImageUrl(entry.coverImage)) {
+      throw new Error(`Invalid coverImage for featured item ${id}`)
+    }
+    if (entry.schoolId !== undefined && !isNonEmptyString(entry.schoolId)) {
+      throw new Error(`Invalid schoolId for featured item ${id}`)
+    }
+    if (entry.startsAt !== undefined && !isValidIsoTimestamp(entry.startsAt)) {
+      throw new Error(`Invalid startsAt for featured item ${id}`)
+    }
+    if (entry.expireAt !== undefined && !isValidIsoTimestamp(entry.expireAt)) {
+      throw new Error(`Invalid expireAt for featured item ${id}`)
+    }
+
+    validated.push({
+      id,
+      pluginId,
+      tagline,
+      ...(eyebrow !== undefined ? { eyebrow } : {}),
+      ...(title !== undefined ? { title } : {}),
+      ...(entry.coverImage !== undefined ? { coverImage: entry.coverImage.trim() } : {}),
+      ...(entry.schoolId !== undefined ? { schoolId: entry.schoolId.trim() } : {}),
+      ...(entry.startsAt !== undefined ? { startsAt: entry.startsAt.trim() } : {}),
+      ...(entry.expireAt !== undefined ? { expireAt: entry.expireAt.trim() } : {}),
     })
   }
   return validated

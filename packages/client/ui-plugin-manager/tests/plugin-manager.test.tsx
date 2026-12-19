@@ -68,6 +68,10 @@ class MiniDomNode {
     return this.childNodes.filter((child) => child.tagName === "OPTION")
   }
 
+  get children(): MiniDomNode[] {
+    return this.childNodes.filter((child) => child.nodeType === 1)
+  }
+
   get nextSibling(): MiniDomNode | null {
     if (!this.parentNode) return null
     const idx = this.parentNode.childNodes.indexOf(this)
@@ -179,6 +183,7 @@ function mountDom(options?: { readonly mobile?: boolean }) {
   const prevRaf = globals.requestAnimationFrame
   const prevCancelRaf = globals.cancelAnimationFrame
   const prevNodeFilter = globals.NodeFilter
+  const prevMutationObserver = globals.MutationObserver
 
   class MockHTMLSelectElement extends MiniDomNode {
     private selectValue = ""
@@ -269,6 +274,13 @@ function mountDom(options?: { readonly mobile?: boolean }) {
   globals.requestAnimationFrame = rafStub
   globals.cancelAnimationFrame = cancelRafStub
   globals.NodeFilter = { SHOW_ELEMENT: 1, FILTER_ACCEPT: 1, FILTER_SKIP: 3 }
+  globals.MutationObserver = class MockMutationObserver {
+    observe() {}
+    disconnect() {}
+    takeRecords() {
+      return []
+    }
+  }
 
   const container = docWithFactories.createElement("div")
   const root = createRoot(container as never)
@@ -297,6 +309,7 @@ function mountDom(options?: { readonly mobile?: boolean }) {
       globals.requestAnimationFrame = prevRaf
       globals.cancelAnimationFrame = prevCancelRaf
       globals.NodeFilter = prevNodeFilter
+      globals.MutationObserver = prevMutationObserver
     },
   }
 }
@@ -782,11 +795,9 @@ describe("@orahako/ui-plugin-manager", () => {
       await clickNode(applyAltShellBtn)
       expect(host.preferences.getActiveShell()).toBeUndefined()
 
-      // Switch to the Categories tab to verify bundles and market listings.
+      // Switch to the Discover tab to verify bundles and market listings.
       await act(async () => {
-        host.runtime.context
-          .get("router")!
-          .replace({ route: "plugins", params: { tab: "categories" } })
+        host.runtime.context.get("router")!.replace({ route: "plugins" })
       })
       await act(async () => {
         await new Promise((resolve) => setTimeout(resolve, 20))
@@ -1779,6 +1790,10 @@ describe("@orahako/ui-plugin-manager", () => {
       await act(async () => {
         await new Promise((resolve) => setTimeout(resolve, 20))
       })
+      // Enter "All plugins" from the Categories directory to inspect both category groups.
+      await clickNode(
+        dom.container.findAll((node) => node.attributes.has("data-market-browse-all"))[0]
+      )
 
       // No legacy official/community badges on marketplace cards.
       const marketSection = dom.container.findAll((node) =>
@@ -2283,6 +2298,16 @@ describe("@orahako/ui-plugin-manager", () => {
         await new Promise((resolve) => setTimeout(resolve, 20))
       })
 
+      // Discover view shows recommended bundles (full-width when single).
+      expect(
+        dom.container.findAll((node) => node.attributes.has("data-market-bundles")).length
+      ).toBe(1)
+      const singleBundleCard = dom.container.findAll(
+        (node) => node.attributes.get("data-market-bundle") === "starter-pack"
+      )[0]
+      expect(singleBundleCard?.attributes.get("class")).toContain("w-full")
+      expect(singleBundleCard?.attributes.get("class")).not.toContain("max-w-[300px]")
+
       await act(async () => {
         host.runtime.context
           .get("router")!
@@ -2292,25 +2317,17 @@ describe("@orahako/ui-plugin-manager", () => {
         await new Promise((resolve) => setTimeout(resolve, 20))
       })
 
-      // Default view shows bundles (full-width when single) and both categories.
+      // Categories directory shows only category cards + All plugins entry (no inline plugin groups).
       expect(
-        dom.container.findAll((node) => node.attributes.has("data-market-bundles")).length
+        dom.container.findAll((node) => node.attributes.has("data-market-category-cards")).length
       ).toBe(1)
-      const singleBundleCard = dom.container.findAll(
-        (node) => node.attributes.get("data-market-bundle") === "starter-pack"
-      )[0]
-      expect(singleBundleCard?.attributes.get("class")).toContain("w-full")
-      expect(singleBundleCard?.attributes.get("class")).not.toContain("max-w-[300px]")
       expect(dom.container.findAll((node) => node.attributes.has("data-market-group")).length).toBe(
-        2
+        0
       )
 
-      // Selecting a category chip filters the list and hides recommended bundles.
-      const campusChip = findButton(dom.container, "校园生活 1")
-      await clickNode(campusChip)
-      expect(
-        dom.container.findAll((node) => node.attributes.has("data-market-bundles")).length
-      ).toBe(0)
+      // Selecting a category card enters that category's second-level list.
+      const campusCard = findButton(dom.container, "校园生活 1")
+      await clickNode(campusCard)
       expect(
         dom.container.findAll((node) => node.attributes.get("data-market-group") === "campus")
           .length
@@ -2320,11 +2337,13 @@ describe("@orahako/ui-plugin-manager", () => {
           .length
       ).toBe(0)
 
-      // Switching back to All restores bundles and both categories.
-      await clickNode(findButton(dom.container, "全部 2"))
-      expect(
-        dom.container.findAll((node) => node.attributes.has("data-market-bundles")).length
-      ).toBe(1)
+      // Returning to Categories directory and entering "All plugins" shows both categories.
+      await clickNode(
+        dom.container.findAll((node) => node.attributes.has("data-market-category-back"))[0]
+      )
+      await clickNode(
+        dom.container.findAll((node) => node.attributes.has("data-market-browse-all"))[0]
+      )
       expect(dom.container.findAll((node) => node.attributes.has("data-market-group")).length).toBe(
         2
       )
@@ -2370,6 +2389,14 @@ describe("@orahako/ui-plugin-manager", () => {
       expect(
         dom.container.findAll((node) => node.attributes.has("data-market-search")).length
       ).toBe(0)
+
+      // Switch back to Discover to inspect recommended bundle details.
+      await act(async () => {
+        host.runtime.context.get("router")!.replace({ route: "plugins" })
+      })
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20))
+      })
 
       // Clicking a bundle opens its detail modal and navigates to included plugin detail on click.
       const bundleTrigger = dom.container.findAll(
@@ -2541,12 +2568,17 @@ describe("@orahako/ui-plugin-manager", () => {
         await new Promise((resolve) => setTimeout(resolve, 20))
       })
 
-      expect(findButton(dom.container, "赤石科技 1")).toBeDefined()
+      const redshitoneCard = findButton(dom.container, "赤石科技 1")
+      expect(redshitoneCard).toBeDefined()
+      await act(async () => {
+        const onClick = findReactProps(redshitoneCard!).onClick as (() => void) | undefined
+        onClick?.()
+      })
       const redshitoneGroup = dom.container.findAll(
         (node) => node.attributes.get("data-market-group") === "redshitone"
       )[0]
       expect(redshitoneGroup).toBeDefined()
-      expect(redshitoneGroup?.textContent).toContain("赤石科技")
+      expect(dom.container.textContent).toContain("赤石科技")
       expect(redshitoneGroup?.textContent).toContain("Cursed Contraption")
     } finally {
       await dom.unmount()
@@ -3549,10 +3581,21 @@ describe("@orahako/ui-plugin-manager", () => {
         "appearance.withdrawn",
       ])
 
-      // Toggling "仅看未安装" hides the installed plugin and shows all 5 remaining items without folding.
+      // Toggling "仅看未安装" inside the Filter & Sort modal hides the installed plugin.
       await clickNode(
-        dom.container.findAll((node) => node.attributes.has("data-market-hide-installed"))[0]
+        dom.container.findAll((node) => node.attributes.has("data-market-filter-trigger"))[0]
       )
+      const hideInstalledSwitch =
+        dom.container.findAll((node) => node.attributes.has("data-market-hide-installed"))[0] ??
+        (document.body as unknown as MiniDomNode).findAll((node) =>
+          node.attributes.has("data-market-hide-installed")
+        )[0]
+      await act(async () => {
+        const onClick = findReactProps(hideInstalledSwitch!).onClick as
+          | ((event: { isPropagationStopped: () => boolean; stopPropagation: () => void }) => void)
+          | undefined
+        onClick?.({ isPropagationStopped: () => false, stopPropagation: () => {} })
+      })
       const filteredIds = appearanceGroup()
         .findAll((node) => node.attributes.has("data-market-detail"))
         .map((node) => node.attributes.get("data-market-detail"))
@@ -3716,30 +3759,21 @@ describe("@orahako/ui-plugin-manager", () => {
         onClick?.()
       })
 
-      // Initially "all" shows both appearance & campus groups.
+      // Closing search returns to the Categories directory (cards only).
+      expect(
+        dom.container.findAll((node) => node.attributes.has("data-market-category-cards")).length
+      ).toBe(1)
       expect(dom.container.findAll((node) => node.attributes.has("data-market-group")).length).toBe(
-        2
+        0
       )
 
-      const swipePanels = dom.container.findAll(
-        (node) => node.attributes.get("data-slot") === "swipeable-tabs-panels"
+      // Tapping the Appearance card enters the Appearance category view.
+      const appearanceCard = dom.container.findAll(
+        (node) => node.attributes.get("data-market-category-card") === "appearance"
       )[0]!
-      const swipeProps = findReactProps(swipePanels)
-      const onTouchStart = swipeProps.onTouchStart as
-        | ((event: {
-            touches: Array<{ clientX: number; clientY: number }>
-            target: MiniDomNode
-          }) => void)
-        | undefined
-      const onTouchMove = swipeProps.onTouchMove as
-        ((event: { touches: Array<{ clientX: number; clientY: number }> }) => void) | undefined
-      const onTouchEnd = swipeProps.onTouchEnd as (() => void) | undefined
-
-      // Swipe left ("all" -> "appearance").
       await act(async () => {
-        onTouchStart?.({ touches: [{ clientX: 260, clientY: 200 }], target: swipePanels })
-        onTouchMove?.({ touches: [{ clientX: 120, clientY: 202 }] })
-        onTouchEnd?.()
+        const onClick = findReactProps(appearanceCard).onClick as (() => void) | undefined
+        onClick?.()
       })
       expect(
         dom.container.findAll((node) => node.attributes.get("data-market-group") === "appearance")
@@ -3750,25 +3784,20 @@ describe("@orahako/ui-plugin-manager", () => {
           .length
       ).toBe(0)
 
-      // Swipe left again ("appearance" -> "campus").
-      const swipePanels2 = dom.container.findAll(
-        (node) => node.attributes.get("data-slot") === "swipeable-tabs-panels"
+      // Tapping back returns to the directory, and tapping Campus enters Campus.
+      const backBtn = dom.container.findAll((node) =>
+        node.attributes.has("data-market-category-back")
       )[0]!
-      const swipeProps2 = findReactProps(swipePanels2)
       await act(async () => {
-        ;(
-          swipeProps2.onTouchStart as
-            | ((event: {
-                touches: Array<{ clientX: number; clientY: number }>
-                target: MiniDomNode
-              }) => void)
-            | undefined
-        )?.({ touches: [{ clientX: 260, clientY: 200 }], target: swipePanels2 })
-        ;(
-          swipeProps2.onTouchMove as
-            ((event: { touches: Array<{ clientX: number; clientY: number }> }) => void) | undefined
-        )?.({ touches: [{ clientX: 120, clientY: 202 }] })
-        ;(swipeProps2.onTouchEnd as (() => void) | undefined)?.()
+        const onClick = findReactProps(backBtn).onClick as (() => void) | undefined
+        onClick?.()
+      })
+      const campusCard = dom.container.findAll(
+        (node) => node.attributes.get("data-market-category-card") === "campus"
+      )[0]!
+      await act(async () => {
+        const onClick = findReactProps(campusCard).onClick as (() => void) | undefined
+        onClick?.()
       })
       expect(
         dom.container.findAll((node) => node.attributes.get("data-market-group") === "campus")
@@ -4250,6 +4279,20 @@ describe("@orahako/ui-plugin-manager", () => {
         </DialogScopeProvider>
       )
 
+      // Enter "All plugins" from the Categories directory so toolbar & view slots render.
+      await vi.waitFor(() => {
+        expect(
+          dom.container.findAll((node) => node.attributes.has("data-market-browse-all")).length
+        ).toBe(1)
+      })
+      const browseAllBtn = dom.container.findAll((node) =>
+        node.attributes.has("data-market-browse-all")
+      )[0]!
+      await act(async () => {
+        const onClick = findReactProps(browseAllBtn).onClick as (() => void) | undefined
+        onClick?.()
+      })
+
       await vi.waitFor(() => {
         expect(
           dom.container.findAll((node) => node.attributes.has("data-custom-topo-toggle")).length
@@ -4268,14 +4311,25 @@ describe("@orahako/ui-plugin-manager", () => {
           ?.attributes.get("data-custom-topo-view")
       ).toBe("2")
 
-      // On mobile, "This device only" toggle appears because community.desktop-only is desktop-only.
-      const deviceToggle = dom.container.findAll((node) =>
-        node.attributes.has("data-market-current-device")
-      )[0]
+      // On mobile, opening the Filter & Sort modal reveals "This device only" because community.desktop-only is desktop-only.
+      const filterTrigger = dom.container.findAll((node) =>
+        node.attributes.has("data-market-filter-trigger")
+      )[0]!
+      await act(async () => {
+        const onClick = findReactProps(filterTrigger).onClick as (() => void) | undefined
+        onClick?.()
+      })
+      const deviceToggle =
+        dom.container.findAll((node) => node.attributes.has("data-market-current-device"))[0] ??
+        (document.body as unknown as MiniDomNode).findAll((node) =>
+          node.attributes.has("data-market-current-device")
+        )[0]
       expect(deviceToggle).toBeDefined()
       await act(async () => {
-        const onClick = findReactProps(deviceToggle!).onClick as (() => void) | undefined
-        onClick?.()
+        const onClick = findReactProps(deviceToggle!).onClick as
+          | ((event: { isPropagationStopped: () => boolean; stopPropagation: () => void }) => void)
+          | undefined
+        onClick?.({ isPropagationStopped: () => false, stopPropagation: () => {} })
       })
       expect(
         dom.container
