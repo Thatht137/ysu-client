@@ -38,6 +38,8 @@ import { createParameterizedQueryController } from "./query-source"
 import { GradeNotificationContent, GradesSettingsPanel } from "./settings"
 import "./slots"
 import {
+  deriveEffectivePending,
+  gradeKey,
   gradeGachaStore,
   gradesSettingsStore,
   gradesViewStore,
@@ -82,6 +84,7 @@ const gradesManifest: PluginManifest = {
   kind: "feature",
   entry: "index.js",
   description: "课程成绩查询、GPA 等级标尺、统计分布排名与新成绩抽卡",
+  provides: ["gradeVisibility"],
   inject: [
     "ui",
     "slots",
@@ -140,6 +143,30 @@ export const gradesPlugin = definePlugin({
     const settingsStore = gradesSettingsStore.create(storage)
     const gachaStore = gradeGachaStore.create(storage)
     const viewStore = gradesViewStore.create()
+
+    ctx.set("gradeVisibility", {
+      visibleGrades(grades) {
+        const identity = session.getSnapshot()
+        if (
+          !identity.isAuthenticated ||
+          identity.sessionExpired ||
+          !settingsStore.hydrated.getSnapshot()
+        )
+          return null
+        if (!settingsStore.source.getSnapshot().gradeGachaEnabled) return grades
+        if (!gachaStore.hydrated.getSnapshot()) return null
+        const pending = deriveEffectivePending(
+          gachaStore.source.getSnapshot(),
+          identity.username,
+          grades,
+          true,
+          true
+        )
+        if (!pending.length) return grades
+        const hidden = new Set(pending.map(({ key }) => key))
+        return grades.filter((grade) => !hidden.has(gradeKey(grade)))
+      },
+    })
 
     const unregisterChannel = notifications.registerChannel({
       id: "grades",

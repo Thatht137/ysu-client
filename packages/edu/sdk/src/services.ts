@@ -10,7 +10,7 @@ import type {
   SlotComponent,
   ValidInject,
 } from "@orahako/sdk"
-import type { MfaChallenge, MfaMethod, MfaMethodDescriptor } from "./entities"
+import type { Grade, MfaChallenge, MfaMethod, MfaMethodDescriptor } from "./entities"
 import type { ProviderError } from "./errors"
 import type { AcademicSliceKey, ProviderReloginOptions, SchoolProvider } from "./slices"
 
@@ -323,6 +323,10 @@ export interface AcademicServiceMap {
   notifications: AcademicNotificationService
   mfa: MfaService
   overview: OverviewService
+  gradeVisibility: {
+    /** Return only grades the user may see, or null until visibility is known. */
+    visibleGrades(grades: readonly Grade[]): readonly Grade[] | null
+  }
 }
 
 declare module "@orahako/sdk" {

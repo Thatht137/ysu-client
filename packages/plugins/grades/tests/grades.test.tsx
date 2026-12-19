@@ -992,6 +992,9 @@ describe("@orahako/plugin-grades export discipline, gacha store & runtime integr
       expect(dom.bodyEl.textContent).toContain("1 门课程发布了成绩")
     })
     // Before collecting, new course ("音乐鉴赏") is hidden and GPA stays frozen at 4.60
+    expect(runtime.context.get("gradeVisibility")!.visibleGrades(liveGrades)).toEqual([
+      SAMPLE_GRADES[0],
+    ])
     const gridCardsBefore = dom.container.findAll(
       (n) => n.getAttribute("data-grade-card") === "音乐鉴赏"
     )
@@ -1014,6 +1017,8 @@ describe("@orahako/plugin-grades export discipline, gacha store & runtime integr
       ).toHaveLength(1)
       expect(main.textContent).toContain("4.82")
     })
+
+    expect(runtime.context.get("gradeVisibility")!.visibleGrades(liveGrades)).toEqual(liveGrades)
 
     const visibleCourses = () =>
       main
