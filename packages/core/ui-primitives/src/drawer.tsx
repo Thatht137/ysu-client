@@ -2,6 +2,7 @@ import * as React from "react"
 import { Drawer as DrawerPrimitive } from "vaul"
 
 import { BackLayer, useBackOpenState } from "./back-layer"
+import { useDialogScope } from "./dialog"
 import { useHaptics } from "./haptics"
 import { type ModalLayerResult, OverlayLayerProvider, useOverlayModalLayer } from "./overlay-stack"
 import { cn } from "./utils"
@@ -37,10 +38,14 @@ function Drawer({
   zIndex?: number
 }) {
   const { open, onOpenChange } = useBackOpenState(props)
+  const scope = useDialogScope()
+  const isScoped = Boolean(scope?.scopedModal)
+  const modal = props.modal ?? (isScoped ? false : undefined)
   useDrawerOpenHaptic(open, haptics)
   const layer = useOverlayModalLayer({
     open,
     explicitZIndex: zIndex,
+    disabled: isScoped,
   })
   const handleOpenChange = React.useCallback(
     (nextOpen: boolean) => {
@@ -64,6 +69,7 @@ function Drawer({
           <DrawerPrimitive.Root
             data-slot="drawer"
             {...props}
+            {...(modal !== undefined ? { modal } : {})}
             open={open}
             onOpenChange={handleOpenChange}
           />
@@ -91,8 +97,19 @@ function DrawerNested({
   return <Drawer haptics={haptics} {...props} />
 }
 
-function DrawerPortal({ ...props }: React.ComponentProps<typeof DrawerPrimitive.Portal>) {
-  return <DrawerPrimitive.Portal data-slot="drawer-portal" {...props} />
+function DrawerPortal({
+  container,
+  ...props
+}: React.ComponentProps<typeof DrawerPrimitive.Portal>) {
+  const scope = useDialogScope()
+  const resolvedContainer = container ?? scope?.container ?? undefined
+  return (
+    <DrawerPrimitive.Portal
+      data-slot="drawer-portal"
+      {...(resolvedContainer ? { container: resolvedContainer } : {})}
+      {...props}
+    />
+  )
 }
 
 function DrawerClose({ ...props }: React.ComponentProps<typeof DrawerPrimitive.Close>) {
