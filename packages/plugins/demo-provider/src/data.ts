@@ -24,9 +24,9 @@ import type {
   TrainingPlan,
 } from "@orahako/academic-sdk"
 
+import { DEMO_PREV_TERM, DEMO_TERM } from "./constants"
+
 export const DEMO_SCHOOL_ID = "demo"
-export const DEMO_TERM = "2026-2027-1"
-export const DEMO_PREV_TERM = "2025-2026-2"
 export const DEMO_CURRENT_WEEK = 8
 
 function formatDate(date: Date): string {

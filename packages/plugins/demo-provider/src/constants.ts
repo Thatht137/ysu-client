@@ -1,6 +1,8 @@
 import type { GradeLetter, ProviderGPAScale, ProviderGradeScale } from "@orahako/academic-sdk"
 
 export const DEMO_SCHOOL_ID = "demo"
+export const DEMO_TERM = "2026-2027-1"
+export const DEMO_PREV_TERM = "2025-2026-2"
 
 const GRADE_LETTER_SET = new Set<GradeLetter>(["A+", "A", "A-", "B+", "B", "C+", "C", "D", "F"])
 
