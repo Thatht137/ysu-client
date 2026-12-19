@@ -483,17 +483,13 @@ describe("@orahako/runtime-ui", () => {
     await runtime.dispose()
   })
 
-  it("syncs a single theme-color meta tag from the active --background token", async () => {
+  it("syncs the app background without detaching host-owned theme-color variants", async () => {
     const createMeta = (attrs: Record<string, string>) => {
       const map = new Map(Object.entries(attrs))
       return {
-        removed: false,
         getAttribute: (name: string) => map.get(name) ?? null,
         setAttribute: (name: string, value: string) => map.set(name, value),
-        hasAttribute: (name: string) => map.has(name),
-        removeAttribute: (name: string) => map.delete(name),
         remove() {
-          this.removed = true
           const index = metas.indexOf(this)
           if (index >= 0) metas.splice(index, 1)
         },
@@ -539,9 +535,11 @@ describe("@orahako/runtime-ui", () => {
       await runtime.startAndWait(APPEARANCE_RUNTIME_PLUGIN_ID)
 
       const appearance = runtime.context.get("appearance")!
-      expect(metas).toHaveLength(1)
-      expect(metas[0]?.hasAttribute("media")).toBe(false)
-      expect(metas[0]?.getAttribute("content")).toBe("#f6eef0")
+      expect(metas.map((meta) => meta.getAttribute("media"))).toEqual([
+        "(prefers-color-scheme: light)",
+        "(prefers-color-scheme: dark)",
+      ])
+      expect(metas.map((meta) => meta.getAttribute("content"))).toEqual(["#f6eef0", "#f6eef0"])
 
       backgroundValue = "rgb(34, 24, 28)"
       appearance.syncThemeColor?.()
@@ -550,7 +548,7 @@ describe("@orahako/runtime-ui", () => {
       backgroundValue = ""
       appearance.setColorMode("dark")
       expect(classes.has("dark")).toBe(true)
-      expect(metas[0]?.getAttribute("content")).toBe("#1c1c1e")
+      expect(metas.map((meta) => meta.getAttribute("content"))).toEqual(["#1c1c1e", "#1c1c1e"])
 
       await runtime.dispose()
     } finally {

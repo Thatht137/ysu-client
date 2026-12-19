@@ -94,21 +94,17 @@ function syncThemeColorMeta(color: string): void {
             Boolean
           ) as HTMLMetaElement[])
         : []
-  let target = metas[0]
-  if (!target) {
+  if (!metas.length) {
     if (!document.head || typeof document.createElement !== "function") return
-    target = document.createElement("meta")
+    const target = document.createElement("meta")
     target.setAttribute("name", "theme-color")
-    document.head.appendChild(target)
-  }
-  for (let i = 1; i < metas.length; i += 1) {
-    metas[i]?.remove()
-  }
-  if (target.hasAttribute("media")) {
-    target.removeAttribute("media")
-  }
-  if (target.getAttribute("content") !== color) {
     target.setAttribute("content", color)
+    document.head.appendChild(target)
+    return
+  }
+  // The host may reconcile these nodes on navigation. Keep each media variant mounted.
+  for (const meta of metas) {
+    if (meta.getAttribute("content") !== color) meta.setAttribute("content", color)
   }
 }
 
