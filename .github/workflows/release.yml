@@ -27,18 +27,17 @@ jobs:
         with:
           ref: ${{ github.event.inputs.tag || github.ref }}
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-
       - name: Setup pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
         with:
-          run_install: false
+          node-version: 26
+          cache: pnpm
 
       - name: Install web dependencies
-        run: pnpm install --no-frozen-lockfile
+        run: pnpm install --frozen-lockfile
 
       - name: Build web assets
         run: pnpm run build
@@ -50,9 +49,7 @@ jobs:
           java-version: 21
 
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-        with:
-          packages: "platform-tools platforms;android-36 build-tools;36.0.0"
+        run: $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-37" "build-tools;37.0.0"
 
       - name: Decode release keystore
         env:
@@ -66,7 +63,7 @@ jobs:
           echo "Keystore decoded: $(stat -c %s android/app/release.keystore) bytes"
 
       - name: Sync Capacitor
-        run: npx cap sync android
+        run: pnpm exec cap sync android
 
       - name: Build release APK
         working-directory: android
@@ -74,7 +71,7 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.FIGHTING_CLUB_KEYSTORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.FIGHTING_CLUB_KEY_PASSWORD }}
           KEY_ALIAS: fighting-club
-        run: ./gradlew assembleRelease --no-daemon
+        run: ./gradlew verifyNativeComposition testDebugUnitTest assembleRelease --no-daemon
 
       - name: Compute release metadata
         env:
@@ -92,7 +89,7 @@ jobs:
           # Android 安装包
           cp android/app/build/outputs/apk/release/app-release.apk "release-assets/FightingClub-${RELEASE_NAME}.apk"
           # OTA 网页资源
-          (cd dist && zip -r ../release-assets/dist.zip .)
+          (cd dist && zip -r ../release-assets/dist.zip . -x 'pwa-shell.pack' 'sw.js' 'icons/*')
           # OTA 元数据和更新公告
           node scripts/gen-version-json.mjs
 

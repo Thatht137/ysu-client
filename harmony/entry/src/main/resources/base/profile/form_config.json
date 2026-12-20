@@ -1,0 +1,64 @@
+{
+  "forms": [
+    {
+      "name": "schedule",
+      "displayName": "$string:form_schedule_name",
+      "description": "$string:form_schedule_desc",
+      "src": "./ets/widget/pages/ScheduleCard.ets",
+      "uiSyntax": "arkts",
+      "window": { "designWidth": 720, "autoDesignWidth": true },
+      "supportDimensions": ["2*2", "2*4", "4*4"],
+      "defaultDimension": "2*4",
+      "isDefault": true,
+      "isDynamic": true,
+      "updateEnabled": true,
+      "scheduledUpdateTime": "00:05",
+      "updateDuration": 1
+    },
+    {
+      "name": "tomorrow",
+      "displayName": "$string:form_tomorrow_name",
+      "description": "$string:form_tomorrow_desc",
+      "src": "./ets/widget/pages/TomorrowCard.ets",
+      "uiSyntax": "arkts",
+      "window": { "designWidth": 720, "autoDesignWidth": true },
+      "supportDimensions": ["2*2", "2*4", "4*4"],
+      "defaultDimension": "2*4",
+      "isDefault": false,
+      "isDynamic": true,
+      "updateEnabled": true,
+      "scheduledUpdateTime": "00:05",
+      "updateDuration": 1
+    },
+    {
+      "name": "exam",
+      "displayName": "$string:form_exam_name",
+      "description": "$string:form_exam_desc",
+      "src": "./ets/widget/pages/ExamCard.ets",
+      "uiSyntax": "arkts",
+      "window": { "designWidth": 720, "autoDesignWidth": true },
+      "supportDimensions": ["2*4"],
+      "defaultDimension": "2*4",
+      "isDefault": false,
+      "isDynamic": true,
+      "updateEnabled": true,
+      "scheduledUpdateTime": "00:05",
+      "updateDuration": 1
+    },
+    {
+      "name": "exam_compact",
+      "displayName": "$string:form_exam_compact_name",
+      "description": "$string:form_exam_compact_desc",
+      "src": "./ets/widget/pages/ExamCompactCard.ets",
+      "uiSyntax": "arkts",
+      "window": { "designWidth": 720, "autoDesignWidth": true },
+      "supportDimensions": ["2*2"],
+      "defaultDimension": "2*2",
+      "isDefault": false,
+      "isDynamic": true,
+      "updateEnabled": true,
+      "scheduledUpdateTime": "00:05",
+      "updateDuration": 1
+    }
+  ]
+}

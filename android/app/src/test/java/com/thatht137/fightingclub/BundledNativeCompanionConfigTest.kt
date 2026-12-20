@@ -1,0 +1,97 @@
+package com.thatht137.fightingclub
+
+import me.uwen.orahako.nativebridge.NativeCompanionConfig
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import java.io.File
+
+/**
+ * Runtime configuration of the default build.
+ *
+ * This test belongs to the app module because the app owns
+ * `assets/native-companion.json`: it is the auditable list of enabled
+ * capabilities and must stay aligned with the modules selected in
+ * `nativeComposition.gradle`.
+ */
+class BundledNativeCompanionConfigTest {
+
+    private fun companionAsset(): File {
+        val candidates = listOf(
+            File("src/main/assets/${NativeCompanionConfig.ASSET_NAME}"),
+            File("app/src/main/assets/${NativeCompanionConfig.ASSET_NAME}"),
+        )
+        return candidates.firstOrNull { it.isFile }
+            ?: error("native companion asset not found from ${File(".").absolutePath}")
+    }
+
+    @Test
+    fun bundledAssetEnablesVersionedPlatformAcademicWidgetAndCompanionCapabilities() {
+        val config = NativeCompanionConfig.parse(companionAsset().readText())
+
+        assertEquals(1, config.version)
+        assertEquals(
+            listOf(
+                "native.files@1",
+                "native.ota@1",
+                "native.webview@1",
+                "native.haptics@1",
+                "native.motion@1",
+                "native.media-playback@1",
+                "native.secure-storage@1",
+                "native.geolocation@1",
+                "notifications.core@1",
+                "background.tasks@1",
+                "reminders.classes@1",
+                "calendar.sync@1",
+                "widgets.generic@1",
+                "widgets.schedule@1",
+                "widgets.exam@1",
+            ),
+            config.entries.map { it.qualifiedId },
+        )
+
+        val file = config.entries[0]
+        assertEquals("fightingclub_apk_update", file.config["apkDirectory"])
+        assertEquals("Fighting Club", file.config["galleryDirectory"])
+        assertEquals("fightingclub", file.config["fileNamePrefix"])
+
+        val ota = config.entries[1]
+        assertEquals("fightingclub_ota", ota.config["directory"])
+        assertEquals(15000, ota.config["appReadyTimeoutMs"])
+
+        val webview = config.entries[2]
+        assertEquals("https://github.com/Thatht137/ysu-client#兼容性", webview.config["faqUrl"])
+        assertEquals(111, webview.config["minimumVersion"])
+        assertEquals(119, webview.config["fullVersion"])
+
+        val haptics = config.entries[3]
+        assertEquals(emptyMap<String, Any?>(), haptics.config)
+
+        val motion = config.entries[4]
+        assertEquals(20, motion.config["defaultIntervalMs"])
+        assertEquals(16, motion.config["minIntervalMs"])
+        assertEquals(1000, motion.config["maxIntervalMs"])
+
+        val mediaPlayback = config.entries[5]
+        assertEquals(emptyMap<String, Any?>(), mediaPlayback.config)
+
+        val secureStorage = config.entries[6]
+        assertEquals("fightingclub_secure_storage", secureStorage.config["preferencesName"])
+
+        val geolocation = config.entries[7]
+        assertEquals(15000, geolocation.config["timeoutMillis"])
+        assertEquals(0, geolocation.config["maximumAgeMillis"])
+
+        val notifications = config.entries[8]
+        assertEquals(emptyMap<String, Any?>(), notifications.config)
+
+        val backgroundTasks = config.entries[9]
+        assertEquals(15, backgroundTasks.config["minimumIntervalMinutes"])
+        assertEquals(60, backgroundTasks.config["defaultIntervalMinutes"])
+        assertEquals("fightingclub_bg_task", backgroundTasks.config["workNamePrefix"])
+        assertEquals("fightingclub_bg_task", backgroundTasks.config["tagPrefix"])
+
+        val reminders = config.entries[10]
+        assertEquals(emptyMap<String, Any?>(), reminders.config)
+    }
+}

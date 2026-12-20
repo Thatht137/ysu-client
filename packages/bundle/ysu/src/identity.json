@@ -1,0 +1,14 @@
+{
+  "name": "Fighting Club",
+  "shortName": "Fighting Club",
+  "nameEn": "Fighting Club",
+  "description": "面向燕山大学教务系统的第三方客户端",
+  "descriptionEn": "A third-party client for the Yanshan University academic system.",
+  "applicationId": "com.thatht137.fightingclub",
+  "deepLinkScheme": "ysuclient",
+  "shortcuts": [
+    { "id": "schedule", "name": "今日课表", "nameEn": "Schedule" },
+    { "id": "grades", "name": "成绩查询", "nameEn": "Grades" },
+    { "id": "exams", "name": "考试安排", "nameEn": "Exams" }
+  ]
+}

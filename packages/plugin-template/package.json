@@ -1,0 +1,12 @@
+{
+  "name": "@orahako/plugin-template",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@orahako/sdk": "workspace:*",
+    "@orahako/ui-primitives": "workspace:*",
+    "lucide-react": "^1.87.0",
+    "react": "^19.2.6"
+  }
+}

@@ -1,0 +1,93 @@
+{
+  "version": 1,
+  "capabilities": [
+    {
+      "id": "native.files@1",
+      "config": {
+        "apkDirectory": "fightingclub_apk_update",
+        "galleryDirectory": "Fighting Club",
+        "fileNamePrefix": "fightingclub"
+      }
+    },
+    {
+      "id": "native.ota@1",
+      "config": {
+        "directory": "fightingclub_ota",
+        "appReadyTimeoutMs": 15000
+      }
+    },
+    {
+      "id": "native.webview@1",
+      "config": {
+        "faqUrl": "https://github.com/Thatht137/ysu-client#兼容性",
+        "minimumVersion": 111,
+        "fullVersion": 119
+      }
+    },
+    {
+      "id": "native.haptics@1",
+      "config": {}
+    },
+    {
+      "id": "native.motion@1",
+      "config": {
+        "defaultIntervalMs": 20,
+        "minIntervalMs": 16,
+        "maxIntervalMs": 1000
+      }
+    },
+    {
+      "id": "native.media-playback@1",
+      "config": {}
+    },
+    {
+      "id": "native.secure-storage@1",
+      "config": {
+        "preferencesName": "fightingclub_secure_storage"
+      }
+    },
+    {
+      "id": "native.geolocation@1",
+      "config": {
+        "timeoutMillis": 15000,
+        "maximumAgeMillis": 0
+      }
+    },
+    {
+      "id": "notifications.core@1",
+      "config": {}
+    },
+    {
+      "id": "background.tasks@1",
+      "config": {
+        "minimumIntervalMinutes": 15,
+        "defaultIntervalMinutes": 60,
+        "workNamePrefix": "fightingclub_bg_task",
+        "tagPrefix": "fightingclub_bg_task"
+      }
+    },
+    {
+      "id": "reminders.classes@1",
+      "config": {}
+    },
+    {
+      "id": "calendar.sync@1",
+      "config": {
+        "accountName": "Fighting Club",
+        "calendarDisplayName": "Fighting Club · 日程"
+      }
+    },
+    {
+      "id": "widgets.generic@1",
+      "config": {}
+    },
+    {
+      "id": "widgets.schedule@1",
+      "config": {}
+    },
+    {
+      "id": "widgets.exam@1",
+      "config": {}
+    }
+  ]
+}

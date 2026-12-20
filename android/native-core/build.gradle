@@ -1,0 +1,42 @@
+// Generic native bridge: capability contract, registry, host interfaces,
+// companion config parsing, the mounted Capacitor plugin and the reconciler
+// receiver. This module never names a default capability.
+
+apply plugin: 'com.android.library'
+
+// Deep-link scheme selected by the host build composition. The value becomes a
+// string resource, so no generic module hardcodes the host identity.
+def deepLinkScheme = (gradle.ext.find('orahakoDeepLinkScheme') ?: 'orahako').toString()
+
+android {
+    namespace = "me.uwen.orahako.nativebridge"
+    compileSdk = rootProject.ext.compileSdkVersion
+
+    buildFeatures {
+        resValues = true
+    }
+
+    defaultConfig {
+        minSdk rootProject.ext.minSdkVersion
+        resValue "string", "orahako_native_deep_link_scheme", deepLinkScheme
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_21
+        targetCompatibility JavaVersion.VERSION_21
+    }
+
+    defaultConfig {
+        consumerProguardFiles 'consumer-rules.pro'
+    }
+}
+
+dependencies {
+    api project(':capacitor-android')
+    implementation "androidx.appcompat:appcompat:${rootProject.ext.androidxAppCompatVersion}"
+    implementation "androidx.core:core:${rootProject.ext.androidxCoreVersion}"
+    implementation "androidx.fragment:fragment:${rootProject.ext.androidxFragmentVersion}"
+
+    testImplementation "junit:junit:${rootProject.ext.junitVersion}"
+    testImplementation "org.json:json:20250517"
+}

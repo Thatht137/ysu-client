@@ -1,0 +1,34 @@
+{
+  "name": "@orahako/ui-updater",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./package.json": "./package.json"
+  },
+  "dependencies": {
+    "@orahako/sdk": "workspace:*",
+    "@orahako/ui-primitives": "workspace:*",
+    "lucide-react": "^1.87.0",
+    "react-markdown": "^10.1.0",
+    "semver": "^7.8.2",
+    "sonner": "^2.0.8"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0"
+  },
+  "devDependencies": {
+    "@orahako/kernel": "workspace:*",
+    "@orahako/runtime-i18n": "workspace:*",
+    "@orahako/runtime-native": "workspace:*",
+    "@orahako/runtime-slots": "workspace:*",
+    "@orahako/runtime-storage": "workspace:*",
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.2.15",
+    "@types/react-dom": "^19.2.3",
+    "@types/semver": "^7.7.1",
+    "typescript": "^6.0.3",
+    "vitest": "^5.1.2"
+  }
+}

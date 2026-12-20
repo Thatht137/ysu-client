@@ -1,0 +1,64 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "Fighting Club HarmonyOS native shell"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "Fighting Club application entry"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "Fighting Club"
+    },
+    {
+      "name": "EntryFormAbility_label",
+      "value": "Fighting Club 桌面卡片"
+    },
+    {
+      "name": "EntryFormAbility_desc",
+      "value": "Fighting Club 日程与考试桌面卡片"
+    },
+    {
+      "name": "form_schedule_name",
+      "value": "今日日程"
+    },
+    {
+      "name": "form_schedule_desc",
+      "value": "显示今日课程与日程安排"
+    },
+    {
+      "name": "form_tomorrow_name",
+      "value": "明日日程"
+    },
+    {
+      "name": "form_tomorrow_desc",
+      "value": "固定显示明天的课程与日程安排，支持跨周"
+    },
+    {
+      "name": "form_exam_name",
+      "value": "考试提醒"
+    },
+    {
+      "name": "form_exam_desc",
+      "value": "显示未来考试安排"
+    },
+    {
+      "name": "form_exam_compact_name",
+      "value": "考试提醒（紧凑）"
+    },
+    {
+      "name": "form_exam_compact_desc",
+      "value": "紧凑显示最近考试倒计时"
+    },
+    {
+      "name": "permission_calendar_reason",
+      "value": "用于将课程与考试日程同步到系统日历"
+    },
+    {
+      "name": "permission_location_reason",
+      "value": "用于获取当前位置以提供定位服务"
+    }
+  ]
+}

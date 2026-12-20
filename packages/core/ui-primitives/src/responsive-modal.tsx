@@ -1,0 +1,242 @@
+import * as React from "react"
+import { useEffect, useState } from "react"
+
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "./dialog"
+import {
+  Drawer,
+  DrawerContent,
+  DrawerDescription,
+  DrawerFooter,
+  DrawerHeader,
+  DrawerTitle,
+} from "./drawer"
+import { useIsMobile } from "./use-mobile"
+import { cn } from "./utils"
+
+export interface ResponsiveModalProps {
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
+  zIndex?: number
+  children: React.ReactNode
+}
+
+const ResponsiveModalMobileContext = React.createContext<boolean>(false)
+
+function useResponsiveModalIsMobile(): boolean {
+  return React.useContext(ResponsiveModalMobileContext)
+}
+
+export function ResponsiveModal({ open, onOpenChange, zIndex, children }: ResponsiveModalProps) {
+  const isMobile = useIsMobile()
+  return (
+    <ResponsiveModalMobileContext.Provider value={isMobile}>
+      {isMobile ? (
+        <Drawer open={open} onOpenChange={onOpenChange} zIndex={zIndex}>
+          {children}
+        </Drawer>
+      ) : (
+        <Dialog open={open} onOpenChange={onOpenChange} zIndex={zIndex}>
+          {children}
+        </Dialog>
+      )}
+    </ResponsiveModalMobileContext.Provider>
+  )
+}
+
+export interface ResponsiveModalContentProps extends React.HTMLAttributes<HTMLDivElement> {
+  drawerClassName?: string
+  showCloseButton?: boolean
+  closeLabel?: string
+}
+
+export function ResponsiveModalContent({
+  className,
+  style,
+  drawerClassName,
+  showCloseButton,
+  closeLabel,
+  children,
+  ...props
+}: ResponsiveModalContentProps) {
+  const isMobile = useResponsiveModalIsMobile()
+  const [maxHeight, setMaxHeight] = useState<number | undefined>(undefined)
+
+  useEffect(() => {
+    if (!isMobile || typeof window === "undefined") return
+    const vp = window.visualViewport
+    if (!vp) return
+    const update = () => setMaxHeight(Math.floor(vp.height * 0.92))
+    update()
+    vp.addEventListener("resize", update)
+    return () => vp.removeEventListener("resize", update)
+  }, [isMobile])
+
+  if (isMobile) {
+    const mergedStyle = maxHeight != null ? { maxHeight, ...style } : style
+    return (
+      <DrawerContent
+        className={cn("max-h-[92dvh]", drawerClassName)}
+        style={mergedStyle}
+        {...props}
+      >
+        {children}
+      </DrawerContent>
+    )
+  }
+  return (
+    <DialogContent
+      className={cn("flex max-h-[calc(100%-2rem)] flex-col overflow-hidden", className)}
+      style={style}
+      showCloseButton={showCloseButton}
+      closeLabel={closeLabel}
+      {...props}
+    >
+      {children}
+    </DialogContent>
+  )
+}
+
+export function ResponsiveModalHeader({
+  className,
+  children,
+  ...props
+}: React.HTMLAttributes<HTMLDivElement>) {
+  const isMobile = useResponsiveModalIsMobile()
+  if (isMobile) {
+    return (
+      <DrawerHeader className={className} {...props}>
+        {children}
+      </DrawerHeader>
+    )
+  }
+  return (
+    <DialogHeader className={cn("shrink-0", className)} {...props}>
+      {children}
+    </DialogHeader>
+  )
+}
+
+export function ResponsiveModalTitle({
+  className,
+  children,
+  ...props
+}: React.HTMLAttributes<HTMLHeadingElement>) {
+  const isMobile = useResponsiveModalIsMobile()
+  if (isMobile) {
+    return (
+      <DrawerTitle className={className} {...props}>
+        {children}
+      </DrawerTitle>
+    )
+  }
+  return (
+    <DialogTitle className={className} {...props}>
+      {children}
+    </DialogTitle>
+  )
+}
+
+export function ResponsiveModalDescription({
+  className,
+  children,
+  ...props
+}: React.HTMLAttributes<HTMLParagraphElement>) {
+  const isMobile = useResponsiveModalIsMobile()
+  if (isMobile) {
+    return (
+      <DrawerDescription className={className} {...props}>
+        {children}
+      </DrawerDescription>
+    )
+  }
+  return (
+    <DialogDescription className={className} {...props}>
+      {children}
+    </DialogDescription>
+  )
+}
+
+export interface ResponsiveModalFooterProps extends React.HTMLAttributes<HTMLDivElement> {
+  drawerClassName?: string
+  showCloseButton?: boolean
+  closeLabel?: React.ReactNode
+}
+
+export function ResponsiveModalFooter({
+  className,
+  drawerClassName,
+  showCloseButton,
+  closeLabel,
+  children,
+  ...props
+}: ResponsiveModalFooterProps) {
+  const isMobile = useResponsiveModalIsMobile()
+  if (isMobile) {
+    return (
+      <DrawerFooter
+        className={cn(
+          "flex-row gap-2.5 pt-3 [&>button]:h-10 [&>button]:min-h-10 [&>button]:flex-1 [&>button]:rounded-xl",
+          drawerClassName
+        )}
+        {...props}
+      >
+        {children}
+      </DrawerFooter>
+    )
+  }
+  return (
+    <DialogFooter
+      className={cn("shrink-0", className)}
+      showCloseButton={showCloseButton}
+      closeLabel={closeLabel}
+      {...props}
+    >
+      {children}
+    </DialogFooter>
+  )
+}
+
+export interface ResponsiveModalBodyProps extends React.HTMLAttributes<HTMLDivElement> {
+  drawerClassName?: string
+}
+
+export function ResponsiveModalBody({
+  className,
+  drawerClassName,
+  children,
+  ...props
+}: ResponsiveModalBodyProps) {
+  const isMobile = useResponsiveModalIsMobile()
+  if (isMobile) {
+    return (
+      <div
+        className={cn(
+          "min-h-0 flex-1 [scrollbar-width:none] overflow-y-auto px-4 pt-1 pb-3 [&::-webkit-scrollbar]:hidden",
+          className,
+          drawerClassName
+        )}
+        {...props}
+      >
+        {children}
+      </div>
+    )
+  }
+  return (
+    <div
+      className={cn(
+        "-mx-4 min-h-0 flex-1 [scrollbar-width:none] overflow-y-auto px-4 py-0.5 [&::-webkit-scrollbar]:hidden",
+        className
+      )}
+      {...props}
+    >
+      {children}
+    </div>
+  )
+}

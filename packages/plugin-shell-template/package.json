@@ -1,0 +1,11 @@
+{
+  "name": "@orahako/plugin-shell-template",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@orahako/sdk": "workspace:*",
+    "@orahako/ui-primitives": "workspace:*",
+    "react": "^19.2.6"
+  }
+}

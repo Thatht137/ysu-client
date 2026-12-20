@@ -1,0 +1,309 @@
+import semver from "semver"
+import {
+  selectCompatibleRelease,
+  type MarketplaceBundle,
+  type MarketplaceCategory,
+  type MarketplaceFeaturedItem,
+  type MarketplacePlugin,
+  type MarketplacePluginStats,
+  type MarketplaceRelease,
+  type PluginFormFactor,
+  type PluginKind,
+  type PluginLocale,
+  type PluginPlatform,
+  type TranslationKeyOf,
+} from "@orahako/sdk"
+import { pluginCategory, resolveCategoryLabel } from "./categories"
+import type { PluginsDictionary } from "./dictionary"
+
+export type MarketSortMode = "recommended" | "popular" | "trending" | "updated" | "name"
+export type AppearanceRole = "theme" | "shell"
+
+export interface MarketInstalledEntry {
+  readonly id: string
+  readonly version: string
+  readonly status: string
+  readonly kind?: PluginKind
+}
+
+export interface MarketSortOptions {
+  readonly sortMode: MarketSortMode
+  readonly locale: PluginLocale
+  readonly appVersion: string
+  readonly platform: PluginPlatform
+  readonly nativeCapabilities: readonly string[]
+  readonly currentFormFactor: PluginFormFactor
+  readonly installedById: ReadonlyMap<string, MarketInstalledEntry>
+  readonly bundlePluginIds: ReadonlySet<string>
+  readonly pinnedInstalledIds?: ReadonlySet<string>
+  readonly statsById?: Readonly<Record<string, MarketplacePluginStats>>
+}
+
+export function formatDownloadCount(count: number, locale: PluginLocale): string {
+  if (!Number.isFinite(count) || count <= 0) return "0"
+  if (count < 1000) return String(Math.trunc(count))
+  if (locale === "zh" && count >= 10_000) {
+    const val = count / 10_000
+    return `${val >= 100 ? Math.round(val) : val.toFixed(1).replace(/\.0$/, "")}万`
+  }
+  const k = count / 1000
+  return `${k >= 100 ? Math.round(k) : k.toFixed(1).replace(/\.0$/, "")}k`
+}
+
+export function collectBundlePluginIds(bundles: readonly MarketplaceBundle[]): Set<string> {
+  const ids = new Set<string>()
+  for (const bundle of bundles) {
+    for (const id of bundle.pluginIds) {
+      ids.add(id)
+    }
+  }
+  return ids
+}
+
+export function pluginAppearanceRoles(
+  plugin: Pick<MarketplacePlugin, "categories">,
+  installedKind?: PluginKind
+): AppearanceRole[] {
+  const roles: AppearanceRole[] = []
+  if (plugin.categories?.includes("theme") || installedKind === "theme") {
+    roles.push("theme")
+  }
+  if (plugin.categories?.includes("shell") || installedKind === "shell") {
+    roles.push("shell")
+  }
+  return roles
+}
+
+export function releasePublishedTimestamp(
+  release?: Pick<MarketplaceRelease, "publishedAt">
+): number {
+  if (!release?.publishedAt) return 0
+  const parsed = Date.parse(release.publishedAt)
+  return Number.isFinite(parsed) ? parsed : 0
+}
+
+function isFormFactorMatched(
+  release: MarketplaceRelease | undefined,
+  currentFormFactor: PluginFormFactor
+): boolean {
+  if (!release?.formFactors || release.formFactors.length === 0) return true
+  return release.formFactors.includes(currentFormFactor)
+}
+
+export function sortMarketPlugins(
+  plugins: readonly MarketplacePlugin[],
+  options: MarketSortOptions
+): MarketplacePlugin[] {
+  const {
+    sortMode,
+    locale,
+    appVersion,
+    platform,
+    nativeCapabilities,
+    currentFormFactor,
+    installedById,
+    bundlePluginIds,
+    pinnedInstalledIds,
+    statsById,
+  } = options
+  const collatorLocale = locale === "zh" ? "zh-CN" : "en"
+
+  const metaById = new Map(
+    plugins.map((plugin) => {
+      const release = selectCompatibleRelease(plugin, appVersion, platform, nativeCapabilities)
+      const installed = installedById.get(plugin.id)
+      const hasUpdate = Boolean(
+        installed && release && !plugin.withdrawn && semver.gt(release.version, installed.version)
+      )
+      // Keep plugins installed during the active session in place so immediate post-install
+      // actions (e.g. "Apply theme") do not jump to the bottom or get folded out of sight.
+      const keepInPlace = Boolean(pinnedInstalledIds?.has(plugin.id))
+      const actionRank = hasUpdate ? 0 : installed && !keepInPlace ? 2 : 1
+      const stats = statsById?.[plugin.id]
+      return [
+        plugin.id,
+        {
+          withdrawnRank: plugin.withdrawn ? 1 : 0,
+          actionRank,
+          trustRank: plugin.trust === "verified" ? 0 : 1,
+          formFactorRank: isFormFactorMatched(release, currentFormFactor) ? 0 : 1,
+          bundleRank: bundlePluginIds.has(plugin.id) ? 0 : 1,
+          publishedAt: releasePublishedTimestamp(release),
+          downloadsTotal: stats?.downloadsTotal ?? 0,
+          downloads7d: stats?.downloads7d ?? 0,
+          downloads30d: stats?.downloads30d ?? 0,
+        },
+      ]
+    })
+  )
+
+  return [...plugins].sort((a, b) => {
+    const ma = metaById.get(a.id)!
+    const mb = metaById.get(b.id)!
+
+    if (ma.withdrawnRank !== mb.withdrawnRank) {
+      return ma.withdrawnRank - mb.withdrawnRank
+    }
+
+    if (sortMode === "recommended") {
+      if (ma.actionRank !== mb.actionRank) return ma.actionRank - mb.actionRank
+      if (ma.trustRank !== mb.trustRank) return ma.trustRank - mb.trustRank
+      if (ma.formFactorRank !== mb.formFactorRank) return ma.formFactorRank - mb.formFactorRank
+      if (ma.bundleRank !== mb.bundleRank) return ma.bundleRank - mb.bundleRank
+      if (ma.publishedAt !== mb.publishedAt) return mb.publishedAt - ma.publishedAt
+    } else if (sortMode === "popular") {
+      if (ma.downloadsTotal !== mb.downloadsTotal) return mb.downloadsTotal - ma.downloadsTotal
+      if (ma.downloads7d !== mb.downloads7d) return mb.downloads7d - ma.downloads7d
+      if (ma.publishedAt !== mb.publishedAt) return mb.publishedAt - ma.publishedAt
+    } else if (sortMode === "trending") {
+      if (ma.downloads7d !== mb.downloads7d) return mb.downloads7d - ma.downloads7d
+      if (ma.downloads30d !== mb.downloads30d) return mb.downloads30d - ma.downloads30d
+      if (ma.downloadsTotal !== mb.downloadsTotal) return mb.downloadsTotal - ma.downloadsTotal
+      if (ma.publishedAt !== mb.publishedAt) return mb.publishedAt - ma.publishedAt
+    } else if (sortMode === "updated") {
+      if (ma.publishedAt !== mb.publishedAt) return mb.publishedAt - ma.publishedAt
+    }
+
+    return a.name.localeCompare(b.name, collatorLocale)
+  })
+}
+
+export function selectRecentMarketPlugins(
+  plugins: readonly MarketplacePlugin[],
+  options: {
+    readonly appVersion: string
+    readonly platform: PluginPlatform
+    readonly nativeCapabilities: readonly string[]
+    readonly bundlePluginIds: ReadonlySet<string>
+    readonly locale: PluginLocale
+    readonly limit?: number
+  }
+): MarketplacePlugin[] {
+  const { appVersion, platform, nativeCapabilities, bundlePluginIds, locale, limit = 5 } = options
+  const collatorLocale = locale === "zh" ? "zh-CN" : "en"
+
+  const candidates = plugins
+    .filter((plugin) => !plugin.withdrawn)
+    .map((plugin) => {
+      const release = selectCompatibleRelease(plugin, appVersion, platform, nativeCapabilities)
+      return {
+        plugin,
+        release,
+        publishedAt: releasePublishedTimestamp(release),
+      }
+    })
+    .filter((entry) => entry.release !== undefined && entry.publishedAt > 0)
+
+  candidates.sort((a, b) => {
+    if (a.publishedAt !== b.publishedAt) return b.publishedAt - a.publishedAt
+    const aBundled = bundlePluginIds.has(a.plugin.id) ? 0 : 1
+    const bBundled = bundlePluginIds.has(b.plugin.id) ? 0 : 1
+    if (aBundled !== bBundled) return aBundled - bBundled
+    return a.plugin.name.localeCompare(b.plugin.name, collatorLocale)
+  })
+
+  return candidates.slice(0, limit).map((entry) => entry.plugin)
+}
+
+export function matchesMarketSearch(
+  plugin: MarketplacePlugin,
+  normalizedQuery: string,
+  locale: PluginLocale,
+  categories: readonly MarketplaceCategory[],
+  installedKind?: PluginKind
+): boolean {
+  if (!normalizedQuery) return true
+  const categoryId = pluginCategory(plugin, categories)
+  const categoryLabel = resolveCategoryLabel(categoryId, locale, categories)
+  const roles = pluginAppearanceRoles(plugin, installedKind)
+  const roleTokens = roles.flatMap((role) =>
+    role === "theme" ? ["theme", "主题"] : ["shell", "界面"]
+  )
+  const haystack = [
+    plugin.name,
+    plugin.summary,
+    plugin.author,
+    plugin.id,
+    categoryId,
+    categoryLabel,
+    ...roleTokens,
+  ]
+    .join("\0")
+    .toLowerCase()
+  return haystack.includes(normalizedQuery)
+}
+
+export function formatPublishedRelative(
+  iso: string | undefined,
+  t: (key: TranslationKeyOf<PluginsDictionary>, params?: Record<string, string | number>) => string,
+  nowMs = Date.now()
+): string | undefined {
+  if (!iso) return undefined
+  const ts = Date.parse(iso)
+  if (!Number.isFinite(ts)) return undefined
+  const diffDays = Math.max(0, Math.floor((nowMs - ts) / (24 * 60 * 60 * 1000)))
+  if (diffDays === 0) return t("marketToday")
+  if (diffDays < 14) return t("marketDaysAgo", { days: diffDays })
+  const d = new Date(ts)
+  const nowYear = new Date(nowMs).getUTCFullYear()
+  const year = d.getUTCFullYear()
+  const month = String(d.getUTCMonth() + 1).padStart(2, "0")
+  const day = String(d.getUTCDate()).padStart(2, "0")
+  return year === nowYear ? `${month}-${day}` : `${year}-${month}-${day}`
+}
+
+export function resolveLocalizedMarketText(
+  map: Readonly<Record<string, string>> | undefined,
+  locale: PluginLocale
+): string | undefined {
+  if (!map) return undefined
+  const direct = map[locale]
+  if (typeof direct === "string" && direct.trim().length > 0) return direct.trim()
+  const prefix = locale.toLowerCase().split("-")[0]
+  if (prefix) {
+    for (const [key, value] of Object.entries(map)) {
+      if (key.toLowerCase().split("-")[0] === prefix && value.trim().length > 0) {
+        return value.trim()
+      }
+    }
+  }
+  const fallback = map.zh ?? map.en ?? Object.values(map)[0]
+  return typeof fallback === "string" && fallback.trim().length > 0 ? fallback.trim() : undefined
+}
+
+export interface ResolvedFeaturedItem {
+  readonly item: MarketplaceFeaturedItem
+  readonly plugin: MarketplacePlugin
+}
+
+export function selectActiveFeaturedItems(
+  featured: readonly MarketplaceFeaturedItem[] | undefined,
+  compatiblePlugins: readonly MarketplacePlugin[],
+  options: {
+    readonly scopeId?: string | null
+    readonly nowMs?: number
+  } = {}
+): ResolvedFeaturedItem[] {
+  if (!featured || featured.length === 0 || compatiblePlugins.length === 0) return []
+  const nowMs = options.nowMs ?? Date.now()
+  const scopeId = options.scopeId ?? null
+  const pluginById = new Map(compatiblePlugins.map((plugin) => [plugin.id, plugin]))
+  const resolved: ResolvedFeaturedItem[] = []
+
+  for (const item of featured) {
+    if (item.schoolId && item.schoolId !== scopeId) continue
+    if (item.startsAt) {
+      const startMs = Date.parse(item.startsAt)
+      if (Number.isFinite(startMs) && startMs > nowMs) continue
+    }
+    if (item.expireAt) {
+      const expireMs = Date.parse(item.expireAt)
+      if (Number.isFinite(expireMs) && expireMs <= nowMs) continue
+    }
+    const plugin = pluginById.get(item.pluginId)
+    if (!plugin || plugin.withdrawn) continue
+    resolved.push({ item, plugin })
+  }
+
+  return resolved
+}

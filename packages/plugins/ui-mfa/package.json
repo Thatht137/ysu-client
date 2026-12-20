@@ -1,0 +1,30 @@
+{
+  "name": "@orahako/ui-mfa",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./package.json": "./package.json"
+  },
+  "dependencies": {
+    "@orahako/sdk": "workspace:*",
+    "@orahako/ui-primitives": "workspace:*",
+    "sonner": "^2.0.8"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@orahako/academic-sdk": "workspace:*",
+    "@orahako/kernel": "workspace:*",
+    "@orahako/runtime-i18n": "workspace:*",
+    "@orahako/runtime-slots": "workspace:*",
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.2.15",
+    "@types/react-dom": "^19.2.3",
+    "typescript": "^6.0.3",
+    "vitest": "^5.1.2"
+  }
+}

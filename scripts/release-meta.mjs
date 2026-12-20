@@ -1,5 +1,4 @@
-// Compute release metadata from package.json + tag, write to GITHUB_ENV.
-// Invoked by .github/workflows/release.yml "Compute release metadata" step.
+// 计算发布版本与更新通道。
 import semver from "semver";
 import pkg from "../package.json" with { type: "json" };
 import { appendFileSync } from "node:fs";
@@ -9,6 +8,7 @@ const tag = TAG_NAME.replace(/^v/, "");
 const version = tag || pkg.version;
 const v = semver.parse(version);
 if (!v) throw new Error(`Invalid version: ${version}`);
+if (version !== pkg.version) throw new Error(`Tag ${version} does not match package.json ${pkg.version}`);
 
 const pre = v.prerelease;
 let stageCode;
@@ -40,7 +40,7 @@ const out = [
   `VERSION_CODE=${versionCode}`,
   `CHANNEL=${channel}`,
   `IS_PRERELEASE=${isPrerelease}`,
-  "", // trailing newline
+  "",
 ].join("\n");
 
 console.log(out);

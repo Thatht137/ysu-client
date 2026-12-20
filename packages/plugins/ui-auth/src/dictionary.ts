@@ -1,0 +1,79 @@
+import { authFlowDictionary } from "@orahako/academic-kit"
+import { defineDictionary } from "@orahako/sdk"
+
+export const authUiDictionary = defineDictionary({
+  zh: {
+    pageTitle: "登录",
+    ...authFlowDictionary.zh,
+    session: {
+      expired: "登录已过期，请重新登录",
+      relogin: "重新登录",
+      reloggingIn: "正在更新数据...",
+      logout: "退出登录",
+      logoutConfirm: "确定要退出登录吗？",
+      cancel: "取消",
+      logoutSuccess: "已退出登录",
+      signIn: "去登录",
+      notSignedIn: "未登录",
+      notSignedInDesc: "登录后可查看学籍与教务数据",
+      reloginRateLimitInterval: "登录过于频繁，请 {seconds} 秒后再试",
+      reloginRateLimitWindow: "登录次数已达上限，请 {minutes}:{seconds} 后再试",
+    },
+    activity: {
+      staleTooltip: "当前显示缓存数据，刷新失败",
+    },
+    profile: {
+      fallbackName: "未登录",
+      studentInfo: "学生信息",
+    },
+    providerUpdate: {
+      check: "检查适配更新",
+      checkRow: "检查学校适配更新",
+      checking: "正在检查...",
+      updateTo: "更新适配 v{version}",
+      updateRow: "更新学校适配",
+      updating: "正在更新...",
+      upToDate: "学校适配已是最新版本",
+      updated: "学校适配已更新至 v{version}",
+      failed: "检查或更新学校适配失败",
+    },
+  },
+  en: {
+    pageTitle: "Login",
+    ...authFlowDictionary.en,
+    session: {
+      expired: "Login expired, please sign in again",
+      relogin: "Re-login",
+      reloggingIn: "Updating data...",
+      logout: "Logout",
+      logoutConfirm: "Are you sure you want to log out?",
+      cancel: "Cancel",
+      logoutSuccess: "Logged out",
+      signIn: "Sign in",
+      notSignedIn: "Not signed in",
+      notSignedInDesc: "Sign in to access your student record and academic services",
+      reloginRateLimitInterval: "Too many login attempts. Please try again in {seconds}s",
+      reloginRateLimitWindow: "Login limit reached. Please try again in {minutes}:{seconds}",
+    },
+    activity: {
+      staleTooltip: "Showing cached data, refresh failed",
+    },
+    profile: {
+      fallbackName: "Not signed in",
+      studentInfo: "Student Info",
+    },
+    providerUpdate: {
+      check: "Check adapter update",
+      checkRow: "Check school adapter update",
+      checking: "Checking...",
+      updateTo: "Update adapter v{version}",
+      updateRow: "Update school adapter",
+      updating: "Updating...",
+      upToDate: "School adapter is up to date",
+      updated: "School adapter updated to v{version}",
+      failed: "Failed to check or update school adapter",
+    },
+  },
+})
+
+export type AuthUiDictionary = typeof authUiDictionary

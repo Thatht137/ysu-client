@@ -1,9 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 仅放行学校系统必需的明文入口。 -->
+<!--
+  网络安全配置：默认禁止明文流量，仅放行以下主机：
+  - xgxt.ysu.edu.cn：学工系统的 CAS service 登记为 http 方案，授权链
+    必经一跳 http（携带一次性 ST 票据）后由服务端 301 到 https，
+    会话 cookie 均在 https 下建立；
+  - zanao.com：森空鸟 API 仅开放 80 端口，无 HTTPS 可用。
+
+  同时关闭 Android 17 (API 37) 默认启用的 Conscrypt Certificate Transparency
+  强制校验：国产 OEM Android 17 ROM 在缺少 GMS Mainline 动态更新时，本地
+  CT 日志列表易滞后于 2026+ 证书签发日志，导致合法校园网证书在 OkHttp 与
+  WebView (cr_X509Util) 中均报 NOT_ENOUGH_SCTS。标准 TLS 证书链、域名与
+  有效期校验保持完整启用。
+-->
 <network-security-config>
-    <base-config cleartextTrafficPermitted="false" />
+    <base-config cleartextTrafficPermitted="false">
+        <certificateTransparency enabled="false" />
+    </base-config>
     <domain-config cleartextTrafficPermitted="true">
-        <domain includeSubdomains="false">202.206.247.49</domain>
         <domain includeSubdomains="false">xgxt.ysu.edu.cn</domain>
+        <domain includeSubdomains="true">zanao.com</domain>
     </domain-config>
 </network-security-config>

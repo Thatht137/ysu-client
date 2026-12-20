@@ -1,0 +1,201 @@
+package me.uwen.orahako.nativebridge.composition
+
+import android.app.Activity
+import android.content.Context
+import me.uwen.orahako.nativebridge.NativeCapabilityCompositionException
+import me.uwen.orahako.nativebridge.NativeCapabilityHost
+import me.uwen.orahako.nativebridge.NativeCapabilityRegistry
+import me.uwen.orahako.nativebridge.NativeCompanionConfig
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertThrows
+import org.junit.Test
+
+class BundledNativeCompositionTest {
+
+    private class UnusedHost : NativeCapabilityHost {
+        override val context: Context
+            get() = error("context is not read while composing capabilities")
+        override val activity: Activity?
+            get() = null
+
+        override fun hasPermission(permission: String): Boolean =
+            error("permissions are not read while composing capabilities")
+
+        override fun requestPermissions(
+            permissions: Array<String>,
+            onResult: (Boolean) -> Unit,
+        ) = error("permissions are not read while composing capabilities")
+
+        override fun runOnUiThread(action: () -> Unit) = error("UI is not used while composing")
+
+        override fun evaluateJavascript(script: String) =
+            error("JavaScript is not used while composing")
+
+        override fun setServerBasePath(path: String?) =
+            error("server base path is not changed while composing")
+
+        override fun emit(capabilityId: String, event: String, data: Map<String, Any?>) =
+            error("events are not emitted while composing")
+    }
+
+    private val entries = listOf(
+        NativeCompanionConfig.Entry(
+            "native.files",
+            1,
+            mapOf(
+                "apkDirectory" to "apk",
+                "galleryDirectory" to "gallery",
+                "fileNamePrefix" to "image",
+            ),
+        ),
+        NativeCompanionConfig.Entry(
+            "native.webview",
+            1,
+            mapOf(
+                "faqUrl" to "https://example.test/help",
+                "minimumVersion" to 100,
+                "fullVersion" to 110,
+            ),
+        ),
+        NativeCompanionConfig.Entry("native.haptics", 1, emptyMap()),
+        NativeCompanionConfig.Entry(
+            "native.motion",
+            1,
+            mapOf("defaultIntervalMs" to 20, "minIntervalMs" to 16, "maxIntervalMs" to 1000),
+        ),
+        NativeCompanionConfig.Entry("native.media-playback", 1, emptyMap()),
+    )
+
+    @Test
+    fun theBundledObjectIsTheBuildSelectedCompositionProvider() {
+        assertSame(BundledNativeComposition, BundledNativeComposition.createFactories())
+    }
+
+    @Test
+    fun generatedCompositionModuleListMatchesTheSelectedWidgetCompanions() {
+        assertEquals(
+            listOf(
+                "me.uwen.orahako.widget.schedule.ScheduleWidgetComposition",
+                "me.uwen.orahako.widget.exam.ExamWidgetComposition",
+            ),
+            BuildConfig.NATIVE_CAPABILITY_COMPOSITION_MODULES.split(','),
+        )
+    }
+
+    @Test
+    fun bundledFactoriesProduceTheEnabledCapabilitiesInConfigOrder() {
+        val capabilities = BundledNativeComposition.create(UnusedHost(), entries)
+        val registry = NativeCapabilityRegistry(capabilities)
+
+        assertEquals(
+            listOf("native.files", "native.webview", "native.haptics", "native.motion", "native.media-playback"),
+            registry.describe().map { it.id },
+        )
+        assertEquals(listOf(1, 1, 1, 1, 1), registry.describe().map { it.version })
+        assertEquals(
+            listOf("clearDirectory", "downloadApk", "exportTextFile", "installApk", "saveImageToGallery"),
+            registry.describe()[0].methods,
+        )
+        assertEquals(
+            listOf("check", "setSystemBarAppearance"),
+            registry.describe()[1].methods,
+        )
+        assertEquals("https://example.test/help", registry.describe()[1].config["faqUrl"])
+        assertEquals(listOf("getCapabilities", "perform"), registry.describe()[2].methods)
+        assertEquals(listOf("getCapabilities", "start", "stop"), registry.describe()[3].methods)
+        assertEquals(20, registry.describe()[3].config["defaultIntervalMs"])
+        assertEquals(
+            listOf(
+                "getState",
+                "pause",
+                "play",
+                "seekTo",
+                "setLoop",
+                "setMetadata",
+                "setPlaybackRate",
+                "setTrack",
+                "setVolume",
+                "stop",
+            ),
+            registry.describe()[4].methods,
+        )
+    }
+
+    @Test
+    fun unknownEnabledCapabilityFailsWithTheAuditableId() {
+        val error = assertThrows(NativeCapabilityCompositionException::class.java) {
+            BundledNativeComposition.create(
+                UnusedHost(),
+                listOf(NativeCompanionConfig.Entry("missing", 1, emptyMap())),
+            )
+        }
+        assertEquals(
+            "No native factory for enabled capability: missing@1",
+            error.message,
+        )
+    }
+
+    @Test
+    fun configVersionMustMatchTheFactoryVersion() {
+        val error = assertThrows(NativeCapabilityCompositionException::class.java) {
+            BundledNativeComposition.create(
+                UnusedHost(),
+                listOf(entries[0].copy(version = 2)),
+            )
+        }
+        assertEquals(
+            "Native factory mismatch: native.files@2 produced native.files@1",
+            error.message,
+        )
+    }
+
+    @Test
+    fun companionCapabilitiesAreComposedWithoutReadingTheHostContext() {
+        val companionEntries = entries + listOf(
+            NativeCompanionConfig.Entry("notifications.core", 1, emptyMap()),
+            NativeCompanionConfig.Entry(
+                "background.tasks",
+                1,
+                mapOf("minimumIntervalMinutes" to 15, "defaultIntervalMinutes" to 60),
+            ),
+            NativeCompanionConfig.Entry("reminders.classes", 1, emptyMap()),
+            NativeCompanionConfig.Entry("calendar.sync", 1, emptyMap()),
+        )
+
+        val registry = NativeCapabilityRegistry(BundledNativeComposition.create(UnusedHost(), companionEntries))
+        val byId = registry.describe().associateBy { it.id }
+
+        assertEquals(
+            listOf(
+                "cancel",
+                "cancelAll",
+                "checkBatteryOptimization",
+                "checkExactAlarmPermission",
+                "checkPermissions",
+                "ensureChannel",
+                "ensureChannels",
+                "getChannelStatus",
+                "openAutoStartSettings",
+                "openNotificationSettings",
+                "post",
+                "requestExactAlarmPermission",
+                "requestIgnoreBatteryOptimization",
+                "requestPermissions",
+            ),
+            byId.getValue("notifications.core").methods,
+        )
+        assertEquals(
+            listOf("clearPlugin", "inspect", "pause", "register", "resume", "runNow", "status", "unregister"),
+            byId.getValue("background.tasks").methods,
+        )
+        assertEquals(
+            listOf("cancel", "checkLiveUpdateSupport", "debug", "schedule"),
+            byId.getValue("reminders.classes").methods,
+        )
+        assertEquals(
+            listOf("checkPermissions", "clear", "remove", "requestPermissions", "sync", "upsert"),
+            byId.getValue("calendar.sync").methods,
+        )
+    }
+}

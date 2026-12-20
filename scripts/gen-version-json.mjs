@@ -40,6 +40,8 @@ const entry = {
   webDownloadUrl: distUrl,
   webChecksum: await sha256("release-assets/dist.zip"),
   apkVersionCode: Number(VERSION_CODE),
+  minApkVersionCode: Number(VERSION_CODE),
+  releaseUrl: `${REPO_RELEASES_BASE}/tag/${RELEASE_NAME}`,
   apkDownloadUrl: apkUrl,
   apkChecksum: await sha256(`release-assets/${apkFile}`),
   body,

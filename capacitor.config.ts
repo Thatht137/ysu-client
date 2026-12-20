@@ -1,21 +1,18 @@
-import type { CapacitorConfig } from '@capacitor/cli';
+import type { CapacitorConfig } from "@capacitor/cli"
+import { appIdentity } from "./app/composition/identity"
 
 const config: CapacitorConfig = {
-  appId: 'com.thatht137.fightingclub',
-  appName: 'Fighting Club',
-  webDir: 'dist',
+  appId: appIdentity.applicationId,
+  appName: appIdentity.name,
+  webDir: "dist",
   plugins: {
     CapacitorHttp: {
       enabled: true,
     },
-    CapacitorUpdater: {
-      autoUpdate: false,
-      autoDeleteFailed: true,
-      autoDeletePrevious: true,
-      resetWhenUpdate: true,
-      appReadyTimeout: 15000,
+    SystemBars: {
+      initialViewportFitValueHint: "cover",
     },
   },
-};
+}
 
-export default config;
+export default config

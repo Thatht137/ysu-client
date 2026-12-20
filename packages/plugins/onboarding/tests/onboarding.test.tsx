@@ -1,0 +1,1255 @@
+import { act } from "react"
+import { createRoot } from "react-dom/client"
+import { afterEach, describe, expect, it, vi } from "vitest"
+
+vi.hoisted(() => {
+  const g = globalThis as Record<string, unknown>
+  if (!g.window) {
+    g.window = {}
+  }
+  if (!g.document) {
+    const stubHead = { appendChild() {} }
+    g.document = {
+      head: stubHead,
+      getElementsByTagName: () => [stubHead],
+      createElement: () => ({ appendChild() {}, setAttribute() {}, style: {} }),
+      createTextNode: () => ({}),
+    }
+  }
+})
+import {
+  providerRegistryRuntimePlugin,
+  providerRuntimePlugin,
+  sessionRuntimePlugin,
+} from "@orahako/academic-runtime"
+import { defineSchoolProvider } from "@orahako/academic-sdk"
+import { PluginRuntime } from "@orahako/kernel"
+import { StatelessHttpService } from "@orahako/runtime-http"
+import { i18nRegistryPlugin } from "@orahako/runtime-i18n"
+import { createNativeService } from "@orahako/runtime-native"
+import {
+  ContributionOutlet,
+  slotRegistryPlugin,
+  type PluginSlotRegistry,
+} from "@orahako/runtime-slots"
+import { formatPluginStorageKey, NamespacedStorageService } from "@orahako/runtime-storage"
+import {
+  definePlugin,
+  PLUGIN_API_VERSION,
+  type MarketplaceIndex,
+  type MarketplacePlugin,
+  type ObservableSource,
+  type PluginI18nRegistryService,
+  type PluginKeyValueStorage,
+  type PluginManifest,
+  type PluginPackageRuntime,
+} from "@orahako/sdk"
+import { DialogScopeProvider } from "@orahako/ui-primitives"
+import { ONBOARDING_PLUGIN_ID, onboardingPlugin, type OnboardingSchoolChoice } from "../src"
+
+class MiniDomNode {
+  readonly nodeType: number
+  readonly nodeName: string
+  readonly tagName?: string
+  readonly namespaceURI = "http://www.w3.org/1999/xhtml"
+  readonly childNodes: MiniDomNode[] = []
+  parentNode: MiniDomNode | null = null
+  ownerDocument: MiniDomNode | null = null
+  defaultView: unknown = undefined
+  activeElement: unknown = null
+  nodeValue?: string
+  readonly style: Record<string, string> = {}
+  readonly attributes = new Map<string, string>()
+  readonly listeners = new Map<string, Set<(event: unknown) => void>>()
+  private rawText = ""
+
+  constructor(nodeType: number, nodeName: string) {
+    this.nodeType = nodeType
+    this.nodeName = nodeName
+    if (nodeType === 1) this.tagName = nodeName
+  }
+
+  get firstChild(): MiniDomNode | null {
+    return this.childNodes[0] ?? null
+  }
+
+  get nextSibling(): MiniDomNode | null {
+    if (!this.parentNode) return null
+    const index = this.parentNode.childNodes.indexOf(this)
+    return index >= 0 ? (this.parentNode.childNodes[index + 1] ?? null) : null
+  }
+
+  appendChild(child: MiniDomNode): MiniDomNode {
+    if (child.parentNode) child.parentNode.removeChild(child)
+    child.parentNode = this
+    this.childNodes.push(child)
+    return child
+  }
+
+  insertBefore(child: MiniDomNode, before: MiniDomNode | null): MiniDomNode {
+    if (!before) return this.appendChild(child)
+    if (child.parentNode) child.parentNode.removeChild(child)
+    const index = this.childNodes.indexOf(before)
+    child.parentNode = this
+    if (index >= 0) this.childNodes.splice(index, 0, child)
+    else this.childNodes.push(child)
+    return child
+  }
+
+  removeChild(child: MiniDomNode): MiniDomNode {
+    const index = this.childNodes.indexOf(child)
+    if (index >= 0) {
+      this.childNodes.splice(index, 1)
+      child.parentNode = null
+    }
+    return child
+  }
+
+  setAttribute(name: string, value: string): void {
+    this.attributes.set(name, String(value))
+  }
+
+  removeAttribute(name: string): void {
+    this.attributes.delete(name)
+  }
+
+  addEventListener(type: string, fn: (event: unknown) => void): void {
+    let set = this.listeners.get(type)
+    if (!set) {
+      set = new Set()
+      this.listeners.set(type, set)
+    }
+    set.add(fn)
+  }
+
+  removeEventListener(type: string, fn: (event: unknown) => void): void {
+    this.listeners.get(type)?.delete(fn)
+  }
+
+  focus(): void {}
+
+  dispatchEvent(): boolean {
+    return true
+  }
+
+  remove(): void {
+    this.parentNode?.removeChild(this)
+  }
+
+  contains(target: unknown): boolean {
+    if (target === this) return true
+    return this.childNodes.some((child) => child.contains(target))
+  }
+
+  insertAdjacentElement(position: string, element: MiniDomNode): MiniDomNode {
+    if (position === "afterbegin") {
+      return this.insertBefore(element, this.childNodes[0] ?? null)
+    }
+    return this.appendChild(element)
+  }
+
+  querySelector(): null {
+    return null
+  }
+
+  querySelectorAll(): MiniDomNode[] {
+    return []
+  }
+
+  closest(): MiniDomNode | null {
+    return null
+  }
+
+  getBoundingClientRect() {
+    return { top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0, x: 0, y: 0 }
+  }
+
+  set textContent(value: string) {
+    this.childNodes.length = 0
+    this.rawText = String(value)
+  }
+
+  get textContent(): string {
+    if (this.nodeType === 3) return this.nodeValue ?? ""
+    if (this.nodeType === 8) return ""
+    if (this.childNodes.length === 0) return this.rawText
+    return this.childNodes.map((child) => child.textContent).join("")
+  }
+}
+
+function mountMiniDom() {
+  const prevWindow = globalThis.window
+  const prevDocument = globalThis.document
+  const prevHtmlFormElement = (globalThis as Record<string, unknown>).HTMLFormElement
+  const prevDocumentFragment = (globalThis as Record<string, unknown>).DocumentFragment
+  const prevHtmlElement = (globalThis as Record<string, unknown>).HTMLElement
+  const prevElement = (globalThis as Record<string, unknown>).Element
+  const prevGetComputedStyle = (globalThis as Record<string, unknown>).getComputedStyle
+  const prevRaf = (globalThis as Record<string, unknown>).requestAnimationFrame
+  const prevCancelRaf = (globalThis as Record<string, unknown>).cancelAnimationFrame
+  const prevNodeFilter = (globalThis as Record<string, unknown>).NodeFilter
+  const prevAct = (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT
+
+  const getComputedStyleStub = () => ({ animationName: "none" })
+  const rafStub = (cb: () => void) => {
+    cb()
+    return 1
+  }
+  const cancelRafStub = () => {}
+  const fakeWin = {
+    event: undefined,
+    HTMLIFrameElement: class {},
+    HTMLFormElement: class {},
+    HTMLElement: MiniDomNode,
+    getComputedStyle: getComputedStyleStub,
+    requestAnimationFrame: rafStub,
+    cancelAnimationFrame: cancelRafStub,
+    setTimeout: globalThis.setTimeout.bind(globalThis),
+    clearTimeout: globalThis.clearTimeout.bind(globalThis),
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    location: { reload: vi.fn() },
+  }
+  const doc = new MiniDomNode(9, "#document")
+  doc.defaultView = fakeWin
+  const docWithFactories = Object.assign(doc, {
+    createElement(tag: string) {
+      const el = new MiniDomNode(1, tag.toUpperCase())
+      el.ownerDocument = docWithFactories
+      return el
+    },
+    createElementNS(_ns: string, tag: string) {
+      return docWithFactories.createElement(tag)
+    },
+    createTextNode(text: string) {
+      const node = new MiniDomNode(3, "#text")
+      node.nodeValue = String(text)
+      node.ownerDocument = docWithFactories
+      return node
+    },
+    createComment(text: string) {
+      const node = new MiniDomNode(8, "#comment")
+      node.nodeValue = String(text)
+      node.ownerDocument = docWithFactories
+      return node
+    },
+    createDocumentFragment() {
+      return new MockDocumentFragment()
+    },
+    createTreeWalker() {
+      return { nextNode: () => null }
+    },
+    body: new MiniDomNode(1, "BODY"),
+  })
+  docWithFactories.body.ownerDocument = docWithFactories
+
+  class MockDocumentFragment extends MiniDomNode {
+    constructor() {
+      super(11, "#document-fragment")
+      this.ownerDocument = docWithFactories
+    }
+  }
+
+  ;(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true
+  ;(globalThis as Record<string, unknown>).HTMLFormElement = class {}
+  ;(globalThis as Record<string, unknown>).DocumentFragment = MockDocumentFragment
+  ;(globalThis as Record<string, unknown>).HTMLElement = MiniDomNode
+  ;(globalThis as Record<string, unknown>).Element = MiniDomNode
+  ;(globalThis as Record<string, unknown>).getComputedStyle = getComputedStyleStub
+  ;(globalThis as Record<string, unknown>).requestAnimationFrame = rafStub
+  ;(globalThis as Record<string, unknown>).cancelAnimationFrame = cancelRafStub
+  ;(globalThis as Record<string, unknown>).NodeFilter = {
+    SHOW_ELEMENT: 1,
+    FILTER_ACCEPT: 1,
+    FILTER_SKIP: 3,
+  }
+  ;(globalThis as Record<string, unknown>).window = fakeWin
+  ;(globalThis as Record<string, unknown>).document = docWithFactories
+
+  const container = docWithFactories.createElement("div")
+  const root = createRoot(container as never)
+
+  return {
+    container,
+    async render(node: React.ReactNode) {
+      await act(async () => {
+        root.render(node)
+      })
+    },
+    async unmount() {
+      await act(async () => {
+        root.unmount()
+      })
+      ;(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = prevAct
+      ;(globalThis as Record<string, unknown>).HTMLFormElement = prevHtmlFormElement
+      ;(globalThis as Record<string, unknown>).DocumentFragment = prevDocumentFragment
+      ;(globalThis as Record<string, unknown>).HTMLElement = prevHtmlElement
+      ;(globalThis as Record<string, unknown>).Element = prevElement
+      ;(globalThis as Record<string, unknown>).getComputedStyle = prevGetComputedStyle
+      ;(globalThis as Record<string, unknown>).requestAnimationFrame = prevRaf
+      ;(globalThis as Record<string, unknown>).cancelAnimationFrame = prevCancelRaf
+      ;(globalThis as Record<string, unknown>).NodeFilter = prevNodeFilter
+      ;(globalThis as Record<string, unknown>).window = prevWindow
+      ;(globalThis as Record<string, unknown>).document = prevDocument
+    },
+  }
+}
+
+let activeUnmount: (() => Promise<void>) | undefined
+afterEach(async () => {
+  if (activeUnmount) {
+    const fn = activeUnmount
+    activeUnmount = undefined
+    await fn()
+  }
+  vi.restoreAllMocks()
+})
+
+function createMemoryStorage(seed?: Readonly<Record<string, string>>): PluginKeyValueStorage {
+  const map = new Map(Object.entries(seed ?? {}))
+  return {
+    getItem: async (key) => map.get(key) ?? null,
+    setItem: async (key, value) => {
+      map.set(key, value)
+    },
+    removeItem: async (key) => {
+      map.delete(key)
+    },
+  }
+}
+
+function getReactProps(node: MiniDomNode): Record<string, unknown> {
+  for (const key of Object.keys(node)) {
+    if (key.startsWith("__reactProps$")) {
+      const value: unknown = Reflect.get(node, key)
+      if (typeof value === "object" && value !== null) return value as Record<string, unknown>
+    }
+  }
+  return {}
+}
+
+function findAll(root: MiniDomNode, predicate: (node: MiniDomNode) => boolean): MiniDomNode[] {
+  const matches: MiniDomNode[] = []
+  const visit = (node: MiniDomNode) => {
+    if (predicate(node)) matches.push(node)
+    for (const child of node.childNodes) visit(child)
+  }
+  visit(root)
+  return matches
+}
+
+function findButton(root: MiniDomNode, text: string): MiniDomNode {
+  const button = findAll(
+    root,
+    (node) => node.tagName === "BUTTON" && node.textContent.includes(text)
+  )[0]
+  if (!button) throw new Error(`Button not found: ${text}`)
+  return button
+}
+
+async function clickButton(root: MiniDomNode, text: string): Promise<void> {
+  await act(async () => {
+    const onClick = getReactProps(findButton(root, text)).onClick
+    if (typeof onClick === "function") onClick({ preventDefault() {} })
+  })
+}
+
+const YSU_SCHOOL: OnboardingSchoolChoice = {
+  id: "ysu",
+  name: "燕山大学",
+  nameEn: "Yanshan University",
+  builtin: true,
+}
+const ZMU_NAME = "遵义医科大学教务"
+
+let marketSequence = 0
+
+interface TestProvider {
+  readonly id: string
+  readonly name: string
+  readonly schoolId: string
+}
+
+function testProviderManifest(provider: TestProvider): PluginManifest {
+  return {
+    id: provider.id,
+    name: provider.name,
+    version: "1.0.0",
+    apiVersion: PLUGIN_API_VERSION,
+    kind: "provider",
+    entry: "index.js",
+    inject: ["providers"],
+  }
+}
+
+function testProviderPlugin(provider: TestProvider) {
+  return definePlugin({
+    manifest: testProviderManifest(provider),
+    inject: ["providers"] as const,
+    apply(ctx) {
+      ctx.providers.registerProvider(provider.schoolId, () =>
+        defineSchoolProvider({
+          id: provider.schoolId,
+          name: provider.name,
+          timeZone: "Asia/Shanghai",
+          slices: {},
+          async initialize() {},
+          async reset() {},
+          async logout() {},
+          async dispose() {},
+          async relogin() {
+            return false
+          },
+        })
+      )
+    },
+  })
+}
+
+function providerPlugin(
+  id: string,
+  name: string,
+  categories: readonly string[] = ["provider"]
+): MarketplacePlugin {
+  return {
+    id,
+    name,
+    summary: "",
+    author: "",
+    trust: "verified",
+    categories: [...categories],
+    versions: [],
+  }
+}
+
+function marketIndex(plugins: readonly MarketplacePlugin[]): MarketplaceIndex {
+  return {
+    schemaVersion: 1,
+    updatedAt: "2026-11-23T00:00:00Z",
+    plugins: [...plugins],
+  }
+}
+
+function jsonResponse(payload: unknown): Response {
+  return new Response(JSON.stringify(payload), {
+    status: 200,
+    headers: { "content-type": "application/json" },
+  })
+}
+
+interface TestSchoolHooks {
+  readonly storeHydrated: ObservableSource<boolean>
+  readonly schools: ObservableSource<readonly OnboardingSchoolChoice[]>
+  readonly schoolsLoading: ObservableSource<boolean>
+  readonly schoolsError: ObservableSource<string | null>
+}
+
+interface TestInjected {
+  readonly hooks: TestSchoolHooks
+  retrySchoolDiscovery(): void
+  activateSchoolChoice(school: OnboardingSchoolChoice): Promise<void>
+  requestNotificationPermission(): Promise<boolean>
+  requestExactAlarmPermission(): Promise<boolean>
+  requestBatteryOptimizationExemption(): Promise<boolean>
+}
+
+interface TestStoreInstance {
+  readonly hydrated: { getSnapshot(): boolean }
+  readonly source: { getSnapshot(): { completed: boolean; selectedSchoolId: string | null } }
+  readonly actions: { complete(): void; selectSchool(id: string): void }
+}
+
+function createOnboardingEnv(options: {
+  schools?: readonly OnboardingSchoolChoice[]
+  index?: MarketplaceIndex
+  fetch?: () => Promise<Response>
+  registerOnlineProviders?: readonly string[]
+  persisted?: Readonly<Record<string, string>>
+  analyticsEndpoint?: string
+  enableMarketPreference?: boolean
+  installPackage?: (input: Uint8Array | ArrayBuffer | Blob) => Promise<PluginManifest>
+  preinstalledProviders?: readonly TestProvider[]
+}) {
+  const dom = mountMiniDom()
+  const localBackend = createMemoryStorage(options.persisted)
+  const secureBackend = createMemoryStorage()
+  const runtime = new PluginRuntime()
+
+  runtime.context.set(
+    "storage",
+    new NamespacedStorageService({
+      local: localBackend,
+      secure: secureBackend,
+    })
+  )
+  runtime.context.set("http", new StatelessHttpService())
+
+  const registerOnlineProviders = options.registerOnlineProviders ?? []
+  const applyPluginBundle = vi.fn(
+    async (pluginIds: readonly string[], _index: MarketplaceIndex): Promise<PluginManifest> => {
+      const primary = pluginIds[0]!
+      const schoolId = primary.endsWith(".provider")
+        ? primary.slice(0, -".provider".length)
+        : primary
+      if (registerOnlineProviders.includes(primary)) {
+        runtime.context.get("providers")?.registerProvider(schoolId, () =>
+          defineSchoolProvider({
+            id: schoolId,
+            name: schoolId,
+            timeZone: "Asia/Shanghai",
+            slices: {},
+            async initialize() {},
+            async reset() {},
+            async logout() {},
+            async dispose() {},
+            async relogin() {
+              return false
+            },
+          })
+        )
+      }
+      return {
+        id: primary,
+        name: "Market Provider",
+        version: "1.0.0",
+        apiVersion: PLUGIN_API_VERSION,
+        kind: "provider",
+        entry: "index.js",
+      }
+    }
+  )
+
+  const setMarketEnabledSpy = vi.fn()
+  const setUpdatesEnabledSpy = vi.fn()
+  const setCloudHostingEnabledSpy = vi.fn()
+  let marketEnabledState = false
+  let updatesEnabledState = true
+  let cloudHostingEnabledState = true
+  const preinstalledProviders = options.preinstalledProviders ?? []
+  const packageRuntime: PluginPackageRuntime = {
+    installFromUrl: vi.fn(),
+    applyPluginBundle,
+    assetUrl: () => undefined,
+    nativeCapabilities: () => [],
+    listInstalled: async () =>
+      preinstalledProviders.map((provider) => ({
+        manifest: testProviderManifest(provider),
+        installedAt: 0,
+        fileCount: 1,
+        byteSize: 0,
+      })),
+    getUpdatesEnabled: () => updatesEnabledState,
+    setUpdatesEnabled: (enabled: boolean) => {
+      updatesEnabledState = enabled
+      setUpdatesEnabledSpy(enabled)
+    },
+    getCloudHostingEnabled: () => cloudHostingEnabledState,
+    setCloudHostingEnabled: (enabled: boolean) => {
+      cloudHostingEnabledState = enabled
+      setCloudHostingEnabledSpy(enabled)
+    },
+    ...(options.installPackage ? { installPackage: options.installPackage } : {}),
+    ...(options.enableMarketPreference
+      ? {
+          getMarketEnabled: () => marketEnabledState,
+          setMarketEnabled: (enabled: boolean) => {
+            marketEnabledState = enabled
+            setMarketEnabledSpy(enabled)
+          },
+        }
+      : {}),
+  }
+  runtime.context.set("packageRuntime", packageRuntime)
+
+  const nativeInvoke = vi.fn(async (_id: string, method: string) => {
+    if (method === "checkPermissions" || method === "checkExactAlarmPermission") {
+      return { granted: false }
+    }
+    if (method === "requestPermissions" || method === "requestExactAlarmPermission") {
+      return { granted: true }
+    }
+    if (method === "checkBatteryOptimization") {
+      return { ignored: false }
+    }
+    if (method === "requestIgnoreBatteryOptimization") {
+      return { ignored: true }
+    }
+    return {}
+  })
+
+  const nativeService = createNativeService({
+    isNative: () => true,
+    loadCapabilities: async () => [],
+    capabilities: {
+      list: () => [],
+      has: () => true,
+      acquire: async () => async () => {},
+      invoke: nativeInvoke as never,
+    },
+  })
+  runtime.context.set("native", nativeService)
+
+  const builtinProviderPlugin = definePlugin({
+    manifest: {
+      id: "ysu.provider",
+      name: "YSU",
+      version: "1.0.0",
+      apiVersion: PLUGIN_API_VERSION,
+      kind: "provider",
+      entry: "index.js",
+      inject: ["providers"],
+    },
+    inject: ["providers"] as const,
+    apply(ctx) {
+      ctx.providers.registerProvider("ysu", () =>
+        defineSchoolProvider({
+          id: "ysu",
+          name: "燕山大学",
+          timeZone: "Asia/Shanghai",
+          slices: {},
+          async initialize() {},
+          async reset() {},
+          async logout() {},
+          async dispose() {},
+          async relogin() {
+            return false
+          },
+        })
+      )
+    },
+  })
+
+  for (const p of [
+    slotRegistryPlugin,
+    i18nRegistryPlugin,
+    providerRegistryRuntimePlugin,
+    sessionRuntimePlugin,
+    providerRuntimePlugin,
+    builtinProviderPlugin,
+  ]) {
+    runtime.register(p, "builtin")
+    runtime.start(p.manifest.id)
+  }
+  for (const provider of preinstalledProviders) {
+    runtime.register(testProviderPlugin(provider), "external")
+    runtime.start(provider.id)
+  }
+
+  const setAnalyticsConsentSpy = vi.fn()
+  if (options.analyticsEndpoint) {
+    runtime.context.set("analytics", {
+      endpoint: options.analyticsEndpoint,
+      consent: {
+        getSnapshot: () => false,
+        subscribe: () => () => {},
+      },
+      setConsent: setAnalyticsConsentSpy,
+      track: async () => ({ tracked: false, reason: "disabled", date: null }),
+    })
+  }
+
+  const fetchMock = options.fetch
+    ? vi.fn(options.fetch)
+    : vi.fn(async () => jsonResponse(options.index ?? marketIndex([])))
+  vi.spyOn(globalThis, "fetch").mockImplementation(fetchMock as unknown as typeof fetch)
+
+  const marketUrl = `https://market.example/${++marketSequence}/plugins.json`
+  runtime.register(onboardingPlugin, "builtin", {
+    marketUrl,
+    schools: options.schools ?? [YSU_SCHOOL],
+  })
+  runtime.start(ONBOARDING_PLUGIN_ID)
+
+  const slots = runtime.context.get("slots") as PluginSlotRegistry
+  const disposeOverlay = slots.declare({ name: "shell.overlay", kind: "list" })
+  const entry = slots.select("shell.overlay")[0]!
+  const injected = entry.inject!() as TestInjected
+  const storeInstance = entry.store as TestStoreInstance
+
+  let runtimeDisposed = false
+  const disposeRuntime = () => {
+    if (runtimeDisposed) return
+    runtimeDisposed = true
+    runtime.dispose()
+  }
+
+  return {
+    dom,
+    runtime,
+    localBackend,
+    fetchMock,
+    applyPluginBundle,
+    setAnalyticsConsentSpy,
+    setMarketEnabledSpy,
+    setUpdatesEnabledSpy,
+    setCloudHostingEnabledSpy,
+    slots,
+    entry,
+    injected,
+    storeInstance,
+    disposeRuntime,
+    async cleanup() {
+      disposeOverlay()
+      disposeRuntime()
+      await dom.unmount()
+    },
+  }
+}
+
+describe("@orahako/plugin-onboarding", () => {
+  it("shows the geometric welcome step first, then starts offline with the configured school and loads more schools on demand", async () => {
+    const marketDeferred = Promise.withResolvers<Response>()
+    const env = createOnboardingEnv({ fetch: () => marketDeferred.promise })
+    activeUnmount = env.cleanup
+
+    expect(env.slots.select("shell.overlay")).toHaveLength(1)
+    await vi.waitFor(() => expect(env.storeInstance.hydrated.getSnapshot()).toBe(true))
+    await vi.waitFor(() =>
+      expect(env.runtime.context.get("session")?.getSnapshot().hasHydrated).toBe(true)
+    )
+
+    const i18n = env.runtime.context.get("i18n") as PluginI18nRegistryService
+    await env.dom.render(<ContributionOutlet entry={env.entry} slots={env.slots} i18n={i18n} />)
+
+    expect(env.dom.container.textContent).toContain("欢迎使用 Fighting Club")
+    expect(env.dom.container.textContent).toContain("开始设置")
+    expect(
+      findAll(env.dom.container, (node) => node.attributes.has("data-onboarding-emblem"))
+    ).toHaveLength(1)
+    expect(env.fetchMock).not.toHaveBeenCalled()
+
+    await clickButton(env.dom.container, "开始设置")
+    expect(env.dom.container.textContent).toContain("开始之前")
+    expect(env.dom.container.textContent).toContain("01 / 04")
+    await clickButton(env.dom.container, "同意并继续")
+
+    expect(env.dom.container.textContent).toContain("内置在线服务")
+    expect(env.dom.container.textContent).toContain("02 / 04")
+    await clickButton(env.dom.container, "使用以上配置继续")
+
+    expect(env.dom.container.textContent).toContain("初次设置")
+    expect(env.dom.container.textContent).toContain("03 / 04")
+    expect(env.dom.container.textContent).toContain("燕山大学")
+    expect(env.dom.container.textContent).toContain("探索更多学校")
+    expect(env.dom.container.textContent).not.toContain(ZMU_NAME)
+    expect(env.fetchMock).not.toHaveBeenCalled()
+    expect(env.injected.hooks.schoolsLoading.getSnapshot()).toBe(false)
+
+    await clickButton(env.dom.container, "探索更多学校")
+    await vi.waitFor(() => expect(env.fetchMock).toHaveBeenCalledTimes(1))
+    expect(env.injected.hooks.schoolsLoading.getSnapshot()).toBe(true)
+
+    await act(async () => {
+      marketDeferred.resolve(
+        jsonResponse(
+          marketIndex([
+            providerPlugin("ysu.provider", "YSU Online"),
+            providerPlugin("zmu.provider", ZMU_NAME),
+            providerPlugin("zmu.essentials", "ZMU Essentials", ["feature"]),
+            providerPlugin("provider", "Nameless Provider"),
+          ])
+        )
+      )
+      await vi.waitFor(() => expect(env.injected.hooks.schools.getSnapshot()).toHaveLength(2))
+    })
+
+    expect(env.injected.hooks.schoolsLoading.getSnapshot()).toBe(false)
+    expect(env.injected.hooks.schoolsError.getSnapshot()).toBeNull()
+    expect(env.injected.hooks.schools.getSnapshot()).toEqual([
+      YSU_SCHOOL,
+      { id: "zmu", name: ZMU_NAME, bundleId: "zmu.provider" },
+    ])
+    expect(env.dom.container.textContent).toContain(ZMU_NAME)
+    expect(env.dom.container.textContent).toContain("在线插件")
+  })
+
+  it("merges pre-installed and dynamic providers after configured schools and excludes demo", async () => {
+    const env = createOnboardingEnv({
+      preinstalledProviders: [
+        { id: "zju.provider", name: "浙江大学", schoolId: "zju" },
+        { id: "orahako.demo.provider", name: "演示大学", schoolId: "demo" },
+      ],
+    })
+    activeUnmount = env.cleanup
+
+    await vi.waitFor(() =>
+      expect(env.injected.hooks.schools.getSnapshot()).toEqual([
+        YSU_SCHOOL,
+        { id: "zju", name: "浙江大学", bundleId: "zju.provider", local: true },
+      ])
+    )
+
+    const dynamicProvider = {
+      id: "nku.provider",
+      name: "南开大学",
+      schoolId: "nku",
+    }
+    env.runtime.register(testProviderPlugin(dynamicProvider), "external")
+    env.runtime.start(dynamicProvider.id)
+
+    expect(env.injected.hooks.schools.getSnapshot()).toEqual([
+      YSU_SCHOOL,
+      { id: "zju", name: "浙江大学", bundleId: "zju.provider", local: true },
+      { id: "nku", name: "nku", bundleId: "nku.provider" },
+    ])
+    expect(env.injected.hooks.schools.getSnapshot().map((school) => school.id)).not.toContain(
+      "demo"
+    )
+  })
+
+  it("keeps configured schools and exposes a retry when market discovery fails", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("market offline"))
+      .mockResolvedValueOnce(jsonResponse(marketIndex([providerPlugin("zmu.provider", ZMU_NAME)])))
+    const env = createOnboardingEnv({ fetch: fetchMock })
+    activeUnmount = env.cleanup
+
+    const i18n = env.runtime.context.get("i18n") as PluginI18nRegistryService
+    await env.dom.render(<ContributionOutlet entry={env.entry} slots={env.slots} i18n={i18n} />)
+    expect(env.fetchMock).not.toHaveBeenCalled()
+
+    await clickButton(env.dom.container, "开始设置")
+    await clickButton(env.dom.container, "同意并继续")
+    await clickButton(env.dom.container, "使用以上配置继续")
+    await clickButton(env.dom.container, "探索更多学校")
+    await vi.waitFor(() => {
+      expect(env.injected.hooks.schoolsError.getSnapshot()).toBe("market offline")
+      expect(env.injected.hooks.schoolsLoading.getSnapshot()).toBe(false)
+    })
+    expect(env.injected.hooks.schools.getSnapshot()).toEqual([YSU_SCHOOL])
+    expect(env.dom.container.textContent).toContain("无法获取在线学校列表")
+
+    await clickButton(env.dom.container, "重试")
+
+    await vi.waitFor(() => {
+      expect(env.injected.hooks.schools.getSnapshot()).toHaveLength(2)
+      expect(env.injected.hooks.schoolsError.getSnapshot()).toBeNull()
+      expect(env.injected.hooks.schoolsLoading.getSnapshot()).toBe(false)
+    })
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it("installs the matching provider plugin when an online school is confirmed", async () => {
+    const env = createOnboardingEnv({
+      index: marketIndex([
+        providerPlugin("zmu.provider", ZMU_NAME),
+        providerPlugin("ghost.provider", "Ghost University"),
+      ]),
+      registerOnlineProviders: ["zmu.provider"],
+    })
+    activeUnmount = env.cleanup
+
+    const i18n = env.runtime.context.get("i18n") as PluginI18nRegistryService
+    await env.dom.render(<ContributionOutlet entry={env.entry} slots={env.slots} i18n={i18n} />)
+
+    await clickButton(env.dom.container, "开始设置")
+    await clickButton(env.dom.container, "同意并继续")
+    await clickButton(env.dom.container, "使用以上配置继续")
+    await clickButton(env.dom.container, "探索更多学校")
+    await vi.waitFor(() => expect(env.injected.hooks.schools.getSnapshot()).toHaveLength(3))
+    const schools = env.injected.hooks.schools.getSnapshot()
+    const zmu = schools.find((school) => school.id === "zmu")!
+    expect(schools.find((school) => school.id === "ghost")).toBeDefined()
+
+    await clickButton(env.dom.container, ZMU_NAME)
+    await clickButton(env.dom.container, "确认并继续")
+
+    await vi.waitFor(() => {
+      expect(env.applyPluginBundle).toHaveBeenCalledTimes(1)
+      expect(env.runtime.context.get("provider")?.getSnapshot().schoolId).toBe("zmu")
+    })
+    expect(env.applyPluginBundle.mock.calls[0]?.[0]).toEqual(["zmu.provider"])
+    expect(env.storeInstance.source.getSnapshot().selectedSchoolId).toBe(zmu.id)
+
+    // The onboarding activation contract still rejects an unregistered market provider.
+    const ghost = schools.find((school) => school.id === "ghost")!
+    await expect(env.injected.activateSchoolChoice(ghost)).rejects.toThrow(
+      "School provider is not registered: ghost"
+    )
+  })
+
+  it("ignores market discovery results that arrive after the plugin scope is disposed", async () => {
+    const marketDeferred = Promise.withResolvers<Response>()
+    const env = createOnboardingEnv({ fetch: () => marketDeferred.promise })
+    activeUnmount = env.cleanup
+
+    const i18n = env.runtime.context.get("i18n") as PluginI18nRegistryService
+    await env.dom.render(<ContributionOutlet entry={env.entry} slots={env.slots} i18n={i18n} />)
+    expect(env.injected.hooks.schoolsLoading.getSnapshot()).toBe(false)
+
+    await clickButton(env.dom.container, "开始设置")
+    await clickButton(env.dom.container, "同意并继续")
+    await clickButton(env.dom.container, "使用以上配置继续")
+    await clickButton(env.dom.container, "探索更多学校")
+    expect(env.injected.hooks.schoolsLoading.getSnapshot()).toBe(true)
+
+    env.disposeRuntime()
+    marketDeferred.resolve(jsonResponse(marketIndex([providerPlugin("zmu.provider", ZMU_NAME)])))
+    const tick = Promise.withResolvers<void>()
+    setTimeout(tick.resolve, 0)
+    await tick.promise
+
+    expect(env.injected.hooks.schools.getSnapshot()).toEqual([YSU_SCHOOL])
+    expect(env.injected.hooks.schoolsError.getSnapshot()).toBeNull()
+    expect(env.injected.hooks.schoolsLoading.getSnapshot()).toBe(true)
+  })
+
+  it("confirms the default YSU school, locks it, requests permissions, and persists completion", async () => {
+    const env = createOnboardingEnv({})
+    activeUnmount = env.cleanup
+
+    await vi.waitFor(() => expect(env.storeInstance.hydrated.getSnapshot()).toBe(true))
+    await vi.waitFor(() =>
+      expect(env.runtime.context.get("session")?.getSnapshot().hasHydrated).toBe(true)
+    )
+
+    const i18n = env.runtime.context.get("i18n") as PluginI18nRegistryService
+    await env.dom.render(<ContributionOutlet entry={env.entry} slots={env.slots} i18n={i18n} />)
+    await clickButton(env.dom.container, "开始设置")
+    await clickButton(env.dom.container, "同意并继续")
+    await clickButton(env.dom.container, "使用以上配置继续")
+    expect(env.dom.container.textContent).toContain("初次设置")
+    expect(env.dom.container.textContent).toContain("选择你的学校")
+    expect(env.fetchMock).not.toHaveBeenCalled()
+
+    await clickButton(env.dom.container, "确认并继续")
+    await vi.waitFor(() =>
+      expect(env.runtime.context.get("provider")?.getSnapshot().schoolId).toBe("ysu")
+    )
+    expect(env.applyPluginBundle).not.toHaveBeenCalled()
+    expect(env.storeInstance.source.getSnapshot().selectedSchoolId).toBe("ysu")
+
+    expect(env.dom.container.textContent).toContain("系统权限")
+    expect(env.dom.container.textContent).not.toContain("选择你的学校")
+    expect(env.dom.container.textContent).not.toContain("探索更多学校")
+    expect(env.dom.container.textContent).not.toContain("返回")
+
+    await expect(env.injected.requestNotificationPermission()).resolves.toBe(true)
+    await expect(env.injected.requestExactAlarmPermission()).resolves.toBe(true)
+    await expect(env.injected.requestBatteryOptimizationExemption()).resolves.toBe(true)
+
+    await act(async () => {
+      env.storeInstance.actions.complete()
+    })
+    expect(env.dom.container.textContent).toBe("")
+
+    await vi.waitFor(async () => {
+      const persisted = await env.localBackend.getItem(
+        formatPluginStorageKey(ONBOARDING_PLUGIN_ID, "onboarding")
+      )
+      expect(persisted).toContain('"completed":true')
+    })
+  })
+
+  it("restores a confirmed-but-incomplete school from persistence without offering welcome or reselection", async () => {
+    const storageKey = formatPluginStorageKey(ONBOARDING_PLUGIN_ID, "onboarding")
+    const env = createOnboardingEnv({
+      persisted: {
+        [storageKey]: JSON.stringify({
+          version: 1,
+          state: { completed: false, selectedSchoolId: "ysu" },
+        }),
+      },
+    })
+    activeUnmount = env.cleanup
+
+    await vi.waitFor(() => expect(env.storeInstance.hydrated.getSnapshot()).toBe(true))
+    await vi.waitFor(() =>
+      expect(env.runtime.context.get("session")?.getSnapshot().hasHydrated).toBe(true)
+    )
+    expect(env.storeInstance.source.getSnapshot().selectedSchoolId).toBe("ysu")
+
+    const i18n = env.runtime.context.get("i18n") as PluginI18nRegistryService
+    await env.dom.render(<ContributionOutlet entry={env.entry} slots={env.slots} i18n={i18n} />)
+
+    expect(env.dom.container.textContent).toContain("系统权限")
+    expect(env.dom.container.textContent).not.toContain("欢迎使用 Fighting Club")
+    expect(env.dom.container.textContent).not.toContain("开始之前")
+    expect(env.dom.container.textContent).not.toContain("选择你的学校")
+    expect(env.dom.container.textContent).not.toContain("探索更多学校")
+    expect(env.dom.container.textContent).not.toContain("确认并继续")
+    expect(env.fetchMock).not.toHaveBeenCalled()
+  })
+
+  it("integrates online services, data manifest, and anonymous analytics in the online-services step", async () => {
+    const env = createOnboardingEnv({
+      analyticsEndpoint: "https://example.com/api/stats",
+    })
+    activeUnmount = env.cleanup
+
+    await vi.waitFor(() => expect(env.storeInstance.hydrated.getSnapshot()).toBe(true))
+    await vi.waitFor(() =>
+      expect(env.runtime.context.get("session")?.getSnapshot().hasHydrated).toBe(true)
+    )
+
+    const i18n = env.runtime.context.get("i18n") as PluginI18nRegistryService
+    await env.dom.render(<ContributionOutlet entry={env.entry} slots={env.slots} i18n={i18n} />)
+
+    await clickButton(env.dom.container, "开始设置")
+    expect(env.dom.container.textContent).toContain("开始之前")
+    expect(env.dom.container.textContent).not.toContain("参与匿名统计")
+    await clickButton(env.dom.container, "同意并继续")
+
+    expect(env.dom.container.textContent).toContain("内置在线服务")
+    expect(env.dom.container.textContent).toContain("参与匿名统计")
+
+    // Expand data transmission & security boundary manifest
+    expect(
+      findAll(env.dom.container, (node) => node.attributes.has("data-onboarding-manifest-panel"))
+    ).toHaveLength(0)
+    await clickButton(env.dom.container, "查看数据传输清单与安全边界")
+    expect(
+      findAll(env.dom.container, (node) => node.attributes.has("data-onboarding-manifest-panel"))
+    ).toHaveLength(1)
+    expect(env.dom.container.textContent).toContain("api.github.com")
+    expect(env.dom.container.textContent).toContain("example.com")
+    expect(env.dom.container.textContent).not.toContain("welain.com")
+    expect(env.dom.container.textContent).not.toContain("日程托管")
+
+    const analyticsSwitch = findAll(
+      env.dom.container,
+      (node) => node.attributes.get("id") === "onboarding-online-analytics"
+    )[0]!
+    expect(analyticsSwitch).toBeDefined()
+    expect(analyticsSwitch.attributes.get("aria-checked")).toBe("false")
+
+    await act(async () => {
+      const onClick = getReactProps(analyticsSwitch).onClick as
+        ((e: { stopPropagation(): void; isPropagationStopped(): boolean }) => void) | undefined
+      onClick?.({ stopPropagation() {}, isPropagationStopped: () => false })
+    })
+    expect(analyticsSwitch.attributes.get("aria-checked")).toBe("true")
+
+    await clickButton(env.dom.container, "使用以上配置继续")
+    expect(env.setAnalyticsConsentSpy).toHaveBeenCalledWith(true)
+    expect(env.setUpdatesEnabledSpy).toHaveBeenCalledWith(true)
+    expect(env.setCloudHostingEnabledSpy).not.toHaveBeenCalled()
+    expect(env.dom.container.textContent).toContain("选择你的学校")
+  })
+
+  it("applies market and local-only choices from the online-services step when supported by packageRuntime", async () => {
+    const env = createOnboardingEnv({
+      enableMarketPreference: true,
+      analyticsEndpoint: "https://example.com/api/stats",
+    })
+    activeUnmount = env.cleanup
+
+    await vi.waitFor(() => expect(env.storeInstance.hydrated.getSnapshot()).toBe(true))
+    await vi.waitFor(() =>
+      expect(env.runtime.context.get("session")?.getSnapshot().hasHydrated).toBe(true)
+    )
+
+    const i18n = env.runtime.context.get("i18n") as PluginI18nRegistryService
+    await env.dom.render(<ContributionOutlet entry={env.entry} slots={env.slots} i18n={i18n} />)
+
+    await clickButton(env.dom.container, "开始设置")
+    await clickButton(env.dom.container, "同意并继续")
+
+    expect(env.dom.container.textContent).toContain("插件市场")
+    const market = findAll(
+      env.dom.container,
+      (node) => node.attributes.get("id") === "onboarding-online-market"
+    )[0]!
+    expect(market.attributes.get("aria-checked")).toBe("false")
+    expect(env.dom.container.textContent).toContain("使用以上配置继续")
+    expect(env.dom.container.textContent).toContain("仅本地运行（全部关闭）")
+
+    await clickButton(env.dom.container, "仅本地运行（全部关闭）")
+    expect(env.setMarketEnabledSpy).toHaveBeenCalledWith(false)
+    expect(env.setUpdatesEnabledSpy).toHaveBeenCalledWith(false)
+    expect(env.setCloudHostingEnabledSpy).not.toHaveBeenCalled()
+    expect(env.setAnalyticsConsentSpy).toHaveBeenCalledWith(false)
+    expect(env.dom.container.textContent).toContain("选择你的学校")
+    expect(env.dom.container.textContent).not.toContain("探索更多学校")
+  })
+
+  it("registers a debug.panels preview card that replays onboarding without mutating persisted state", async () => {
+    const storageKey = formatPluginStorageKey(ONBOARDING_PLUGIN_ID, "onboarding")
+    const env = createOnboardingEnv({
+      persisted: {
+        [storageKey]: JSON.stringify({
+          version: 1,
+          state: { completed: true, selectedSchoolId: "ysu" },
+        }),
+      },
+      analyticsEndpoint: "https://example.com/api/stats",
+      enableMarketPreference: true,
+    })
+    activeUnmount = env.cleanup
+
+    const disposeDebugPanels = env.slots.declare({ name: "debug.panels", kind: "list" })
+    try {
+      await vi.waitFor(() => expect(env.storeInstance.hydrated.getSnapshot()).toBe(true))
+      await vi.waitFor(() =>
+        expect(env.runtime.context.get("session")?.getSnapshot().hasHydrated).toBe(true)
+      )
+
+      const debugEntries = env.slots.select("debug.panels")
+      expect(debugEntries).toHaveLength(1)
+      const debugEntry = debugEntries[0]!
+      const i18n = env.runtime.context.get("i18n") as PluginI18nRegistryService
+
+      await env.dom.render(
+        <>
+          <ContributionOutlet entry={debugEntry} slots={env.slots} i18n={i18n} />
+          <ContributionOutlet entry={env.entry} slots={env.slots} i18n={i18n} />
+        </>
+      )
+
+      expect(env.dom.container.textContent).toContain("初始化向导")
+      expect(env.dom.container.textContent).toContain("已完成")
+      expect(env.dom.container.textContent).toContain("ysu")
+      expect(env.dom.container.textContent).not.toContain("欢迎使用 Fighting Club")
+
+      await clickButton(env.dom.container, "预览初始化向导")
+      expect(env.dom.container.textContent).toContain("预览模式")
+      expect(env.dom.container.textContent).toContain("欢迎使用 Fighting Club")
+
+      await clickButton(env.dom.container, "开始设置")
+      expect(env.dom.container.textContent).toContain("开始之前")
+      await clickButton(env.dom.container, "同意并继续")
+      expect(env.setAnalyticsConsentSpy).not.toHaveBeenCalled()
+
+      expect(env.dom.container.textContent).toContain("内置在线服务")
+      await clickButton(env.dom.container, "使用以上配置继续")
+      expect(env.setMarketEnabledSpy).not.toHaveBeenCalled()
+      expect(env.setUpdatesEnabledSpy).not.toHaveBeenCalled()
+      expect(env.setCloudHostingEnabledSpy).not.toHaveBeenCalled()
+      expect(env.setAnalyticsConsentSpy).not.toHaveBeenCalled()
+
+      expect(env.dom.container.textContent).toContain("选择你的学校")
+      await clickButton(env.dom.container, "确认并继续")
+      expect(env.applyPluginBundle).not.toHaveBeenCalled()
+      expect(env.dom.container.textContent).toContain("系统权限")
+
+      await clickButton(env.dom.container, "退出预览")
+      expect(
+        findAll(env.dom.container, (node) => node.attributes.has("data-onboarding-preview-bar"))
+      ).toHaveLength(0)
+      expect(env.dom.container.textContent).not.toContain("退出预览")
+      expect(env.dom.container.textContent).not.toContain("系统权限")
+      expect(env.storeInstance.source.getSnapshot()).toEqual({
+        completed: true,
+        selectedSchoolId: "ysu",
+        skipSideloadWarning: false,
+      })
+    } finally {
+      disposeDebugPanels()
+    }
+  })
+
+  it("shows a pre-picker warning dialog with don't-show-again and imports a local school provider ZIP", async () => {
+    const installPackage = vi.fn(async (): Promise<PluginManifest> => {
+      env.runtime.context.get("providers")?.registerProvider("local-u", () =>
+        defineSchoolProvider({
+          id: "local-u",
+          name: "本地大学",
+          timeZone: "Asia/Shanghai",
+          slices: {},
+          async initialize() {},
+          async reset() {},
+          async logout() {},
+          async dispose() {},
+          async relogin() {
+            return false
+          },
+        })
+      )
+      return {
+        id: "local-u.provider",
+        name: "本地大学",
+        version: "1.0.0",
+        apiVersion: PLUGIN_API_VERSION,
+        kind: "provider",
+        entry: "index.js",
+      }
+    })
+
+    const env = createOnboardingEnv({ installPackage })
+    activeUnmount = env.cleanup
+
+    await vi.waitFor(() => expect(env.storeInstance.hydrated.getSnapshot()).toBe(true))
+    await vi.waitFor(() =>
+      expect(env.runtime.context.get("session")?.getSnapshot().hasHydrated).toBe(true)
+    )
+
+    const i18n = env.runtime.context.get("i18n") as PluginI18nRegistryService
+    await env.dom.render(
+      <DialogScopeProvider container={env.dom.container as never} scopedModal>
+        <ContributionOutlet entry={env.entry} slots={env.slots} i18n={i18n} />
+      </DialogScopeProvider>
+    )
+
+    await clickButton(env.dom.container, "开始设置")
+    await clickButton(env.dom.container, "同意并继续")
+    await clickButton(env.dom.container, "使用以上配置继续")
+    expect(env.dom.container.textContent).toContain("选择你的学校")
+    expect(env.dom.container.textContent).toContain("导入自定义插件")
+
+    const fileInput = findAll(env.dom.container, (node) =>
+      node.attributes.has("data-onboarding-import-input")
+    )[0]!
+    const clickSpy = vi.fn()
+    ;(fileInput as unknown as { click: () => void }).click = clickSpy
+
+    // First click opens the risk warning dialog instead of opening the file picker immediately.
+    await clickButton(env.dom.container, "导入自定义插件")
+    expect(clickSpy).not.toHaveBeenCalled()
+    expect(
+      findAll(env.dom.container, (node) => node.attributes.has("data-onboarding-sideload-dialog"))
+    ).toHaveLength(1)
+
+    // Check "不再提醒" and confirm -> persists preference and opens the file picker.
+    const dontShowCheckbox = findAll(env.dom.container, (node) =>
+      node.attributes.has("data-onboarding-sideload-dont-show")
+    )[0]!
+    await act(async () => {
+      const onClick = getReactProps(dontShowCheckbox).onClick as
+        ((e: { stopPropagation(): void; isPropagationStopped(): boolean }) => void) | undefined
+      onClick?.({ stopPropagation() {}, isPropagationStopped: () => false })
+    })
+    await clickButton(env.dom.container, "选择插件包")
+    expect(clickSpy).toHaveBeenCalledTimes(1)
+    expect(
+      findAll(env.dom.container, (node) => node.attributes.has("data-onboarding-sideload-dialog"))
+    ).toHaveLength(0)
+
+    // Selecting a ZIP imports and auto-selects the new local school provider.
+    const fakeZip = new Blob([new Uint8Array([1, 2, 3])], { type: "application/zip" })
+    await act(async () => {
+      const onChange = getReactProps(fileInput).onChange as
+        ((e: { target: { files: Blob[]; value: string } }) => void) | undefined
+      onChange?.({ target: { files: [fakeZip], value: "local-u.zip" } })
+    })
+
+    await vi.waitFor(() => expect(installPackage).toHaveBeenCalledTimes(1))
+    expect(env.dom.container.textContent).toContain("本地大学")
+    expect(env.dom.container.textContent).toContain("本地导入")
+    expect(env.dom.container.textContent).toContain("已导入“本地大学”")
+
+    // Clicking import again skips the warning dialog since "不再提醒" was saved.
+    await clickButton(env.dom.container, "燕山大学")
+    await clickButton(env.dom.container, "导入自定义插件")
+    expect(clickSpy).toHaveBeenCalledTimes(2)
+    expect(
+      findAll(env.dom.container, (node) => node.attributes.has("data-onboarding-sideload-dialog"))
+    ).toHaveLength(0)
+
+    // Re-importing the same installed provider still recognizes and selects its school.
+    await act(async () => {
+      const onChange = getReactProps(fileInput).onChange as
+        ((e: { target: { files: Blob[]; value: string } }) => void) | undefined
+      onChange?.({ target: { files: [fakeZip], value: "local-u.zip" } })
+    })
+    await vi.waitFor(() => expect(installPackage).toHaveBeenCalledTimes(2))
+    expect(env.dom.container.textContent).toContain("已导入“本地大学”，请确认后继续")
+    expect(env.dom.container.textContent).not.toContain("未包含新的学校服务")
+
+    // Confirming activates the re-selected local school without calling online market bundle install.
+    await clickButton(env.dom.container, "确认并继续")
+    expect(env.applyPluginBundle).not.toHaveBeenCalled()
+    expect(env.runtime.context.get("provider")?.getSnapshot().schoolId).toBe("local-u")
+    expect(env.dom.container.textContent).toContain("系统权限")
+  })
+})

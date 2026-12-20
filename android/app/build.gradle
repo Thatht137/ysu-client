@@ -1,5 +1,17 @@
 apply plugin: 'com.android.application'
-apply plugin: 'org.jetbrains.kotlin.android'
+
+// Native composition selected by nativeComposition.gradle. The app never imports
+// a concrete composition: it links the provider module and passes the provider
+// class name through BuildConfig to NativeComposition.installFromProvider().
+def nativeCompositionProviderModule = gradle.ext.find('orahakoNativeCompositionProviderModule')
+def nativeCompositionProviderClass = gradle.ext.find('orahakoNativeCompositionProviderClass')
+if (!nativeCompositionProviderModule?.toString()?.trim()) {
+    throw new GradleException('nativeComposition.gradle must select a provider module')
+}
+if (!nativeCompositionProviderClass?.toString()?.trim()) {
+    throw new GradleException('nativeComposition.gradle must select a provider class')
+}
+nativeCompositionProviderClass = nativeCompositionProviderClass.toString().trim()
 
 android {
     namespace = "com.thatht137.fightingclub"
@@ -9,8 +21,8 @@ android {
     }
     defaultConfig {
         applicationId "com.thatht137.fightingclub"
-        minSdkVersion rootProject.ext.minSdkVersion
-        targetSdkVersion rootProject.ext.targetSdkVersion
+        minSdk rootProject.ext.minSdkVersion
+        targetSdk rootProject.ext.targetSdkVersion
         versionName "1.3.0-rc.1"
         def versionMatcher = versionName =~ /^(\d+)\.(\d+)\.(\d+)(?:-(alpha|beta|rc)\.(\d+))?$/
         if (!versionMatcher.matches()) {
@@ -45,11 +57,16 @@ android {
         }
         versionCode major * 1000000 + minor * 10000 + patch * 100 + stageCode
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
-        aaptOptions {
-             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
-             // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
-            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        buildConfigField "String", "NATIVE_COMPOSITION_PROVIDER", "\"${nativeCompositionProviderClass}\""
+        ndk {
+            abiFilters 'arm64-v8a', 'armeabi-v7a'
         }
+        resourceConfigurations += ['zh', 'zh-rCN', 'en']
+    }
+    androidResources {
+        // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
+        // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
+        ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~:!*pwa-shell.pack:!sw.js:!icon-192.png:!icon-512.png:!icon-maskable-192.png:!icon-maskable-512.png'
     }
     signingConfigs {
         release {
@@ -62,39 +79,155 @@ android {
     }
     buildTypes {
         release {
-            minifyEnabled true
+            minifyEnabled = true
+            shrinkResources = true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
-            signingConfig signingConfigs.release
-        }
-        debug {
-            // Use default debug signing (no keystore required) for CI/dev builds
+            signingConfig = signingConfigs.release
         }
     }
-}
-
-repositories {
-    flatDir{
-        dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
+    packaging {
+        jniLibs {
+            // Avoid "Unable to strip" warnings in NDK-less build environments.
+            keepDebugSymbols += "**/libquickjs.so"
+        }
     }
 }
 
 dependencies {
-    implementation fileTree(include: ['*.jar'], dir: 'libs')
-    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
-    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
-    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
-    implementation "com.google.android.material:material:$materialVersion"
+    implementation "androidx.appcompat:appcompat:${rootProject.ext.androidxAppCompatVersion}"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:${rootProject.ext.androidxCoordinatorLayoutVersion}"
+    implementation "androidx.core:core-splashscreen:${rootProject.ext.coreSplashScreenVersion}"
+    implementation "androidx.webkit:webkit:${rootProject.ext.androidxWebkitVersion}"
+    implementation "com.google.android.material:material:${rootProject.ext.materialVersion}"
     implementation project(':capacitor-android')
-    testImplementation "junit:junit:$junitVersion"
-    androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
-    androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
-    implementation project(':capacitor-cordova-android-plugins')
-    implementation "androidx.work:work-runtime-ktx:2.11.2"
-    implementation "com.squareup.okhttp3:okhttp:5.3.2"
+    // Native capability modules. The app mounts the generic core and the
+    // composition provider selected in nativeComposition.gradle; every
+    // capability implementation, permission and component is owned by a
+    // companion module.
+    implementation project(':native-core')
+    implementation project(nativeCompositionProviderModule.toString())
+    testImplementation "junit:junit:${rootProject.ext.junitVersion}"
+    testImplementation "org.json:json:20250517"
+    androidTestImplementation "androidx.test.ext:junit:${rootProject.ext.androidxJunitVersion}"
+    androidTestImplementation "androidx.test.espresso:espresso-core:${rootProject.ext.androidxEspressoCoreVersion}"
     debugImplementation("com.reqable.android:user-certificate-trust:1.0.0")
 }
 
 apply from: 'capacitor.build.gradle'
+
+def repositoryRoot = project.rootDir.parentFile
+def hostBridgeAsset = file('src/main/assets/orahako-host-bridge.js')
+tasks.register('buildAndroidHostBridge', Exec) {
+    group = 'build'
+    description = 'Bundles the document-start Capacitor native host bridge.'
+    workingDir repositoryRoot
+    commandLine 'node', '--import', 'tsx', 'scripts/build-android-bridge.ts'
+    inputs.dir(new File(repositoryRoot, 'android/bridge/src'))
+    inputs.file(new File(repositoryRoot, 'scripts/build-android-bridge.ts'))
+    inputs.file(new File(repositoryRoot, 'package.json'))
+    outputs.file(hostBridgeAsset)
+}
+
+// Deterministic build failure for a missing or empty native composition.
+// This complements the runtime provider loader, which fails loudly too.
+tasks.register('verifyNativeComposition') {
+    group = 'verification'
+    description = 'Verifies the selected native composition provider and enabled capabilities.'
+    def providerProject = project(nativeCompositionProviderModule.toString())
+    def providerProjectPath = providerProject.path
+    def providerSources = ['src/main/java', 'src/main/kotlin'].collect { providerProject.file(it) }
+    def companions = (gradle.ext.find('orahakoNativeCompanions') ?: []).collect { it.toString() }
+    def widgetModules = gradle.ext.find('orahakoNativeWidgetCompositionModules') ?: [:]
+    def widgetModuleChecks = widgetModules.collect { modulePath, className ->
+        def moduleProject = project(modulePath.toString())
+        [
+            modulePath: modulePath.toString(),
+            className : className.toString().trim(),
+            sources   : ['src/main/java', 'src/main/kotlin'].collect { moduleProject.file(it) },
+        ]
+    }
+    def companionAsset = file('src/main/assets/native-companion.json')
+
+    doLast {
+        def providerPath = nativeCompositionProviderClass.replace('.', '/')
+        def providerFound = providerSources.any { root ->
+            new File(root, providerPath + '.kt').isFile() || new File(root, providerPath + '.java').isFile()
+        }
+        if (!providerFound) {
+            throw new GradleException(
+                "Native composition provider ${nativeCompositionProviderClass} was not found in " +
+                    "${providerProjectPath}; check nativeComposition.gradle"
+            )
+        }
+
+        if (companions.isEmpty()) {
+            throw new GradleException('No native companion modules are selected')
+        }
+
+        widgetModuleChecks.each { check ->
+            def classPath = check.className.replace('.', '/')
+            def found = check.sources.any { root ->
+                new File(root, classPath + '.kt').isFile() || new File(root, classPath + '.java').isFile()
+            }
+            if (!found) {
+                throw new GradleException(
+                    "Native composition module ${check.className} was not found in ${check.modulePath}"
+                )
+            }
+        }
+
+        if (!companionAsset.isFile()) {
+            throw new GradleException('Missing native companion asset: src/main/assets/native-companion.json')
+        }
+        def config = new groovy.json.JsonSlurper().parse(companionAsset)
+        if (config.version != 1) {
+            throw new GradleException("Unsupported native companion config version: ${config.version}")
+        }
+        if (!(config.capabilities instanceof List) || config.capabilities.isEmpty()) {
+            throw new GradleException(
+                'native-companion.json must enable at least one native capability'
+            )
+        }
+
+        def enabledIds = config.capabilities.collectMany { entry ->
+            entry instanceof Map && entry.id instanceof String ? [entry.id] : []
+        }
+        if (enabledIds.size() != config.capabilities.size()) {
+            throw new GradleException(
+                'native-companion.json capability entries must all declare a string id'
+            )
+        }
+        def widgetModuleByCapability = [
+            'widgets.generic@1' : ':native-widgets',
+            'widgets.schedule@1': ':native-widgets-schedule',
+            'widgets.exam@1'    : ':native-widgets-exam',
+        ]
+        widgetModuleByCapability.each { capabilityId, modulePath ->
+            if (capabilityId in enabledIds) {
+                if (!(modulePath in companions)) {
+                    throw new GradleException(
+                        "Native capability $capabilityId requires companion module $modulePath"
+                    )
+                }
+                if (modulePath != ':native-widgets' && !widgetModules.containsKey(modulePath)) {
+                    throw new GradleException(
+                        "Native capability $capabilityId requires composition module $modulePath"
+                    )
+                }
+            }
+        }
+    }
+}
+
+tasks.named('preBuild').configure {
+    dependsOn tasks.named('verifyNativeComposition'), tasks.named('buildAndroidHostBridge')
+}
+
+tasks.register('printReleaseVersion') {
+    doLast {
+        println([android.defaultConfig.versionName, android.defaultConfig.versionCode].join(' '))
+    }
+}
 
 try {
     def servicesJSON = file('google-services.json')
