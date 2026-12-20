@@ -49,7 +49,7 @@ jobs:
           java-version: 21
 
       - name: Setup Android SDK
-        run: $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-37" "build-tools;37.0.0"
+        run: $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager "platforms;android-37.0" "build-tools;36.0.0" "build-tools;37.0.0"
 
       - name: Decode release keystore
         env:
@@ -72,6 +72,18 @@ jobs:
           KEY_PASSWORD: ${{ secrets.FIGHTING_CLUB_KEY_PASSWORD }}
           KEY_ALIAS: fighting-club
         run: ./gradlew verifyNativeComposition testDebugUnitTest assembleRelease --no-daemon
+
+      - name: Verify Fighting Club signing certificate and bundled web assets
+        shell: bash
+        run: |
+          apk=android/app/build/outputs/apk/release/app-release.apk
+          expected=1a95ebfe617e22861ef929b57c615b704c109c720770c7e5ffb8bfafe60270f3
+          actual=$("$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs "$apk" | sed -n 's/^.*certificate SHA-256 digest: //p' | sort -u)
+          if [[ "$actual" != "$expected" ]]; then
+            echo "::error::APK signing certificate does not match Fighting Club"
+            exit 1
+          fi
+          node --import tsx scripts/inspect-native-package.ts "$apk" --dist dist
 
       - name: Compute release metadata
         env:
