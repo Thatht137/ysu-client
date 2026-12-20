@@ -229,8 +229,11 @@ describe("@orahako/ui-settings", () => {
         kind: "feature",
         entry: "index.js",
       },
-      inject: ["slots", "settings"],
+      inject: ["slots", "settings", "ui"],
       apply(ctx) {
+        ctx.ui.registerPage({ id: "plugins", route: "plugins", requiresProvider: false }, () => (
+          <div>Extensions</div>
+        ))
         ctx.slots.inject("settings.appearance", () =>
           ctx.slots.register({ id: "app-item", slot: "settings.appearance" }, () => (
             <div>APPEARANCE_CONTRIB</div>
@@ -407,6 +410,9 @@ describe("@orahako/ui-settings", () => {
     expect(settingsHtml).toMatch(/data-state="on"[^>]*>[^<]*STARTUP_SCHEDULE/)
     expect(settingsHtml).toContain("APPEARANCE_CONTRIB")
     expect(settingsHtml).toContain("GENERAL_CONTRIB")
+    expect(settingsHtml).toContain("功能设置")
+    expect(settingsHtml).toContain("扩展管理")
+    expect(settingsHtml).toContain('href="/?route=plugins"')
     expect(settingsHtml).toContain("触感反馈")
     expect(settingsHtml).not.toContain("试震")
     expect(settingsHtml).toContain("ACCOUNT_CONTRIB")
@@ -419,6 +425,7 @@ describe("@orahako/ui-settings", () => {
     // Switch locale to English and verify category row & labels localize
     host.i18n?.setLocale("en")
     const settingsEnHtml = renderToStaticMarkup(<OrahakoApp host={host} />)
+    expect(settingsEnHtml).toContain("Manage extensions")
     expect(settingsEnHtml).toContain("Notification Channels")
     expect(settingsEnHtml).toContain("Manage push channels")
 

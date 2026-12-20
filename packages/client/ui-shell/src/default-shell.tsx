@@ -621,12 +621,11 @@ export const DefaultShell: SlotComponent<DefaultShellProps> = (props) => {
 
   const resolveChrome = props.resolveChrome
   const chrome = useMemo(() => {
-    // Navigation filters, plugin update counts, and the startup preference live outside uiSnapshot.
+    // 导航过滤和启动页偏好独立于页面列表。
     void navRevision
     void startupPage
-    void pluginUpdates
     return resolveChrome(location, uiSnapshot, locale)
-  }, [locale, location, navRevision, pluginUpdates, resolveChrome, startupPage, uiSnapshot])
+  }, [locale, location, navRevision, resolveChrome, startupPage, uiSnapshot])
 
   const mainRef = useRef<HTMLElement>(null)
   const headerRef = useRef<HTMLElement>(null)
@@ -1161,8 +1160,15 @@ export const DefaultShell: SlotComponent<DefaultShellProps> = (props) => {
                   <a
                     href={props.settingsHref}
                     onClick={(event) => handleSpaClick(event, props.navigateToSettings)}
+                    className="relative"
                   >
                     <Settings className="size-4" />
+                    {pluginUpdates.count > 0 && (
+                      <span
+                        aria-hidden
+                        className="pointer-events-none absolute top-1.5 right-1.5 size-2 rounded-full bg-primary ring-2 ring-background"
+                      />
+                    )}
                   </a>
                 </Button>
               </div>

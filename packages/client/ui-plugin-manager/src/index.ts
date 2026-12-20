@@ -256,10 +256,10 @@ export const pluginManagerPlugin = definePlugin({
       {
         id: "plugins",
         route: "plugins",
-        title: "插件",
+        title: "扩展管理",
         titleKey: "title",
         requiresProvider: false,
-        parent: "me",
+        parent: "settings",
         dictionary: pluginsDictionary,
         children: PLUGIN_MANAGER_PAGE_CHILDREN,
         declareChildren: false,

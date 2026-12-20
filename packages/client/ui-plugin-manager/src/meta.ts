@@ -22,16 +22,17 @@ export const pluginManagerManifest: PluginManifest = {
 }
 
 export const pluginManagerTitleDictionary = defineDictionary({
-  zh: { title: "插件", detailTitle: "插件详情" },
-  en: { title: "Plugins", detailTitle: "Plugin details" },
+  zh: { title: "扩展管理", detailTitle: "插件详情" },
+  en: { title: "Manage extensions", detailTitle: "Plugin details" },
 })
 
 export const pluginManagerNavSpec: PluginAppNavigationDefinition = {
   id: "plugins",
-  title: "插件",
+  title: "扩展管理",
   titleKey: "title",
   page: "plugins",
   icon: Puzzle,
   group: "account",
+  sidebar: false,
   order: 90,
 }

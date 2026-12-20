@@ -501,6 +501,9 @@ describe("@orahako/ui-profile", () => {
       inject: ["ui", "slots"],
       apply(ctx) {
         ctx.ui.registerPage({ id: "tool", requiresProvider: false }, () => <div>Tool</div>)
+        ctx.ui.registerPage({ id: "plugins", route: "plugins", requiresProvider: false }, () => (
+          <div>Extensions</div>
+        ))
         ctx.ui.registerNavigation({
           id: "tool",
           title: "Campus Tool",
@@ -609,6 +612,8 @@ describe("@orahako/ui-profile", () => {
       return undefined
     }
     const toySection = findNodeByAttrValue(dom.container, "data-me-group", "toybox")
+    expect(findNodeByAttrValue(dom.container, "data-me-nav-item", "plugins")).toBeUndefined()
+    expect(findNodeByAttrValue(dom.container, "data-me-nav-item", "settings")).toBeDefined()
     expect(toySection?.attributes.get("data-me-group-layout")).toBe("grid")
     const toyToggle = toySection?.findByAttr("data-me-group-toggle")
     expect(toyToggle).toBeDefined()

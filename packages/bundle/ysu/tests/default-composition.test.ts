@@ -158,6 +158,11 @@ describe("default composition", () => {
       expect(host.runtime.context.get("schedule")).toBeDefined()
       expect(host.runtime.context.get("analytics")).toBeUndefined()
       expect(host.preferences.getMarketEnabled()).toBe(false)
+      expect(host.ui?.findNavigation("plugins")).toMatchObject({ sidebar: false })
+      expect(host.ui?.findPage("orahako.plugin-manager", "plugins")).toMatchObject({
+        parent: "settings",
+        title: "扩展管理",
+      })
       expect(host.runtime.get("orahako.edge-proxy")).toBeUndefined()
       expect(() => host.disable("ysu.provider")).toThrow("protected by the active composition")
     } finally {

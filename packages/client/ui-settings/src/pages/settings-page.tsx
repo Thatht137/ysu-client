@@ -1,4 +1,4 @@
-import { ChevronRight, Globe, Info, LayoutDashboard } from "lucide-react"
+import { ChevronRight, Globe, Info, LayoutDashboard, Puzzle } from "lucide-react"
 import {
   GroupedList,
   GroupedListIcon,
@@ -15,6 +15,8 @@ import type {
   PluginLocalePreference,
   PluginManagerState,
   PluginSettingsCategory,
+  PluginUIServiceSnapshot,
+  PluginUpdatesSnapshot,
   SlotComponent,
 } from "@orahako/sdk"
 import "../slots-declare"
@@ -30,13 +32,17 @@ export const settingsPageChildren = {
 export interface SettingsPageInject {
   readonly hooks: {
     readonly categories: ObservableSource<readonly PluginSettingsCategory[]>
+    readonly ui: ObservableSource<PluginUIServiceSnapshot>
     readonly plugins: ObservableSource<readonly PluginManagerState[]>
+    readonly pluginUpdates: ObservableSource<PluginUpdatesSnapshot | null>
     readonly preference: ObservableSource<PluginHostPreferenceSnapshot>
     readonly localePreference: ObservableSource<PluginLocalePreference>
   }
   readonly setLocalePreference: (preference: PluginLocalePreference) => void
   readonly categoryHref: (categoryId: string) => string
   readonly navigateToCategory: (categoryId: string) => void
+  readonly extensionsHref: string
+  readonly navigateToExtensions: () => void
   readonly aboutHref: string
   readonly navigateToAbout: () => void
   readonly resolveCategoryTitle: (category: PluginSettingsCategory, locale: PluginLocale) => string
@@ -60,6 +66,8 @@ export const SettingsPage: SlotComponent<SettingsPageProps> = (props) => {
   const { t, locale, renderSlot } = props
   const categories = props.useCategories()
   const plugins = props.usePlugins()
+  const hasExtensions = props.useUi().pages.some((page) => page.route === "plugins")
+  const updateCount = props.usePluginUpdates()?.count ?? 0
   const preference = props.usePreference()
   const localePreference = props.useLocalePreference()
   const startupPage = preference.startupPage ?? props.getStartupPage() ?? ""
@@ -170,6 +178,25 @@ export const SettingsPage: SlotComponent<SettingsPageProps> = (props) => {
           </div>
 
           {generalNode}
+
+          {hasExtensions && (
+            <a
+              href={props.extensionsHref}
+              onClick={(event) => handleSpaClick(event, props.navigateToExtensions)}
+              className="flex items-center gap-3 py-3 transition-colors active:bg-muted/60"
+            >
+              <GroupedListIcon>
+                <Puzzle className="size-4" />
+              </GroupedListIcon>
+              <span className="flex-1 text-[15px] md:text-sm">{t("extensions")}</span>
+              {updateCount > 0 && (
+                <span className="text-xs font-medium text-primary">
+                  {t("extensionUpdates", { count: updateCount })}
+                </span>
+              )}
+              <ChevronRight className="size-4 shrink-0 text-muted-foreground/70" />
+            </a>
+          )}
         </GroupedList>
       </SettingsSection>
 

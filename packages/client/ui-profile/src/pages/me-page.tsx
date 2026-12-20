@@ -6,7 +6,7 @@ import {
   type ReactNode,
   type TouchEvent,
 } from "react"
-import { ChevronDown, ChevronRight, Puzzle, Settings } from "lucide-react"
+import { ChevronDown, ChevronRight, Settings } from "lucide-react"
 import {
   Avatar,
   AvatarFallback,
@@ -65,13 +65,10 @@ export interface MePageInject {
   readonly appVersion: string
   readonly appBuild: string
   readonly getFeatureGroups: (locale: PluginLocale) => readonly ProfileNavGroup[]
-  readonly hasPluginsPage: () => boolean
   readonly avatarHref: string
   readonly navigateToAvatar: () => void
   readonly settingsHref: string
   readonly navigateToSettings: () => void
-  readonly pluginsHref: string
-  readonly navigateToPlugins: () => void
   readonly aboutHref: string
   readonly navigateToAbout: () => void
 }
@@ -349,12 +346,8 @@ function CompactTileGrid({
 
 export interface MeHeaderActionsInject {
   readonly hooks: {
-    readonly navRevision: ObservableSource<number>
     readonly pluginUpdates: ObservableSource<PluginUpdatesSnapshot>
   }
-  readonly hasPluginsPage: () => boolean
-  readonly pluginsHref: string
-  readonly navigateToPlugins: () => void
   readonly settingsHref: string
   readonly navigateToSettings: () => void
 }
@@ -369,39 +362,10 @@ export type MeHeaderActionsProps = DerivedComponentProps<
 
 export const MeHeaderActions: SlotComponent<MeHeaderActionsProps> = (props) => {
   const { t } = props
-  const navRevision = props.useNavRevision()
   const pluginUpdates = props.usePluginUpdates()
-  void navRevision
-  const showPlugins = props.hasPluginsPage()
-  const hasPluginUpdates = pluginUpdates.count > 0
 
   return (
     <div className="flex items-center gap-0.5 md:hidden" data-me-header-actions="">
-      {showPlugins && (
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          asChild
-          aria-label={t("me.plugins")}
-          title={t("me.plugins")}
-        >
-          <a
-            href={props.pluginsHref}
-            onClick={(event) => handleSpaClick(event, props.navigateToPlugins)}
-            className="relative"
-          >
-            <Puzzle className="size-4" />
-            {hasPluginUpdates && (
-              <span
-                aria-hidden
-                data-me-header-updates-dot=""
-                className="pointer-events-none absolute top-1.5 right-1.5 size-2 rounded-full bg-primary ring-2 ring-background"
-              />
-            )}
-          </a>
-        </Button>
-      )}
       <Button
         type="button"
         variant="ghost"
@@ -413,8 +377,16 @@ export const MeHeaderActions: SlotComponent<MeHeaderActionsProps> = (props) => {
         <a
           href={props.settingsHref}
           onClick={(event) => handleSpaClick(event, props.navigateToSettings)}
+          className="relative"
         >
           <Settings className="size-4" />
+          {pluginUpdates.count > 0 && (
+            <span
+              aria-hidden
+              data-me-header-updates-dot=""
+              className="pointer-events-none absolute top-1.5 right-1.5 size-2 rounded-full bg-primary ring-2 ring-background"
+            />
+          )}
         </a>
       </Button>
     </div>
@@ -437,7 +409,6 @@ export const MePage: SlotComponent<MePageProps> = (props) => {
   const initials = (customDisplayName || "U").slice(-2)
 
   const featureGroups = props.getFeatureGroups(locale)
-  const showPluginsItem = props.hasPluginsPage()
   const accountActionsNode = renderSlot("profile.accountActions")
 
   const navItemById = new Map<string, ProfileNavItem>()
@@ -488,25 +459,14 @@ export const MePage: SlotComponent<MePageProps> = (props) => {
       href: props.settingsHref,
       label: t("me.settings"),
       icon: Settings,
+      ...(pluginUpdates.count > 0
+        ? {
+            showDot: true,
+            badgeText: t("me.pluginUpdatesCount", { count: pluginUpdates.count }),
+          }
+        : {}),
       onNavigate: props.navigateToSettings,
     },
-    ...(showPluginsItem
-      ? [
-          {
-            id: "plugins",
-            href: props.pluginsHref,
-            label: t("me.plugins"),
-            icon: Puzzle,
-            ...(pluginUpdates.count > 0
-              ? {
-                  showDot: true,
-                  badgeText: t("me.pluginUpdatesCount", { count: pluginUpdates.count }),
-                }
-              : {}),
-            onNavigate: props.navigateToPlugins,
-          },
-        ]
-      : []),
   ]
 
   const defaultHeader = (

@@ -330,7 +330,6 @@ export const uiProfilePlugin = definePlugin<
           appVersion,
           appBuild,
           getFeatureGroups,
-          hasPluginsPage: () => ctx.navigation.resolve("plugins") !== undefined,
           avatarHref: ctx.router.href({ route: "avatar" }),
           navigateToAvatar: () => {
             ctx.router.push({ route: "avatar" })
@@ -338,10 +337,6 @@ export const uiProfilePlugin = definePlugin<
           settingsHref: ctx.router.href({ route: "settings" }),
           navigateToSettings: () => {
             ctx.router.push({ route: "settings" })
-          },
-          pluginsHref: ctx.router.href({ route: "plugins" }),
-          navigateToPlugins: () => {
-            ctx.router.push({ route: "plugins" })
           },
           aboutHref: ctx.router.href({ route: "about" }),
           navigateToAbout: () => {
@@ -362,13 +357,7 @@ export const uiProfilePlugin = definePlugin<
           dictionary: profileDictionary,
           inject: () => ({
             hooks: {
-              navRevision: ctx.navigation.state,
               pluginUpdates: pluginUpdatesSource,
-            },
-            hasPluginsPage: () => ctx.navigation.resolve("plugins") !== undefined,
-            pluginsHref: ctx.router.href({ route: "plugins" }),
-            navigateToPlugins: () => {
-              ctx.router.push({ route: "plugins" })
             },
             settingsHref: ctx.router.href({ route: "settings" }),
             navigateToSettings: () => {

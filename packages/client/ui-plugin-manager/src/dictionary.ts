@@ -2,7 +2,7 @@ import { defineDictionary } from "@orahako/sdk"
 
 export const pluginsDictionary = defineDictionary({
   zh: {
-    title: "插件",
+    title: "扩展管理",
     settings: {
       title: "插件设置",
       description: "管理插件列表与插件市场。",
@@ -193,7 +193,7 @@ export const pluginsDictionary = defineDictionary({
     marketDaysAgo: "{days} 天前",
   },
   en: {
-    title: "Plugins",
+    title: "Manage extensions",
     settings: {
       title: "Plugin settings",
       description: "Manage the plugin list and plugin market.",

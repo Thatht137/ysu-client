@@ -20,7 +20,7 @@ export const shellDictionary = defineDictionary({
       groupTools: "效率工具",
       groupFun: "趣味探索",
       groupExtras: "更多工具",
-      groupPlugins: "插件",
+      groupPlugins: "扩展功能",
       groupAccount: "账户",
     },
     appearance: {
@@ -115,7 +115,7 @@ export const shellDictionary = defineDictionary({
       groupTools: "Tools",
       groupFun: "Fun",
       groupExtras: "Tools",
-      groupPlugins: "Plugins",
+      groupPlugins: "Extensions",
       groupAccount: "Account",
     },
     appearance: {

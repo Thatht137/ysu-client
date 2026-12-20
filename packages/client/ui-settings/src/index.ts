@@ -47,6 +47,11 @@ const STATIC_PREFERENCE_SOURCE: ObservableSource<PluginHostPreferenceSnapshot> =
   subscribe: () => () => {},
 }
 
+const STATIC_UPDATES_SOURCE: ObservableSource<null> = {
+  getSnapshot: () => null,
+  subscribe: () => () => {},
+}
+
 const STATIC_PLUGINS_SOURCE: ObservableSource<readonly PluginManagerState[]> = {
   getSnapshot: () => EMPTY_PLUGINS_SNAPSHOT,
   subscribe: () => () => {},
@@ -73,7 +78,13 @@ function readDefaultBrowserUserAgent(): string {
 export const uiSettingsPlugin = definePlugin({
   manifest,
   inject: ["ui", "slots", "settings", "router", "i18n", "storage", "http"] as const,
-  optionalInject: ["packageRuntime", "native", "haptics", "pluginManager"] as const,
+  optionalInject: [
+    "packageRuntime",
+    "native",
+    "haptics",
+    "pluginManager",
+    "pluginUpdates",
+  ] as const,
   apply(ctx) {
     const store = settingsStore.create(ctx.storage)
     ctx.effect(() => () => {
@@ -120,7 +131,9 @@ export const uiSettingsPlugin = definePlugin({
         inject: () => ({
           hooks: {
             categories: ctx.settings.state,
+            ui: ctx.ui.state,
             plugins: ctx.pluginManager?.state ?? STATIC_PLUGINS_SOURCE,
+            pluginUpdates: ctx.pluginUpdates?.state ?? STATIC_UPDATES_SOURCE,
             preference: ctx.packageRuntime?.preferenceState ?? STATIC_PREFERENCE_SOURCE,
             localePreference: ctx.i18n.localePreference,
           },
@@ -131,6 +144,10 @@ export const uiSettingsPlugin = definePlugin({
             ctx.router.href({ route: "settings-category", params: { category: categoryId } }),
           navigateToCategory: (categoryId: string) => {
             ctx.router.push({ route: "settings-category", params: { category: categoryId } })
+          },
+          extensionsHref: ctx.router.href({ route: "plugins" }),
+          navigateToExtensions: () => {
+            ctx.router.push({ route: "plugins" })
           },
           aboutHref: ctx.router.href({ route: "about" }),
           navigateToAbout: () => {
@@ -154,7 +171,7 @@ export const uiSettingsPlugin = definePlugin({
       {
         id: "category",
         route: "settings-category",
-        title: "插件设置",
+        title: "功能设置",
         titleKey: "sectionPluginSettings",
         requiresProvider: false,
         parent: "settings",

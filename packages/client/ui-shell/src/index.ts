@@ -1,4 +1,3 @@
-import { createElement } from "react"
 import {
   definePlugin,
   PLUGIN_API_VERSION,
@@ -156,15 +155,6 @@ const STATIC_PLUGIN_UPDATES_SNAPSHOT: PluginUpdatesSnapshot = {
 const STATIC_PLUGIN_UPDATES_SOURCE: ObservableSource<PluginUpdatesSnapshot> = {
   getSnapshot: () => STATIC_PLUGIN_UPDATES_SNAPSHOT,
   subscribe: () => () => {},
-}
-
-function SidebarUpdatesDot() {
-  return createElement("span", {
-    "aria-hidden": true,
-    "data-sidebar-updates-dot": "",
-    className:
-      "pointer-events-none absolute -top-0.5 -right-0.5 size-2 rounded-full bg-primary ring-2 ring-sidebar",
-  })
 }
 
 export const uiShellPlugin = definePlugin<
@@ -327,16 +317,8 @@ export const uiShellPlugin = definePlugin<
         : location.href
 
       const appNav = ctx.navigation.forScope<AppNavContribution>("app")
-      const hasPluginUpdates = (ctx.pluginUpdates?.getSnapshot().count ?? 0) > 0
-      const resolvedAppNav = hasPluginUpdates
-        ? appNav.map((item) =>
-            !item.badge && item.pluginId === "orahako.plugin-manager" && item.page === "plugins"
-              ? { ...item, badge: SidebarUpdatesDot }
-              : item
-          )
-        : appNav
       const { mainGroups, accountItems } = buildSidebarGroups({
-        appNav: resolvedAppNav,
+        appNav,
         navigationGroups: uiSnapshot.navigationGroups,
         pages: uiSnapshot.pages,
         activePage,

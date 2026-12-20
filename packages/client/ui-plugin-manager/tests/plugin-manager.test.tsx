@@ -658,15 +658,17 @@ describe("@orahako/ui-plugin-manager", () => {
       expect(pageEntry).toMatchObject({
         id: "plugins",
         route: "plugins",
+        title: "扩展管理",
         titleKey: "title",
         requiresProvider: false,
-        parent: "me",
+        parent: "settings",
       })
       expect(navEntry).toMatchObject({
         id: "plugins",
         titleKey: "title",
         page: "plugins",
         group: "account",
+        sidebar: false,
       })
 
       const pageInject = pageEntry!.inject!() as PluginsPageInject

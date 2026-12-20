@@ -1,6 +1,6 @@
 # 插件模板
 
-复制本目录，修改 `manifest.json` 后实现 `src/index.tsx`。打包后可在应用「我的 → 插件 → 安装 ZIP」侧载。
+复制本目录，修改 `manifest.json` 后实现 `src/index.tsx`。打包后可在应用「设置 → 扩展管理 → 安装 ZIP」侧载。
 
 ```bash
 # 独立插件仓库

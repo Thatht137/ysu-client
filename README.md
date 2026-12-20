@@ -27,7 +27,7 @@ Fighting Club 是面向燕山大学学生的第三方客户端，基于 [Orahako
 - Android 端直接连接学校系统，登录凭据保存在设备的安全存储中。首次从旧版升级请安装完整 APK，并重新登录。
 - 应用从 [本仓库的 GitHub Releases](https://github.com/Thatht137/ysu-client/releases) 获取更新，校验安装包和网页资源包的 SHA-256。可在「设置 → 在线服务与隐私」关闭自动检查。
 - 不启用匿名统计、反馈、公告、在线课表分享和日历托管。仍可在本机导出日历文件或同步到系统日历。
-- 插件市场默认关闭。开启后从 GitHub 读取[社区目录](https://github.com/orahako-community/plugin-registry)并下载插件，也可以配置自己的来源或从本地导入 ZIP。插件与应用共享权限，可访问登录信息、教务数据和网络。请只安装可信来源的插件。
+- 在「设置 → 扩展管理」安装、更新或移除插件。插件市场默认关闭，可在「设置 → 在线服务与隐私」开启。开启后从 GitHub 读取[社区目录](https://github.com/orahako-community/plugin-registry)并下载插件，也可以配置自己的来源或从本地导入 ZIP。插件与应用共享权限，可访问登录信息、教务数据和网络。请只安装可信来源的插件。
 
 ## 安装
 

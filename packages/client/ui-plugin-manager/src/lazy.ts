@@ -7,10 +7,10 @@ export const lazyPluginManagerPlugin = defineLazyPlugin({
     {
       id: "plugins",
       route: "plugins",
-      title: "插件",
+      title: "扩展管理",
       titleKey: "title",
       requiresProvider: false,
-      parent: "me",
+      parent: "settings",
       dictionary: pluginManagerTitleDictionary,
     },
     {
